@@ -14,6 +14,31 @@ const result=spawnSync(process.env.JINSHA_GEO_PYTHON || 'python',['tools/verify_
 if(result.error)throw result.error
 assert.equal(result.status,0,result.stderr)
 process.stdout.write(result.stdout)
+const indices=spawnSync(process.env.JINSHA_GEO_PYTHON || 'python',['-B','-c',`
+import sys
+sys.path.insert(0,'tools')
+from process_sentinel import calculate_index, NODATA
+import numpy as np
+scl=np.array([[6,4,5,3,8,9,10,11,0,6,6,6]])
+inside=np.ones_like(scl,dtype=bool)
+inside[0,-1]=False
+arrays={'scl':scl,'red':np.full((2,24),2000),'nir':np.full((2,24),3000),
+        'swir16':np.full_like(scl,1500),'green':np.full_like(scl,2500)}
+arrays['red'][0,18]=0
+arrays['swir16'][0,10]=900
+cal={k:(.0001,-.1) for k in arrays}
+fai,valid=calculate_index('FAI',arrays,cal,inside)
+assert valid.tolist()==[[True,True]+[False]*10]
+assert np.allclose(fai[valid],.2-(.1+(.05-.1)*168/949)) and np.all(fai[~valid]==NODATA)
+m,v=calculate_index('MNDWI',arrays,cal,inside)
+assert v.sum()==3 and np.allclose(m[v],.5)
+arrays['green'][:]=1000
+arrays['swir16'][:]=1000
+assert not calculate_index('MNDWI',arrays,cal,inside)[1].any()
+print('FAI/MNDWI: calibrated B08/B04/B11, B03, 2x2 support, SCL and missing values verified.')
+`],{encoding:'utf8',windowsHide:true})
+assert.equal(indices.status,0,indices.stderr)
+process.stdout.write(indices.stdout)
 
 const scratch=await mkdtemp(join(tmpdir(),'jinsha-remote-test-'))
 const legacy=join(scratch,'archive'),runtime=join(scratch,'user-runtime')

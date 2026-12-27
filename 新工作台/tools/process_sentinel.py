@@ -23,6 +23,8 @@ from rasterio.vrt import WarpedVRT
 from rasterio.warp import reproject, transform_bounds, transform_geom
 
 METHOD = "sentinel2-c1-ndvi-scl-v1"
+INDEX_BANDS = {"FAI": ("red", "nir", "swir16"), "MNDWI": ("green", "swir16"), "NDVI": ("red", "nir")}
+FAI_SLOPE = (833 - 665) / (1614 - 665)
 STAC = "https://earth-search.aws.element84.com/v1"
 HOST = "e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com"
 NODATA = -9999.0
@@ -48,9 +50,6 @@ def configure_tls_bundle():
     except Exception:
         return
 
-configure_tls_bundle()
-
-
 def progress(stage):
     print(json.dumps({"stage": stage}, ensure_ascii=True), flush=True)
 
@@ -72,15 +71,41 @@ def asset(item, key):
     return value
 
 
-def calculate_ndvi(red, nir, scl, inside, red_scale, nir_scale):
-    r = red.astype("float32") * red_scale[0] + red_scale[1]
-    n = nir.astype("float32") * nir_scale[0] + nir_scale[1]
-    valid = inside & np.isin(scl, [4, 5, 6]) & (red > 0) & (nir > 0) & (r >= 0) & (n >= 0) & ((r+n) > 1e-6)
-    output = np.full(red.shape, NODATA, dtype="float32")
-    np.divide(n-r, n+r, out=output, where=valid)
-    valid &= np.isfinite(output) & (output >= -1) & (output <= 1)
+def calculate_index(index, arrays, calibration, inside):
+    """Match native aligned C1 inputs to SCL. All four 10 m children must be valid."""
+    scl = arrays["scl"]
+    if inside.shape != scl.shape or index not in INDEX_BANDS:
+        raise ValueError("Unsupported index or mismatched mask")
+    valid = inside & np.isin(scl, [4, 6])
+    values = {}
+    for key in INDEX_BANDS[index]:
+        raw = arrays[key]
+        factor, offset = calibration[key]
+        reflectance = raw.astype("float64") * factor + offset
+        reflectance[(raw <= 0) | (reflectance < 0) | (reflectance > 1)] = np.nan
+        if raw.shape != scl.shape:
+            h, w = scl.shape
+            if raw.shape != (h*2, w*2):
+                raise ValueError("Band resolution mismatch")
+            reflectance = reflectance.reshape(h, 2, w, 2).mean(axis=(1, 3))
+        valid &= np.isfinite(reflectance)
+        values[key] = reflectance
+    output = np.full(scl.shape, NODATA, dtype="float32")
+    if index == "FAI":
+        red, nir, swir = values["red"], values["nir"], values["swir16"]
+        output[valid] = (nir - (red + (swir-red)*FAI_SLOPE))[valid]
+    else:
+        a, b = (values["nir"], values["red"]) if index == "NDVI" else (values["green"], values["swir16"])
+        valid &= (a+b) > 1e-6
+        np.divide(a-b, a+b, out=output, where=valid)
+    valid &= np.isfinite(output)
     output[~valid] = NODATA
     return output, valid
+
+
+def calculate_ndvi(red, nir, scl, inside, red_scale, nir_scale):
+    return calculate_index("NDVI", {"red": red, "nir": nir, "scl": scl},
+                           {"red": red_scale, "nir": nir_scale}, inside)
 
 
 def scale(asset_info):
@@ -127,6 +152,7 @@ def read_scene(item, bbox):
 
 
 def process(request):
+    configure_tls_bundle()
     bbox = validate_bbox(request["bbox"])
     output = Path(request["output"])
     output.mkdir(parents=True, exist_ok=True)
