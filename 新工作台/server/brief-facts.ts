@@ -43,6 +43,9 @@ export function forestAnswerFacts(brief:ForestBrief){
     if(trace.confirm!==null&&point.step>trace.confirm&&point.delta!==null&&point.delta<brief.mainLine)
       facts.push(target+'再次低于回升线。')
   }
+  // Always include the first later counterexample, even when the selected point is the first reach.
+  const later=trace.points.find(p=>trace.confirm!==null&&p.step!==null&&p.step>trace.confirm&&p.delta!==null&&p.delta<brief.mainLine)
+  if(later&&later!==point)facts.push(`${trace.id} 第 ${later.step} 期同季偏差为 ${later.delta}，再次低于回升线。`)
   return facts
 }
 

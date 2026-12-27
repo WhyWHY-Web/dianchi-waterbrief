@@ -1,5 +1,7 @@
 import {validAnswer,validOutput,validRequest} from '../server/ai-request.ts'
-import {answerVersion,desktopEvidenceEndpoint,desktopEvidenceOrigin,exact,extractVersion,reviewVersion,services,timeoutMs,validFinding,validRewrite,
+import {localQuestion, type DraftPlan, type LanguageReview} from '../server/editorial.ts'
+import {outputProblem} from '../server/ai-response.ts'
+import {promptVersion,desktopEvidenceEndpoint,desktopEvidenceOrigin,exact,extractVersion,reviewVersion,services,timeoutMs,validFinding,validRewrite,
   type AIRequest,type EvidenceText,type ExtractedClaims,type Finding} from '../server/ai-evidence.ts'
 import {validExtractedClaims,type StructuredClaim} from '../server/claim-analysis.ts'
 import type {AgentReply} from './ecology-types.ts'
@@ -19,10 +21,10 @@ const activeUrl=()=>{
 export const aiConfigured=!!url
 export const isAiConfigured=()=>!!activeUrl()
 export const reviewModel=model||services[1]
-export const reviewTimeoutMs=8_000
+export const reviewTimeoutMs=timeoutMs
 export const unavailable='本地规则核查'
 
-const cachePrefix='jinsha-claim-ai-v3:'
+const cachePrefix='jinsha-claim-ai-v4:'
 const retryBackoffMs=500
 
 export type HttpRequestRecord={
@@ -31,6 +33,7 @@ export type HttpRequestRecord={
   ok:boolean
   elapsedMs:number
   isRetry?:boolean
+  modelAttempts?:number
   error?:string
 }
 export type ReviewAttemptStage='sent_pending'|'timeout_fallback'|'received_rejected'|'received_adopted'
@@ -77,7 +80,7 @@ export type ReviewSentenceResult={
 const memoryCache=new Map<string,ClaimCacheEntry>()
 const inflightWarmups=new Map<string,Promise<void>>()
 const inflightExtracts=new Map<string,Promise<{claims:StructuredClaim[];model:string;tokens:number|null;httpRequests:HttpRequestRecord[];fromCache:boolean}|null>>()
-const inflightReviews=new Map<string,Promise<ReviewSentenceResult>>()
+const inflightReviews=new Map<string,{signal:AbortSignal;task:Promise<ReviewSentenceResult>}>()
 
 function inferRunId(evidence:EvidenceText[],runId?:string){
   if(runId)return runId
@@ -85,39 +88,15 @@ function inferRunId(evidence:EvidenceText[],runId?:string){
   return ref?ref.id.split('/')[0]:'default'
 }
 
-export function claimCacheKey(runId:string,sentence:string){
-  return `${cachePrefix}${reviewVersion}:${extractVersion}:${runId}:${sentence}`
+export function claimCacheKey(runId:string,sentence:string,evidence?:EvidenceText[]){
+  return cachePrefix+JSON.stringify([reviewModel,reviewVersion,extractVersion,runId,sentence,evidence??null])
 }
 
-function readCache(key:string):ClaimCacheEntry|null{
-  const mem=memoryCache.get(key)
-  if(mem)return mem
-  try{
-    if(typeof sessionStorage==='undefined')return null
-    const raw=sessionStorage.getItem(key)
-    if(!raw)return null
-    const parsed=JSON.parse(raw) as ClaimCacheEntry
-    if(!parsed||typeof parsed!=='object')return null
-    memoryCache.set(key,parsed)
-    return parsed
-  }catch{
-    return null
-  }
-}
-
+// Raw drafts and source observations stay in this tab's memory. Never restore unvalidated advice from storage.
+function readCache(key:string){return memoryCache.get(key)}
 function writeCache(key:string,patch:Partial<ClaimCacheEntry>){
-  const prev=readCache(key)
-  const next:ClaimCacheEntry={
-    tokens:null,
-    model:reviewModel,
-    ...prev,
-    ...patch,
-    cachedAt:new Date().toISOString()
-  }
-  memoryCache.set(key,next)
-  try{
-    if(typeof sessionStorage!=='undefined')sessionStorage.setItem(key,JSON.stringify(next))
-  }catch{}
+  if(memoryCache.size>=48)memoryCache.delete(memoryCache.keys().next().value!)
+  memoryCache.set(key,{tokens:null,model:reviewModel,...readCache(key),...patch,cachedAt:new Date().toISOString()})
 }
 
 function waitWithAbort(ms:number,signal:AbortSignal){
@@ -131,8 +110,9 @@ function waitWithAbort(ms:number,signal:AbortSignal){
 
 async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpRequestRecord)=>void){
   const endpointUrl=activeUrl()
-  input={...input,includeUsage:true}
-  if(!validRequest(input)||!endpointUrl||(typeof navigator!=='undefined'&&navigator.onLine===false)){
+  input={...input,includeUsage:true,protocol:3}
+  if(!validRequest(input))throw new AICallError('内容含隐私、缺少证据或超出发送范围',null,[])
+  if(!endpointUrl||(typeof navigator!=='undefined'&&navigator.onLine===false)){
     throw new AICallError('离线或未配置模型代理',null,[])
   }
   if(!(env.DEV&&endpointUrl==='/__jinsha_ai')){
@@ -141,7 +121,7 @@ async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpR
       throw new AICallError('代理地址无效',null,[])
     }
   }
-  const deadlineMs=input.task==='assistant-answer'?timeoutMs:reviewTimeoutMs
+  const deadlineMs=reviewTimeoutMs
   const stop=AbortSignal.any([signal,AbortSignal.timeout(deadlineMs)])
   const httpRequests:HttpRequestRecord[]=[]
   const sendOnce=async(isRetry=false):Promise<Response>=>{
@@ -149,13 +129,13 @@ async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpR
     try{
       const resp=await fetch(endpointUrl,{method:'POST',body:JSON.stringify(input),signal:stop,
         headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
-      const rec:HttpRequestRecord={task:input.task,httpStatus:resp.status,ok:resp.ok,elapsedMs:Math.round(performance.now()-start),
+      const rec:HttpRequestRecord={task:input.task,httpStatus:resp.status,ok:resp.ok,modelAttempts:Math.min(2,Math.max(0,Number(resp.headers.get('X-Jinsha-Attempts'))||0)),elapsedMs:Math.round(performance.now()-start),
         ...(isRetry?{isRetry:true}:{}),...(resp.ok?{}:{error:'HTTP '+resp.status})}
       httpRequests.push(rec)
       onRequest?.(rec)
       return resp
     }catch(error){
-      const msg=error instanceof Error?(/Timeout|Abort/.test(error.name)?'请求超时或已取消':error.message||error.name):'网络请求失败'
+      const msg=signal.aborted?'请求已取消':stop.aborted?'请求超过 '+deadlineMs/1000+' 秒':'网络连接失败'
       const rec:HttpRequestRecord={task:input.task,httpStatus:null,ok:false,elapsedMs:Math.round(performance.now()-start),
         ...(isRetry?{isRetry:true}:{}),error:msg}
       httpRequests.push(rec)
@@ -164,22 +144,25 @@ async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpR
     }
   }
   let response=await sendOnce(false)
-  if(response.status===502&&input.task!=='assistant-answer'){
+  // Only retry a gateway failure that did not come from our worker. The worker owns model retries.
+  if(response.status===502&&!response.headers.has('X-Jinsha-Attempts')&&input.task==='review-sentence'){
     await response.body?.cancel().catch(()=>{})
-    await waitWithAbort(retryBackoffMs,stop)
+    try{await waitWithAbort(retryBackoffMs,stop)}
+    catch{throw new AICallError(signal.aborted?'请求已取消':'请求超时',null,httpRequests)}
     response=await sendOnce(true)
   }
-  if(!response.ok)throw new AICallError('HTTP '+response.status,response.status,httpRequests)
-  let data:unknown
-  try{
-    data=await response.json()
-  }catch{
-    throw new AICallError('模型返回 JSON 解析失败',response.status,httpRequests)
+  const data:unknown=await response.json().catch(()=>null)
+  if(stop.aborted)throw new AICallError(signal.aborted?'请求已取消':'请求超时',null,httpRequests)
+  if(!response.ok){
+    const labels:Record<string,string>={validation:'改写或引用未通过证据校验',incomplete:'模型回答不完整', 'invalid-json':'返回格式无法解析',
+      connection:'代理未能连接模型服务',upstream:'模型服务暂不可用',timeout:'模型服务响应超时'}
+    const error=(data as {error?:string}|null)?.error
+    const label=error&&Object.hasOwn(labels,error)?labels[error]:response.status===429?'请求较多，请稍后重试':
+      response.status===422?'返回内容未通过校验':response.status===504?'服务响应超时':'服务暂不可用'
+    throw new AICallError(label+'（HTTP '+response.status+'）',response.status,httpRequests)
   }
-  stop.throwIfAborted()
-  const version=input.task==='review-sentence'?reviewVersion:input.task==='extract-claims'?extractVersion:answerVersion
-  if((!exact(data,['model','promptVersion','result'])&&!exact(data,['model','promptVersion','result','usage']))||data.promptVersion!==version||!validOutput(input,data.result)){
-    throw new AICallError('模型返回未通过代理格式校验',response.status,httpRequests)
+  if((!exact(data,['model','promptVersion','result'])&&!exact(data,['model','promptVersion','result','usage']))||data.promptVersion!==promptVersion(input)||!validOutput(input,data.result)||outputProblem(input,data.result)){
+    throw new AICallError('模型返回未通过代理格式或证据校验',response.status,httpRequests)
   }
   const usage=data.usage
   if(usage!==undefined&&(!exact(usage,['tokens'])||usage.tokens!==null&&(!Number.isSafeInteger(usage.tokens)||Number(usage.tokens)<0))){
@@ -191,7 +174,7 @@ async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpR
   return {result:data.result,used:String(data.model),tokens:usage===undefined?null:(usage as {tokens:number|null}).tokens,httpStatus:response.status,httpRequests}
 }
 
-function matchEvidenceIds(rewrite:string,evidence:EvidenceText[]):string[]{
+export function matchEvidenceIds(rewrite:string,evidence:EvidenceText[]):string[]{
   const ids:string[]=[]
   const add=(id:string)=>{if(!ids.includes(id)&&evidence.some(e=>e.id===id))ids.push(id)}
   const cells=[...new Set(rewrite.toUpperCase().match(/R\d+C\d+/g)??[])]
@@ -205,7 +188,7 @@ function matchEvidenceIds(rewrite:string,evidence:EvidenceText[]):string[]{
   }
   if(/首次达线|缺测|未定|持续降绿|可判|达线/.test(rewrite))add('summary')
   if(/不代表完全恢复|连续两期|回升线/.test(rewrite))add('criteria')
-  if(!ids.length&&evidence.length)ids.push(evidence[0].id)
+  if(/研究区|样区|可判|纳入|林格|降绿|下降/.test(rewrite))add('summary')
   return ids.slice(0,8)
 }
 
@@ -250,12 +233,13 @@ export async function reviewSentence(
   signal:AbortSignal,
   runId?:string,
   tracker?:HttpRequestRecord[],
-  onRequest?:(rec:HttpRequestRecord)=>void
+  onRequest?:(rec:HttpRequestRecord)=>void,
+  retryRejected=false
 ):Promise<ReviewSentenceResult>{
   const resolvedRunId=inferRunId(evidence,runId)
-  const key=claimCacheKey(resolvedRunId,sentence)
+  const key=claimCacheKey(resolvedRunId,sentence,evidence)
   const cached=readCache(key)
-  if(cached?.hasReview){
+  if(cached?.hasReview&&!(retryRejected&&cached.stage==='received_rejected')){
     return {
       finding:cached.finding,
       extracted:cached.extracted,
@@ -271,8 +255,9 @@ export async function reviewSentence(
       fromCache:true
     }
   }
+  signal.throwIfAborted()
   const active=inflightReviews.get(key)
-  if(active)return active
+  if(active?.signal===signal)return active.task
   const task=(async()=>{
     const callStart=performance.now()
     try{
@@ -312,6 +297,12 @@ export async function reviewSentence(
         discardReason='模型返回结构不符合契约，已保留规则'
         stage='received_rejected'
       }
+      if(finding&&!finding.evidenceIds.length){
+        finding=undefined
+        stage='received_rejected'
+        discardReason='未找到对应的证据记录'
+      }
+      if(extracted)writeCache(claimCacheKey(resolvedRunId,sentence),{extracted,extractModel:used,extractTokens:tokens})
       writeCache(key,{finding,hasReview:true,tokens,model:used,httpStatus,discardReason,stage,issueNull,
         ...(extracted?{extracted,extractModel:used,extractTokens:tokens}:{})})
       return {
@@ -332,10 +323,10 @@ export async function reviewSentence(
       if(error instanceof AICallError)tracker?.push(...error.httpRequests)
       throw error
     }finally{
-      inflightReviews.delete(key)
+      if(inflightReviews.get(key)?.signal===signal)inflightReviews.delete(key)
     }
   })()
-  inflightReviews.set(key,task)
+  inflightReviews.set(key,{signal,task})
   return task
 }
 
@@ -344,7 +335,7 @@ export function warmupBriefExample(sentence:string,evidence:EvidenceText[],runId
     return Promise.resolve()
   }
   const resolvedRunId=inferRunId(evidence,runId)
-  const key=claimCacheKey(resolvedRunId,sentence)
+  const key=claimCacheKey(resolvedRunId,sentence,evidence)
   const cached=readCache(key)
   if(cached?.hasReview)return Promise.resolve()
   const active=inflightWarmups.get(key)
@@ -371,25 +362,41 @@ export function selectedEvidence(reply:AgentReply):SelectedEvidence[]{
 }
 
 export async function answerFromEvidence(question:string,reply:AgentReply,enabled:boolean,signal:AbortSignal):Promise<AgentReply>{
-  const fallback=():AgentReply=>({...reply,aiNotice:undefined})
+  const clarify=localQuestion(question,reply.forest?.traces[0]?.id)
+  if(clarify)return {...clarify,mode:'local',evidence:[]}
+  const fallback=(notice?:string):AgentReply=>({...reply,aiNotice:notice})
   if(!reply.evidence.length&&!reply.results?.length&&!reply.forest&&!reply.action)
     return {...reply,answer:'资料里没有',aiNotice:undefined,
       suggestions:reply.suggestions?.length?reply.suggestions:['这次干旱对森林影响大吗？','哪几个林格现在还让人担心？','攀枝花这十年植被变好了吗？']}
-  if(!enabled)return fallback()
-  if(reply.action&&['draftAmendment','openCorrection','refreshData','navigate','setMapView','sendToReview','switchScope'].includes(reply.action.type))
-    return fallback()
+  if(!enabled||reply.action)return fallback()
   const selected=selectedEvidence(reply)
   if(!selected.length)return fallback()
   const evidence=selected.map((row,i)=>({id:'E'+(i+1),text:row.modelText??row.label+' · '+row.detail}))
   const name=model||services[1]
   try{
     const {result,used,tokens}=await generate({task:'assistant-answer',model:name,question,evidence},signal)
-    if(!validAnswer(result,evidence))throw Error()
+    if(!validAnswer(result,evidence)||!result.parts.length)return fallback('模型未找到可引用的答复，保留本地核查。')
+    const trace=reply.forest?.traces[0]
+    const later=trace?.points.find(p=>trace.confirm!==null&&p.step!==null&&p.step>trace.confirm&&p.delta!==null&&p.delta<reply.forest!.mainLine)
+    if(later&&trace&&/恢复|稳定|达线|回落/.test(question)&&!result.parts.some(p=>p.text.includes(String(later.delta)))){
+      const fact=forestAnswerFacts(reply.forest!).find(s=>s.includes(String(later.delta))&&s.includes('再次低于'))
+      if(fact&&validAnswer({parts:[{id:'E1',text:fact}]},evidence))result.parts.push({id:'E1',text:fact})
+    }
     const answer=result.parts.map(p=>p.text.trim()+'['+p.id+']').join('\n')||'资料里没有'
     return {...reply,answer,answerModel:used,answerTokens:tokens,aiNotice:undefined,
       evidence:selected.map(({label,detail,url},i)=>({label:'[E'+(i+1)+'] '+label,detail,url}))}
-  }catch{
+  }catch(error){
     signal.throwIfAborted()
-    return fallback()
+    return fallback((error instanceof AICallError?error.message:'未取得模型答复')+'，已保留本地核查。')
   }
+}
+
+export async function reviewLanguage(sentence:string,evidence:EvidenceText[],signal:AbortSignal){
+  const r=await generate({task:'language-review',model:reviewModel,sentence,evidence},signal)
+  return {...r,result:r.result as LanguageReview}
+}
+
+export async function composeBriefs(evidence:EvidenceText[],signal:AbortSignal){
+  const r=await generate({task:'compose-briefs',model:reviewModel,evidence},signal)
+  return {...r,result:r.result as DraftPlan}
 }

@@ -2,21 +2,35 @@ import {claimModel,validExtractedClaims,type StructuredClaim} from './claim-anal
 import {sourceClauses} from './brief-facts.ts'
 
 export const services=['glm-4.7-flash',claimModel] as const
-export const reviewVersion='sentence-2'
-export const answerVersion='answer-2'
+export const reviewVersion='sentence-3'
+export const answerVersion='answer-3'
+export const languageVersion='language-2'
+export const draftVersion='brief-1'
 export const extractVersion='extract-1'
-export const timeoutMs=12_000
-export const workerTimeoutMs=12_000
-export const desktopEvidenceEndpoint='https://jinsha-evidence.jinsha-watershed-workbench.workers.dev/'
+export const timeoutMs=18_000
+export const workerTimeoutMs=16_000
+export const desktopEvidenceEndpoint='https://ai.hicedu.cn/'
 export function desktopEvidenceOrigin(origin:string|null){
   const port=Number(origin?.match(/^http:\/\/(?:127\.0\.0\.1|localhost):(\d{4})$/)?.[1])
   return port>=8732&&port<=8761
 }
 export type EvidenceText={id:string;text:string}
-export type AIRequest={model:string;includeUsage?:true}&(
+export type AIRequest={model:string;includeUsage?:true;protocol?:3}&(
   {task:'review-sentence';sentence:string;evidence:EvidenceText[]}|
   {task:'assistant-answer';question:string;evidence:EvidenceText[]}|
+  {task:'language-review';sentence:string;evidence:EvidenceText[]}|
+  {task:'compose-briefs';evidence:EvidenceText[]}|
   {task:'extract-claims';sentence:string})
+
+export function promptVersion(input:AIRequest){
+  switch(input.task){
+    case 'review-sentence': return input.protocol===3?reviewVersion:'sentence-2'
+    case 'assistant-answer': return input.protocol===3?answerVersion:'answer-2'
+    case 'extract-claims': return extractVersion
+    case 'language-review': return languageVersion
+    case 'compose-briefs': return draftVersion
+  }
+}
 const categories=['越权结论','无依据','数值不符','表述不当'] as const
 export type SimpleRewrite={rewrite:string;reason:string;claims?:StructuredClaim[]}
 export type Finding={type:typeof categories[number];evidenceIds:string[];rewrite:string;confidence:number;reason?:string}

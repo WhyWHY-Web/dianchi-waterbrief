@@ -1,29 +1,34 @@
+import {validLanguageReview,validDraftPlan} from './editorial.ts'
+import {piiPattern} from '../src/pii.ts'
 import {localOnly,privatePattern} from './agent-analysis.ts'
 import {validExtractedClaims} from './claim-analysis.ts'
 import {exact,grounded,services,validFinding,validRewrite,type AIRequest,type Answer,type EvidenceText} from './ai-evidence.ts'
 
 function clean(value:unknown,limit:number):value is string{
   return typeof value==='string'&&!!value.trim()&&value.length<=limit&&
-    !privatePattern.test(value)&&!localOnly.test(value)&&!/[<>\u0000-\u0008\u202a-\u202e\u2066-\u2069]/u.test(value)
+    !privatePattern.test(value)&&!localOnly.test(value)&&!piiPattern.test(value)&&!/[<>\u0000-\u0008\u202a-\u202e\u2066-\u2069]/u.test(value)
 }
 export function validRequest(value:unknown):value is AIRequest{
   if(!value||typeof value!=='object'||Array.isArray(value))return false
-  const task=(value as Record<string,unknown>).task
-  if(task==='extract-claims'){
-    if(!exact(value,['task','model','sentence'])&&!(exact(value,['task','model','sentence','includeUsage'])&&value.includeUsage===true))return false
-    return clean(value.sentence,600)&&services.some(m=>m===value.model)
+  const input=value as Record<string,unknown>
+  const {task,protocol,includeUsage}=input
+  if(!services.some(m=>m===input.model))return false
+  const keys=['task','model']
+  if(protocol===3)keys.push('protocol')
+  if(includeUsage===true)keys.push('includeUsage')
+  if(task==='extract-claims')return exact(input,[...keys,'sentence'])&&clean(input.sentence,600)
+  if(task!=='review-sentence'&&task!=='assistant-answer'&&task!=='language-review'&&task!=='compose-briefs')return false
+  if(task!=='compose-briefs'){
+    const field=task==='assistant-answer'?'question':'sentence'
+    if(!clean(input[field],600))return false
+    keys.push(field)
   }
-  if(!exact(value,['task','model','sentence','evidence'])&&!exact(value,['task','model','question','evidence'])&&
-    !(exact(value,['task','model','sentence','evidence','includeUsage'])&&value.includeUsage===true)&&
-    !(exact(value,['task','model','question','evidence','includeUsage'])&&value.includeUsage===true))return false
-  if(value.task!=='review-sentence'&&value.task!=='assistant-answer')return false
-  const field=value.task==='review-sentence'?'sentence':'question'
-  if(!clean(value[field],600)||
-    !services.some(m=>m===value.model))return false
-  const list=value.evidence
-  return Array.isArray(list)&&list.length>0&&list.length<=48&&list.every((e,i)=>
+  if(!exact(input,[...keys,'evidence']))return false
+  const list=input.evidence
+  const numbered=task==='assistant-answer'||task==='compose-briefs'
+  return Array.isArray(list)&&list.length>0&&list.length<=(task==='compose-briefs'?8:48)&&list.every((e,i)=>
     exact(e,['id','text'])&&typeof e.id==='string'&&/^[A-Za-z0-9_./-]{1,120}$/.test(e.id)&&
-    (field==='sentence'||e.id==='E'+(i+1))&&clean(e.text,1600))&&
+    (!numbered||e.id==='E'+(i+1))&&clean(e.text,1600))&&
     new Set(list.map(e=>e.id)).size===list.length&&JSON.stringify(value).length<=12000
 }
 
@@ -39,6 +44,8 @@ export function validOutput(input:AIRequest,result:unknown){
     return exact(result,['claims'])&&!!validExtractedClaims(result.claims,input.sentence)
   }
   if(input.task==='assistant-answer')return validAnswer(result,input.evidence)
+  if(input.task==='language-review')return validLanguageReview(result,input.sentence)
+  if(input.task==='compose-briefs')return validDraftPlan(result,input.evidence)
   if((exact(result,['issue'])||(exact(result,['issue','claims'])&&!!validExtractedClaims(result.claims,input.sentence)))&&result.issue===null)return true
   const plain=(s:string)=>s.replace(/[\s，。！？；、,.!?;“”「」]/g,'')
   if(validRewrite(result,input.sentence,input.evidence)){
