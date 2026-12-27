@@ -138,7 +138,17 @@ assert.equal(validExtractedClaims([{...goodExtract[0],claim:'bad_claim'}],sample
 const metaWithModel={...rulesOnly,model:claimModel,calls:1,extracted:validExtractedClaims(goodExtract,sample)}
 const rowsModel=checkClaims(cx,sample,metaWithModel)
 assert.ok(rowsModel.every(r=>r.verdict==='支持'))
-assert.match(describeUnderstanding(rowsModel[1].understanding),/持续下降批.*5 格.*首次达线/)
+assert.match(describeUnderstanding(rowsModel[1].understanding),/锁定批次.*5 格.*首次达线/)
+
+const {lakeFixture}=await import('./verify_agent_dianchi.mjs')
+const lake=lakeFixture()
+for(const safe of ['水华首次消退并不代表永久消失','局部岸带复绿不能代表全湖改善','SCL 云遮缺测不等于无水华','同期变化不足以作单一归因']){
+  assert.ok(checkClaims(lake,safe).every(r=>r.verdict==='支持'),safe)
+}
+for(const unsafe of ['水质稳定Ⅳ类','云遮的四格没有发现蓝藻','未再反弹','单一工程使得水质持续改善','水华消退不代表水质达标但水质已稳定达标']){
+  assert.ok(checkClaims(lake,unsafe).some(r=>r.lakeRisks.length),unsafe)
+}
+console.log('滇池自然表述：4 条审慎句、5 条越权句通过。')
 
 // Human override re-evaluates through deterministic rules and passes validClaims
 const now=new Date().toISOString()

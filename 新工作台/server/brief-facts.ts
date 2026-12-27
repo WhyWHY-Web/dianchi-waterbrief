@@ -3,6 +3,44 @@ import type {Frame,ResultCell} from './recovery-types.ts'
 import type {ForestBrief} from './agent-forest-types.ts'
 export const briefStatusNames={...statusNames,confirmed:'首次达线',unknown:'缺测未定'}
 
+type LakeInfo={name:string;spec:{area:string;index:string}}
+export function isDianchiRun({spec,name}:LakeInfo){
+  return /^(FAI|MNDWI)$/i.test(spec.index)||
+    /^(?:dianchi|shore|dc[-_]|caohai|waihai|panlongjiang|baoxianghe|laoyuhe|chuanfanghe|xinyunlianghe|dounan)/i.test(spec.area)||
+    /滇池|草海|外海|盘龙江|宝象河|捞鱼河|船房河|新运粮河|斗南湿地/.test(name)
+}
+export const lakeStatusNames={
+  insufficient:'资料不足',noDrop:'未触发',confirmed:'首次消退达线',censored:'随访期内未达线',
+  unknown:'缺测未定',recurrent:'首达后反弹',cover:'覆盖变化',truncated:'观测窗截尾'
+} as const
+export function lakeCounts(cells:ResultCell[]){
+  const count=(status:ResultCell['status'])=>cells.filter(c=>c.status===status).length
+  // An observed rebound does not erase the earlier crossing. The counts overlap.
+  return {total:cells.length,first:cells.filter(c=>c.confirm!=null).length,recurrent:count('recurrent'),
+    unknown:count('unknown'),censored:count('censored'),truncated:count('truncated'),
+    cover:count('cover'),insufficient:count('insufficient'),noDrop:count('noDrop')}
+}
+export function lakeOutcome(cells:ResultCell[],index:string){
+  const n=lakeCounts(cells)
+  const first=index==='FAI'?'首次消退达线':'首次达线'
+  return [n.first+' 格'+first,n.recurrent+' 格首达后反弹',n.unknown+' 格缺测未定',
+    ...(['censored','truncated','cover','insufficient','noDrop'] as const)
+      .flatMap(s=>n[s]?[n[s]+' 格'+lakeStatusNames[s]]:[])].join('，')
+}
+export function lakeSummary(info:LakeInfo,visible:ResultCell[]){
+  if(!hasLakeOutcomes(info,visible))return '本批 '+visible.length+' 格资料不足，不能判定水华消退或反弹。'
+  return '本批 '+visible.length+' 格中，'+lakeOutcome(visible,info.spec.index)+'。'
+}
+export function hasLakeOutcomes(info:LakeInfo,cells:ResultCell[]){
+  return !('sample' in info&&info.sample===true)&&cells.some(c=>c.status!=='insufficient')
+}
+export type LakeCell=ResultCell&{rebound?:number|null;sector?:string;coverage?:(number|null)[];gaps?:(string|null)[];ndvi?:(number|null)[];mndwi?:(number|null)[]}
+export function lakeStep(info:LakeInfo&{frames:Frame[]},i:number){
+  const f=info.frames[i]
+  if(!f)return null
+  if(info.spec.area==='dianchi'||info.spec.area==='shore')return i+1
+  return f.phase==='after'?f.step:null
+}
 export function outcomeText(cells:ResultCell[]){
   const labels=briefStatusNames
   return (Object.keys(labels) as (keyof typeof labels)[]).flatMap(status=>{

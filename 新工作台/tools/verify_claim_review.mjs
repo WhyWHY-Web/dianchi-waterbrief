@@ -6,6 +6,47 @@ import {classifyClaims} from '../server/agent-cloud.ts'
 import {trialCsv} from '../src/meeting-trial.ts'
 import {checkClaims,initialClaims,canIssue,validClaims,reviewedText,demoDraft,rulesOnly,sentenceEvidence} from '../src/claim-review.ts'
 import {validateAndProcessRewrite} from '../src/ai-rewrite.ts'
+import {lakeFixture} from './verify_agent_dianchi.mjs'
+
+const lake=lakeFixture()
+const sample=structuredClone(lake)
+sample.info.sample=true
+for(const c of sample.visible){c.status='insufficient';c.confirm=null}
+for(const draft of ['0 格首次消退达线','0 格反弹','0 格缺测未定'])
+  assert.equal(checkClaims(sample,draft)[0].verdict,'证据不足')
+assert.ok(checkClaims(sample,'R01C03 第 2 期缺测').every(r=>r.verdict==='支持'))
+assert.ok(checkClaims(sample,sentenceEvidence(sample,checkClaims(sample,'水华消退'))[0].text).every(r=>r.verdict==='支持'))
+for(const [draft,why] of [
+  ['卫星未见水华，国考水质已稳定达到 IV 类。',/断面/],
+  ['R01C01 首次消退后再未反弹。',/反弹/],
+  ['云遮缺测格均未检出蓝藻。',/缺测/],
+  ['盘龙江局部岸带复绿说明全滇池持续向好。',/全湖/],
+  ['水华消退完全归功于单一工程。',/归因/],
+]){
+  const problems=checkClaims(lake,draft).flatMap(r=>r.gaps)
+  assert.ok(problems.some(s=>why.test(s)),draft+JSON.stringify(problems))
+}
+for(const draft of ['2 格首次消退达线，其中 1 格反弹，1 格缺测未定。','R01C03 第 2 期缺测。',
+  'R01C01 第 2 期首次消退达线。','第 3 期累计 2 格首次消退达线。','R01C01 第 3 期 FAI 为 0.038。',
+  '首次消退不代表彻底根治。','表层水华消退不等于水质达标。','云遮缺测不能认定为无水华。']){
+  const rows=checkClaims(lake,draft)
+  assert.ok(rows.length&&rows.every(r=>r.verdict==='支持'&&r.refs.length),draft+JSON.stringify(rows.map(r=>r.gaps)))
+}
+for(const draft of ['R01C01 第 3 期首次消退达线。','R01C03 第 2 期 FAI 为 0。','第 3 期新增 2 格首次消退达线。',
+  'R01C03 第 5 期缺测。','五格中有两格首次消退达线。','缺测不能说明无水华，但现在全湖确已达标。',
+  'R01C01 第 3 期 FAI 为 0.039。','R99C99 首次消退达线。','第 2 期未出现反弹。']){
+  assert.ok(checkClaims(lake,draft).some(r=>r.verdict!=='支持'),draft)
+}
+assert.equal(checkClaims(lake,'R01C01 第 3 期反弹')[0].verdict,'支持')
+assert.equal(checkClaims(lake,'R01C01 第 2 期反弹')[0].verdict,'矛盾')
+const recurring=checkClaims(lake,'R01C01 首达后一直稳定。')[0]
+assert.equal(recurring.verdict,'矛盾')
+assert.equal(recurring.understanding.claim,'stable_after_reach')
+const forced=checkClaims(lake,recurring.text,{...rulesOnly,overrides:{0:{claim:'boundary_caution'}}})
+assert.equal(forced[0].verdict,'矛盾')
+assert.ok(checkClaims(lake,recurring.suggestion).every(r=>r.verdict==='支持'))
+assert.ok(sentenceEvidence(lake,[recurring]).every(e=>!/林格|降绿|偏干|雨格|林损|undefined/.test(e.text)))
+console.log('滇池构造格网：四条红线、首达与反弹、空值、累计与新增、原始读数和否定边界通过。')
 
 const store=await createRecoveryStore(fileURLToPath(new URL('../data/',import.meta.url)))
 const {info,cells}=store.run('14bd85748b407ac0b91c13b462f01f43')
