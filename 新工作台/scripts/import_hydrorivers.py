@@ -184,6 +184,47 @@ def clip_hydrorivers(archive: Path, basin_path: Path, output: Path) -> None:
     print(f"{len(features)} river reaches, {len(overview)} major reaches, {area_km2:,.0f} km²")
 
 
+def dianchi(archive, basins, output):
+    """Trace level 12 catchments from the Haikou outlet. Never scale to a target area."""
+    bbox = (102.2, 24.25, 103.25, 25.65)
+    bas = gpd.read_file(basins, bbox=bbox)
+    rivers = gpd.read_file(archive, bbox=bbox)
+    if any(x.crs.to_epsg()!=4326 for x in [bas, rivers]):
+        raise ValueError("Expected WGS84")
+    ids = {4121505710}
+    while True:
+        parents = set(bas.loc[bas.NEXT_DOWN.isin(ids), "HYBAS_ID"])
+        if parents <= ids:
+            break
+        ids |= parents
+    subset = bas[bas.HYBAS_ID.isin(ids)]
+    mask = subset.geometry.union_all()
+    area = round(abs(Geod(ellps="WGS84").geometry_area_perimeter(mask)[0])/1e6, 2)
+    if not mask.is_valid or not mask.contains(Point(102.67,24.85)) or abs(area-2962.9)>60:
+        raise ValueError(f"Check outlet and upstream closure {area}")
+    feature = dict(type="Feature", geometry=mapping(mask), properties=dict(name="滇池流域（HydroBASINS 模型分水岭）",
+        areaKm2=area, outlet=4121505710, upstream=sorted(map(int,ids)), official=False))
+    write_json(output/"dianchi-basin.geojson",make_collection([feature]))
+    lines=[]
+    for r in rivers.itertuples(index=False):
+        if not mask.intersects(r.geometry):
+            continue
+        parts=line_parts(mask.intersection(r.geometry))
+        if parts:
+            g=parts[0] if len(parts)==1 else MultiLineString(parts)
+            lines.append(dict(type="Feature",id=int(r.HYRIV_ID),geometry=mapping(g),properties=dict(
+                id=int(r.HYRIV_ID),next_down=int(r.NEXT_DOWN),order=int(r.ORD_STRA),source="HydroRIVERS v1.0")))
+    write_json(output/"dianchi-rivers.geojson",make_collection(lines))
+    def checksum(path):
+        with path.open("rb") as f:
+            return hashlib.file_digest(f,"sha256").hexdigest()
+    write_json(output/"dianchi-geo-manifest.json",dict(crs="EPSG:4326",rivers=len(lines),areaKm2=area,
+        sources=[SOURCE,"https://data.hydrosheds.org/file/HydroBASINS/standard/hybas_as_lev12_v1c.zip"],
+        credit=CREDIT,inputs={p.name:checksum(p) for p in [archive,basins]},
+        files={k:checksum(output/k) for k in ["dianchi-rivers.geojson","dianchi-basin.geojson"]}))
+    print("Dianchi model",area,"km2",len(ids),"catchments",len(lines),"reaches")
+
+
 def main() -> None:
     script_dir = Path(__file__).resolve().parent
     workspace = script_dir.parent.parent
@@ -191,7 +232,10 @@ def main() -> None:
     parser.add_argument("archive", type=Path, help="Official HydroRIVERS Asia shapefile ZIP")
     parser.add_argument("--basin", type=Path, default=workspace / "系统" / "data" / "basin" / "jinsha_basin.geojson")
     parser.add_argument("--output", type=Path, default=script_dir.parent / "data")
+    parser.add_argument("--dianchi-basins", type=Path, help="Unpacked HydroBASINS Asia L12 shp, with unpacked HydroRIVERS shp")
     args = parser.parse_args()
+    if args.dianchi_basins:
+        return dianchi(args.archive,args.dianchi_basins,args.output)
     clip_hydrorivers(args.archive, args.basin, args.output)
 
 
