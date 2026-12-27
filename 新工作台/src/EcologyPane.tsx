@@ -124,9 +124,9 @@ function IndexRows({ report, values }: { report:AssessmentReport; values:MetricV
     <p className="metric-reading-note">“代理 / 估算”是模型推算的比较线索，不是现场实测。展开指标可查看定义与输入类型；敏感性分数不代表灾害概率。</p>
     <dl className="eco-metrics">
       {metrics.map(item => <div key={item.id}><dt>{item.name}<small className="metric-definition">{item.description}{item.inputRole?' · '+item.inputRole:''}</small></dt>
-        <dd>{valueText(values[item.id], item.id === 'fvc' ? 3 : 1)} <small>{item.unit}</small>
+        <dd>{valueText(values[item.id], item.id === 'fvc' || item.id === 'eei' ? 3 : 1)} <small>{item.unit}</small>
           {report.comparison?.delta && typeof report.comparison.delta[item.id] === 'number' && <small className="eco-delta">
-            {report.comparison.year} 年 {valueText(report.comparison.means?.[item.id],2)} · 差值 {report.comparison.delta[item.id]! > 0 ? '+' : ''}{valueText(report.comparison.delta[item.id],2)}
+            {report.comparison.year} 年 {valueText(report.comparison.means?.[item.id],item.id==='eei'?3:2)} · 差值 {report.comparison.delta[item.id]! > 0 ? '+' : ''}{valueText(report.comparison.delta[item.id],item.id==='eei'?3:2)}
           </small>}
         </dd></div>)}
     </dl>
@@ -163,7 +163,7 @@ function AssessmentResults({ report, onSelectStation }: { report:AssessmentRepor
           <div className="eco-hero-card">
             <span className="eco-hero-kicker">指标体系 A · 背景与降水驱动</span>
             <div className="eco-hero">
-              <div><span>EEI 生态筛查指数</span><strong>{valueText(means?.eei)}</strong></div>
+              <div><span>EEI 生态筛查指数</span><strong>{valueText(means?.eei,3)}</strong></div>
               <div><span>植被覆盖代理 · 比例</span><strong>{valueText(means?.fvc,3)}</strong></div>
             </div>
           </div>
@@ -179,8 +179,8 @@ function AssessmentResults({ report, onSelectStation }: { report:AssessmentRepor
         <p className="eco-note">有效 {report.summary.count}/{report.summary.eligible} 站 · 站点等权均值，非流域面积统计。{report.scope.kind==='basin' && `${report.summary.sampledBasins}/${report.summary.totalBasins} 个子流域有纳入站点。`}</p>
         <p className="eco-note">{assessmentComparisonNote(report)}</p>
         <AssessmentCoverage report={report}/>
-        {report.comparison && <p className="eco-note">本期全部有效站 EEI {valueText(report.summary.means.eei)} 分 · {report.summary.count} 站</p>}
-        {leaveOne.length>0 && <details className="eco-details"><summary>本期 EEI 站点留一敏感性</summary><p className="eco-note">逐次移除 1 个有效站后，站点等权均值范围为 {valueText(Math.min(...leaveOne),2)}–{valueText(Math.max(...leaveOne),2)} 分。</p></details>}
+        {report.comparison && <p className="eco-note">本期全部有效站 EEI {valueText(report.summary.means.eei,3)} 分 · {report.summary.count} 站</p>}
+        {leaveOne.length>0 && <details className="eco-details"><summary>本期 EEI 站点留一敏感性</summary><p className="eco-note">逐次移除 1 个有效站后，站点等权均值范围为 {valueText(Math.min(...leaveOne),3)}–{valueText(Math.max(...leaveOne),3)} 分。</p></details>}
         {report.scenario.id !== 'baseline' && changes.length > 0 && <details className="eco-details" open>
           <summary>与同年基准比较</summary>
           <p className="eco-note">{scenarioChain[report.scenario.id]}</p>
@@ -379,7 +379,7 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
   function applyAction(action: AgentAction) {
     if (action.type === 'showData') { onOpenData?.(action.tab); return }
     if (action.type === 'refreshData') {void onRefreshData?.();return}
-    if (action.type === 'navigate' || action.type === 'setMapView' || action.type === 'showGrid' || action.type === 'sendToReview' || action.type === 'switchScope') {onViewCommand?.(action);return}
+    if (action.type === 'showYearPair' || action.type === 'navigate' || action.type === 'setMapView' || action.type === 'showGrid' || action.type === 'sendToReview' || action.type === 'switchScope') {onViewCommand?.(action);return}
     if (action.stationId && stations.some(station=>station.id===action.stationId)) {
       if(action.type==='showAssessment')ecology.setScope('station:'+action.stationId)
       onSelectStation(action.stationId)
@@ -405,8 +405,8 @@ export function EcologyPane({ side, ecology, stations = noStations, onSelectStat
       {ecology.loading ? <p role="status">正在计算当前条件…</p> : ecology.error ? <p role="alert">{ecology.error}</p> : report && <>
         <strong>{report.scope.name}　{report.comparison?report.comparison.year+' → ':''}{report.year ?? '台账基准'}{report.scenario.id!=='baseline'?' · '+report.scenario.name:''}</strong>
         <span>{report.comparison?'共同有效 '+report.comparison.count+' 站':'有效 '+report.summary.count+'/'+report.summary.eligible+' 站'}</span>
-        <span className="summary-mean">EEI 等权均值 {valueText(means?.eei,2)} 分</span>
-        {report.comparison?.delta?.eei!=null && <span>较对照期 {report.comparison.delta.eei>0?'+':''}{valueText(report.comparison.delta.eei,2)} 分</span>}
+        <span className="summary-mean">EEI 等权均值 {valueText(means?.eei,3)} 分</span>
+        {report.comparison?.delta?.eei!=null && <span>较对照期 {report.comparison.delta.eei>0?'+':''}{valueText(report.comparison.delta.eei,3)} 分</span>}
         {report.comparison?.failureReason && <p>{report.comparison.failureReason}</p>}
       </>}
     </div>

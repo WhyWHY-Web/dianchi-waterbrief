@@ -74,6 +74,6 @@ export function ecologyMarks(report: AssessmentReport | null): Record<string, St
   if (!report) return
   return Object.fromEntries(report.stations.map(station => {
     const color = /high|高/i.test(station.riskLevel) ? '#f3a67d' : /medium|moderate|中/i.test(station.riskLevel) ? '#dfca84' : '#75e2b3'
-    return [station.id, { reading:'EEI '+valueText(station.metrics.eei), color }]
+    return [station.id, { reading:'EEI '+valueText(station.metrics.eei,3), color }]
   }))
 }

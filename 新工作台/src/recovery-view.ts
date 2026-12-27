@@ -11,7 +11,7 @@ export const patrolRun='14bd85748b407ac0b91c13b462f01f43'
 export {mapMetrics}
 export const mapModes=['previous','level','difference','pair'] as const
 export const fixedReference=(mode:StudyView['trendMode'])=>mode==='difference'||mode==='pair'
-const timeKeys=['trendYear','trendBase','trendMetric','trendStation','trendMode','trendScope','trendFilter'] as const
+const timeKeys=['trendYear','trendBase','trendMetric','trendStation','trendMode','trendScope','trendFilter','trendTerrain'] as const
 export const stationFilters={all:'全部站点',flagged:'需复核',conflict:'资料冲突',missing:'观测不足',green:'绿度突变'}
 export type StationFilter=keyof typeof stationFilters
 export const layers=['delta','progress','quality','altitude','soil','pair'] as const
@@ -24,7 +24,7 @@ export type StudyView={
   metric?:typeof matrixMetrics[number];block?:number;warning?:string;rainMonth?:string;rainGauge?:number
   zoom?:number;panX?:number;panY?:number;eventSet?:EventSet
   trendYear?:number;trendBase?:number;trendMetric?:YearMetric;trendStation?:string;trendMode?:typeof mapModes[number]
-  trendScope?:PeriodScope;trendFilter?:StationFilter
+  trendScope?:PeriodScope;trendFilter?:StationFilter;trendTerrain?:'station'
 }
 export type ChangeView=(patch:Partial<StudyView>,push?:boolean)=>void
 export function newStudy():StudyView{return {page:'map',layer:'delta',filter:{}}}
@@ -64,6 +64,7 @@ export function readStudyView(q:URLSearchParams):StudyView{
   if(q.has('trendMode'))state.trendMode=mapModes.find(m=>m===q.get('trendMode'))
   if(q.has('trendMetric'))state.trendMetric=mapMetrics.find(m=>m===q.get('trendMetric'))
   if(q.has('trendScope'))state.trendScope=(['all','zone','station'] as const).find(s=>s===q.get('trendScope'))
+  if(state.trendMode==='pair'&&q.get('trendTerrain')==='station')state.trendTerrain='station'
   const filterName=q.get('trendFilter')
   if(filterName&&Object.hasOwn(stationFilters,filterName))state.trendFilter=filterName as StationFilter
   const station=q.get('trendStation')

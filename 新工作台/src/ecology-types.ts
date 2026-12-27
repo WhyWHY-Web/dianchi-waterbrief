@@ -28,9 +28,10 @@ export interface AmendmentPreview {
 }
 
 export interface AgentAction {
-  type: 'showStation' | 'showAssessment' | 'showData' | 'draftAmendment' | 'openCorrection' | 'refreshData' | 'navigate' | 'setMapView' | 'showGrid' | 'sendToReview' | 'switchScope'
+  type: 'showStation' | 'showAssessment' | 'showData' | 'draftAmendment' | 'openCorrection' | 'refreshData' | 'navigate' | 'setMapView' | 'showGrid' | 'sendToReview' | 'switchScope' | 'showYearPair'
   grid?:{cell:string;frame:number;selection:string;preview?:boolean}
   draft?:string
+  draftRunId?:string
   switchTarget?:{target:'forest'|'basin';runId?:string;cell?:string;frame?:number;rerunPrompt?:string}
   stationId?: string
   metric?:string

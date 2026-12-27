@@ -71,6 +71,10 @@
 .map-surface .map-pin:focus-visible .pin-label {display:block}
 .map-surface .map-pin:is(:focus-visible,:hover) {z-index:5}
 .map-surface .terrain {isolation:isolate}
+.map-surface[data-context-edge=soft] .maplibregl-canvas {
+  mask-image:linear-gradient(to right,transparent,#000 3%,#000 97%,transparent),linear-gradient(to bottom,transparent,#000 7%,#000 94%,transparent);
+  mask-composite:intersect;
+}
 .map-surface .terrain .map-pin[hidden] {display:none}
 
 .dashboard-map .dashboard-map-surface {display:flex;flex-direction:column}

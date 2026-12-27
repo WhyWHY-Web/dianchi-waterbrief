@@ -1,10 +1,11 @@
-import {useEffect,useMemo,useRef,useState} from 'react'
+import {observeFrame} from './resize-frame.ts'
+import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react'
 import {ArrowUpRight,ChartNoAxesCombined,ChevronLeft,ChevronRight,ClipboardList,Download,Info,MapPinned,Maximize2,Minimize2,Pause,Play,TriangleAlert} from 'lucide-react'
 import {studyWindow,studyYears,windowLabel} from '../server/study-window.ts'
 import {assessPeriod,type PeriodAssessment as Summary,type PeriodScope} from '../server/period-assessment.ts'
 import type {EcologyHistory,YearMetric} from '../server/year-types.ts'
 import type {AreaInfo} from '../server/recovery-types.ts'
-import type {MapConfig} from './data'
+import type {MapConfig,Station} from './data'
 import {fixedReference,mapMetrics,mapModes,stationFilters,type ChangeView,type StudyView,type StationFilter} from './recovery-view'
 import {useRecovery} from './recovery-data'
 import {Feedback,Modal} from './RecoveryEvidence'
@@ -16,7 +17,8 @@ import YearTraces from './YearTraces'
 import {PeriodAssessment,ScopePicker} from './PeriodAssessment'
 import './year-explorer.css'
 
-type Props={view:StudyView;change:ChangeView;map?:MapConfig;areas?:AreaInfo[]
+const YearTerrain=lazy(()=>import('./YearTerrain'))
+type Props={view:StudyView;change:ChangeView;map?:MapConfig;stations?:Station[];areas?:AreaInfo[]
   onAssess:()=>void;onSample:(area:AreaInfo)=>void}
 const {to,from}=studyWindow
 const modeHints:Record<Mode,string>={
@@ -73,7 +75,7 @@ function StationTable({rows,active,metric,year,before,pick,highlight,hover,revie
       if(row.top<box.top+34||row.bottom>box.bottom)area.scrollTop+=row.top-box.top-box.height*.45
     }
     reveal()
-    const observer=new ResizeObserver(reveal)
+    const observer=observeFrame(reveal)
     observer.observe(area)
     return ()=>observer.disconnect()
   },[active,order,rows])
@@ -106,10 +108,11 @@ function StationTable({rows,active,metric,year,before,pick,highlight,hover,revie
   </div>
 }
 
-function Explorer({view,change,map,history,mode,onAssess,onSample,areas}:{history:EcologyHistory;mode:Mode}&Props){
+function Explorer({view,change,map,stations,history,mode,onAssess,onSample,areas}:{history:EcologyHistory;mode:Mode}&Props){
   const year=view.trendYear??to,metric=view.trendMetric??'ndvi'
   const frame=history.frames.find(f=>f.year===year)!
   const {before}=frame
+  const terrain=mode==='pair'&&view.trendTerrain==='station'&&before!==null
   const [playing,setPlaying]=useState(false)
   const [highlight,hover]=useState<string>()
   const [open,show]=useState(false)
@@ -197,7 +200,7 @@ function Explorer({view,change,map,history,mode,onAssess,onSample,areas}:{histor
         </select>
         <div className="yr-modes">{mapModes.map(m=><button key={m} aria-pressed={m===mode}
           title={modeHints[m]}
-          onClick={()=>{setPlaying(false);change({trendMode:m,
+          onClick={()=>{setPlaying(false);change({trendMode:m,trendTerrain:undefined,
             ...(m==='pair'&&view.trendBase===undefined?{trendBase:before??to}:{})})}}>{modes[m]}</button>)}</div>
         {fixedReference(mode)&&<select aria-label="固定基年" value={view.trendBase??from} onChange={e=>{setPlaying(false);change({trendBase:+e.target.value})}}>
           {studyYears.map(y=><option key={y} value={y}>相对 {y}</option>)}
@@ -208,7 +211,7 @@ function Explorer({view,change,map,history,mode,onAssess,onSample,areas}:{histor
       </div>
     </header>
     {toast&&<div className="yr-note-toast" role="status">{toast}</div>}
-    {onboardOpen&&!wide&&<div className="yr-onboard" role="region" aria-label="快速上手指引">
+    {onboardOpen&&!wide&&!terrain&&<div className="yr-onboard" role="region" aria-label="快速上手指引">
       <span><strong>快速上手</strong>① 点地图圆点或右侧按钮聚焦中下游看 20 站变化 → ② 切「生态评估」看三维地形 → ③ 点「森林会审」核查简报</span>
       <button type="button" onClick={dismissOnboard}>不再提示</button>
     </div>}
@@ -224,8 +227,12 @@ function Explorer({view,change,map,history,mode,onAssess,onSample,areas}:{histor
               <span data-sign="down">降 <b>{counts.down}</b></span><span>持平 <b>{counts.same}</b></span>
             </>}
           </div>
+          {mode==='pair'&&before!==null&&<button type="button" className="yr-terrain-switch" aria-pressed={terrain}
+            onClick={()=>{setPlaying(false);change({trendTerrain:terrain?undefined:'station'})}}>{terrain?'返回双图对比':'查看三维地形'}</button>}
         </header>
-        {rows.length?<YearMap map={map} year={year} before={before} rows={rows} active={s.id} mode={mode} metric={metric} pick={pick} hover={hover} highlight={highlight} basinCount={history.basinCount} wide={wide}/>:
+        {terrain&&rows.length&&map&&stations?<Suspense fallback={<p role="status">正在加载站点地形…</p>}>
+          <YearTerrain config={map} stations={stations} rows={rows} current={s} before={before} year={year} metric={metric} pick={pick}/>
+        </Suspense>:rows.length?<YearMap map={map} year={year} before={before} rows={rows} active={s.id} mode={mode} metric={metric} pick={pick} hover={hover} highlight={highlight} basinCount={history.basinCount} wide={wide}/>:
           <div className="yr-no-flags" role="status" data-stations="0">{year} 年 · {stationFilters[filter]} · 0 站</div>}
       </div>
       <aside>
@@ -239,7 +246,7 @@ function Explorer({view,change,map,history,mode,onAssess,onSample,areas}:{histor
             <span>{before?before+' 年':'无对照'}<b>{reading(metric,s.prior)}</b></span>
             <span>变化差值<b data-sign={side(s.delta)}>{reading(metric,s.delta,true)}</b></span>
           </div>
-          {warning&&<div className="yr-caution"><TriangleAlert/>{warning.message}</div>}
+          {warning&&<div className="yr-caution"><TriangleAlert/><span>{warning.message.replace('需核对同季影像和质量掩膜','请核对同季影像质量')}</span></div>}
           {hasStationIssue&&<div className="yr-caution">{s.review?(conflicts.length?'资料冲突 '+conflicts.length+' 项':'')+(conflicts.length&&matchesStation(s,'missing')?' · ':'')+(matchesStation(s,'missing')?'存在缺测月份或记录不足':''):'缺少资料核查记录'}</div>}
         </div>}
         <StationTable rows={rows} year={year} before={before} metric={metric} active={s.id} pick={pick} hover={hover} highlight={highlight} review={audit}

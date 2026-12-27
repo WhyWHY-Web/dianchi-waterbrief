@@ -182,7 +182,7 @@ export async function studyAnswer(prompt:string,input:Record<string,unknown>,too
         const draft=`${period}偏干事件监测显示，${t.included} 个事前林地像元格中 ${t.judged} 格纳入可判，其中 ${t.declined} 格事件期内持续降绿；第 ${info.frames.filter(f=>f.step).length} 期随访累计 ${t.confirmed} 格首次达到回升线${relapsed.length?`（其中 ${relapsed.map(r=>r.id).join('、')} 后续曾回落低于回升线，需持续跟踪）`:''}，${t.statuses.unknown} 格因随访缺测暂未定，不能直接判为未恢复。`
         return {...answer(`已依据 ${period} 实测统计生成简报草稿（可直接点击下方按钮送去“简报核查”核对是否有说过头表述）：\n${draft}`,[
           {label:period+' · 原始核查汇总',detail:`纳入 ${t.included} · 可判 ${t.judged} · 持续下降 ${t.declined} · 首次达线 ${t.confirmed} · 缺测未定 ${t.statuses.unknown}`,url:studyURL(new URLSearchParams({mode:'recovery',runId,pane:'report'}))},
-        ],{tool:'draft-brief',runId,totals:t}),action:{type:'sendToReview',draft}}
+        ],{tool:'draft-brief',runId,totals:t}),action:{type:'sendToReview',draft,draftRunId:runId}}
       }
       if(worryGrids){
         const parts=[`以 ${period} 主试验为例，${t.declined} 个持续降绿林格中最需要重点跟踪的共 ${unknownCells.length+relapsed.length} 格（${unknownCells.length} 格未定 + ${relapsed.length} 格首达后回落）：`]
