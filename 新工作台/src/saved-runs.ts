@@ -41,7 +41,8 @@ let presetCache:PresetArchiveEntry[]|null=null
 
 export async function presetArchives():Promise<PresetArchiveEntry[]>{
   if(presetCache)return presetCache
-  const mod=await import('./data/preset-archives.json',{with:{type:'json'}})
+  // Vite serves JSON imports as JavaScript modules in the browser. Node needs the JSON attribute.
+  const mod=import.meta.env?.DEV?await import('./data/preset-archives.json'):await import('./data/preset-archives.json',{with:{type:'json'}})
   presetCache=(mod.default??mod) as unknown as PresetArchiveEntry[]
   return presetCache
 }

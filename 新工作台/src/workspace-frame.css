@@ -394,7 +394,7 @@
     outline-offset: 1px;
   }
   & :is(button, .button-label, .rg-nav summary):not(:disabled, .drawer-scrim, .maplibregl-ctrl button, .maplibregl-marker,
-      .rg-divider, .rg-reason, .mt-first-hit, .mt-context button, .mt-head .rg-nav details button, .mt-periods button, .mt-readings button, td button, th button, .rg-grid button,
+      .rg-divider, .rg-reason, .mt-first-hit, .mt-context button, .mt-head .rg-nav details button, .mt-periods button, .mt-readings button, td button, th button, .rg-grid button, .plot-buttons button,
       [style*="left:"], [style*="background"], [role=gridcell], [role=radio], .rg-rail button) {
     color: var(--ui-ink);
     border: 1px solid var(--ui-edge);

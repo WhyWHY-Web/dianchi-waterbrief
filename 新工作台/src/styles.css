@@ -12,14 +12,8 @@ button { color:inherit; }
 button,a,input,select { outline-offset:3px; }
 :focus-visible { outline:2px solid var(--accent); }
 button:disabled { opacity:.45; }
-.site-update {
-  position:fixed; z-index:12000; inset:auto 12px 14px auto;
-  display:flex; align-items:center; flex-wrap:wrap; gap:10px; max-width:calc(100% - 24px);
-  padding:10px 13px; background:var(--ui-paper); color:var(--ui-ink); border:1px solid var(--ui-edge);
-  border-radius:10px; box-shadow:0 4px 14px rgba(0,0,0,.45); font-size:14px;
-}
-.site-update button {background:var(--ui-paper);color:var(--ui-ink);border:1px solid var(--ui-edge);border-radius:6px;padding:7px 11px;cursor:pointer}
-.site-update button:first-of-type {color: var(--ui-on-accent);background:var(--ui-accent);border-color:transparent}
+.desk-actions button.site-update:not(.assistant-launch){display:none;width:auto;padding-inline:8px;font-size:13px;white-space:nowrap}
+body[data-update-ready] .desk-actions button.site-update{display:inline-flex;color:var(--ui-accent);background:var(--ui-active);border-color:var(--ui-accent-edge)}
 .workbench { min-height:660px; height:100dvh; display:grid; grid-template-rows:80px minmax(0,1fr) 88px 78px; overflow:hidden; }
 .masthead {
   position:relative; z-index:2; display:grid; grid-template-columns:30% 40% 30%; align-items:center; padding:0 24px;

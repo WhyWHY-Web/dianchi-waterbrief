@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
 export async function checkBriefOffline(browser,origin,output,setOriginOffline){
@@ -29,11 +31,31 @@ export async function checkBriefOffline(browser,origin,output,setOriginOffline){
     await page.locator('.claim-parts button').first().waitFor()
     assert.equal(await page.locator('.claim-parts button').count(),2)
     for(const text of await page.locator('.claim-parts button').allTextContents())assert.match(text,/规则 支持/)
-    await page.locator('#mt-stage-evidence').click()
+    await page.getByRole('button',{name:'一数三稿',exact:true}).click()
+    const studio=page.getByRole('dialog',{name:'一数三稿'})
+    const action=name=>studio.getByRole('button',{name,exact:true})
+    assert.match(await studio.locator('.brief-mode').innerText(),/本地编排/)
+    assert.equal(await studio.locator('.brief-tasks button').count(),16)
+    for(const audience of ['公众科普稿','林草业务稿','科研备忘录']){
+      await action(audience).click()
+      assert.deepEqual((await studio.locator('.brief-cite').allTextContents()).sort(),['[E1]','[E2]','[E3]','[E4]','[E5]','[E6]'])
+    }
+    const download=async name=>{
+      const [file]=await Promise.all([page.waitForEvent('download'),action(name).click()])
+      return readFile(await file.path())
+    }
+    const bytes=await download('下载证据 JSON')
+    const hash=createHash('sha256').update(bytes).digest('hex')
+    assert.equal(JSON.parse(bytes.toString()).cells.length,9)
+    assert.equal(await studio.locator('.brief-hash code').textContent(),hash)
+    assert.ok((await download('下载三稿')).toString().includes(hash))
+    await action('查看依据 E4').click()
+    await studio.locator('aside').getByRole('button',{name:/R16C11.*第 3 期/}).click()
     await page.getByRole('combobox',{name:'当前林格',exact:true}).waitFor()
+    assert.equal(await page.getByRole('combobox',{name:'当前林格',exact:true}).inputValue(),'R16C11')
     await page.locator('.mt-readings strong').first().waitFor()
     await page.screenshot({path:join(output,'offline-brief-1280.png'),animations:'disabled'})
     assert.deepEqual(errors,[])
-    console.log('Offline brief: closed-origin cold start, rules, offline cell evidence, first-screen AI and title/H1 passed.')
+    console.log('Offline brief: cold start, rules, 3 drafts, 16 gaps, SHA-256 export, citation jump, first-screen AI and title/H1 passed.')
   }finally{setOriginOffline(false);await context.close()}
 }

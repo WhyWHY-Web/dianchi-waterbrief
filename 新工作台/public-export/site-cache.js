@@ -8,20 +8,15 @@ export async function enableSiteCache(address) {
   }).catch(()=>worker.getRegistration(address.href))
   if(!registration)return
   const prompt=()=>{
-    if(!worker.controller||!registration.waiting||document.querySelector('.site-update'))return
-    const notice=document.createElement('aside')
-    notice.className='site-update'
-    notice.setAttribute('role','status')
-    notice.innerHTML='<span>新版已就绪，请先保存当前工作</span><button>更新并刷新</button><button>稍后</button>'
-    const [apply,later]=notice.querySelectorAll('button')
-    apply.onclick=()=>{
-      if(!registration.waiting){location.reload();return}
-      worker.addEventListener('controllerchange',()=>location.reload(),{once:true})
-      registration.waiting.postMessage('jinsha-update')
-    }
-    later.onclick=()=>notice.remove()
-    document.body.append(notice)
+    if(worker.controller&&registration.waiting)document.body.dataset.updateReady='true'
   }
+  window.addEventListener('jinsha-apply-update',()=>{
+    const waiting=registration.waiting
+    delete document.body.dataset.updateReady
+    if(!waiting){location.reload();return}
+    worker.addEventListener('controllerchange',()=>location.reload(),{once:true})
+    waiting.postMessage('jinsha-update')
+  })
   function watch(){
     const installing=registration.installing
     installing?.addEventListener('statechange',()=>{

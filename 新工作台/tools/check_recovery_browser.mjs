@@ -75,7 +75,11 @@ export async function checkRecovery(browser,origin,output,{snapshot=false,isolat
       await page.locator('.mt-landing, .claim-review').first().waitFor()
       if(await page.locator('.mt-landing').isVisible()){
         await page.locator('.mt-landing-actions button[type="submit"]').click()
+        await page.getByText('请输入一段简报，或选择下方的示例。',{exact:false}).waitFor()
+        await page.getByRole('textbox',{name:'待审原文'}).fill('5 格首次达线不能解释为完全恢复。')
+        await page.locator('.mt-landing-actions button[type="submit"]').click()
         await page.locator('.claim-review').waitFor()
+        await page.locator('.claim-parts button').first().waitFor()
       }
       await ready('runId')
       id=new URL(page.url()).searchParams.get('runId')

@@ -44,14 +44,14 @@ function Split({cx}:{cx:Context}){
   </div>
 }
 
-type Props={view:StudyView;update:(next:StudyView)=>void;map?:MapConfig
+type Props={view:StudyView;update:(next:StudyView)=>void;map?:MapConfig;stations?:import('./data').Station[]
   canLeaveMeeting:()=>boolean;onUnsaved:(message:string)=>void
-  pendingClaimDraft?:{id:number;text:string}|null;onConsumeClaimDraft?:()=>void
+  pendingClaimDraft?:import('./brief-examples.ts').PendingDraft|null;onConsumeClaimDraft?:()=>void
   onExit:(view:'study'|'map'|'charts',study?:'overview'|'test')=>void
   onAssess:()=>void;onMonitor?:()=>void;onClimate?:()=>void
-  onData?:(tab:'algorithms'|'sources')=>void;onAssistant?:()=>void}
+  onData?:(tab:'algorithms'|'sources')=>void;onAssistant?:()=>void;onDemo?:()=>void}
 
-export default function RecoveryWorkspace({view,update,onAssess,onExit,onData,map,canLeaveMeeting,onUnsaved,pendingClaimDraft,onConsumeClaimDraft}:Props){
+export default function RecoveryWorkspace({view,update,onAssess,onExit,onData,map,stations,canLeaveMeeting,onUnsaved,onDemo,pendingClaimDraft,onConsumeClaimDraft}:Props){
   const years=view.page==='years'
   const meeting=view.page==='meeting'
   const [revision,refresh]=useState(0)
@@ -75,7 +75,7 @@ export default function RecoveryWorkspace({view,update,onAssess,onExit,onData,ma
   const error=catalogResponse.error??infoResponse.error??listResponse.error??(stale?{message:'研究清单或分片已变更，请重新选择主试验。',status:409}:undefined)
   const loaded=!!(catalog&&meta&&info&&rows&&!error)
   const change:ChangeView=(patch,push=false)=>{
-    if(patch.page&&patch.page!=='meeting'&&patch.page!=='years'&&!canLeaveMeeting())return
+    if(view.page==='meeting'&&((patch.page&&patch.page!=='meeting')||(patch.runId&&patch.runId!==view.runId))&&!canLeaveMeeting())return
     if(push)window.history.pushState({forestChild:true},'')
     update({...view,...(patch.filter||patch.runId?{block:undefined,compareCells:undefined,linkVersion:undefined}:
       patch.cell?{compareCells:view.compareCells?.filter(cid=>cid!==patch.cell)}:{}),
@@ -104,13 +104,13 @@ export default function RecoveryWorkspace({view,update,onAssess,onExit,onData,ma
     <div className="rg-content" ref={scroller}>
       {view.warning&&<div role="alert" className="rg-explain">{view.warning}<button onClick={()=>change({warning:undefined})}>知道了</button></div>}
       {years?<Suspense fallback={<Feedback retry={retry}/>}>
-        <Years view={view} change={change} map={map} onAssess={onAssess}
+        <Years view={view} change={change} map={map} stations={stations} onAssess={onAssess}
           areas={catalog?.areas} onSample={area=>{
             const targetRun=view.runId && area.choices.some(c=>c.runId===view.runId)?view.runId:area.defaultRun
             switchRun(targetRun,'meeting')
           }}/>
       </Suspense>:meeting?<Meeting key={id??patrolRun} cx={context} dataStatus={{loading:!loaded&&!error,error,onRetry:retry,reset:resetStudy}}
-          navigation={null} onUnsaved={onUnsaved}
+          navigation={null} onUnsaved={onUnsaved} onOpenData={()=>onData?.('algorithms')} onDemo={onDemo}
           onOpenYears={()=>change({page:'years',trendStation:'shigu',trendYear:studyWindow.to,trendBase:studyWindow.from,
             trendScope:'all',trendMode:'difference',trendMetric:'ndvi',trendFilter:undefined},true)}
           pendingClaimDraft={pendingClaimDraft} onConsumeClaimDraft={onConsumeClaimDraft}/>

@@ -1,5 +1,5 @@
 import {filterQuery} from '../server/recovery-common.ts'
-import {studyWindow,windowLabel} from '../server/study-window.ts'
+import {inStudyYear,studyWindow,windowLabel} from '../server/study-window.ts'
 import {newStudy,meetingView,patrolRun,yearContext,type StudyView} from './recovery-view'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, BookOpen, ChartNoAxesCombined, Copy, Database, LayoutDashboard, MapPin, Search, Sparkles, X } from 'lucide-react'
@@ -15,6 +15,12 @@ import './workspace-frame.css'
 import './observatory-fx.css'
 import { useObservatoryFx } from './observatory-fx'
 
+const DemoGuide=lazy(()=>import('./DemoGuide'))
+
+function dataPanel(tab?:string|null){
+  if(tab==='compliance'&&document.documentElement.dataset.jinshaMode!=='public')return tab
+  return tab==='methods'||tab==='algorithms'?tab:'sources'
+}
 const TerrainMap = lazy(()=>import('./TerrainMap').then(module=>({default:module.TerrainMap})))
 const EcologyPane = lazy(()=>import('./EcologyPane').then(module=>({default:module.EcologyPane})))
 const ResearchCenter = lazy(()=>import('./ResearchCenter').then(module=>({default:module.ResearchCenter})))
@@ -33,7 +39,7 @@ const sceneGroup=(value:Scene,board?:{view:'charts'|'map'|'study';recovery?:Stud
 const navScenes=[
   {id:'meeting',name:'森林会审',purpose:'贴一句简报立即核查，对照森林小格（约 463 m）逐期绿度证据。',icon:LayoutDashboard},
   {id:'dashboard',name:'流域总览',purpose:'查看 2015—2025 年流域 20 站历年变化、全流域/单站生态评估与态势图表。',icon:ChartNoAxesCombined},
-  {id:'methods',name:'数据与复核',purpose:'核对数据来源、EEI 公开数据对照、复核提示、单模型回测与成果归档。',icon:Database},
+  {id:'methods',name:'数据与复核',purpose:'核对数据来源与复核提示，比较简报审读、复算绿度回测并归档。',icon:Database},
 ] as const
 type NavId=(typeof navScenes)[number]['id']
 const format = (value: number | null | undefined, digits = 0) => value == null || !Number.isFinite(value) ? '—' : new Intl.NumberFormat('zh-CN',{ minimumFractionDigits:digits, maximumFractionDigits:digits }).format(value)
@@ -135,12 +141,14 @@ function WorkbenchApp() {
   const [flatMap,setFlatMap]=useState(initialQuery.flat)
   const [basinModel,setBasinModel]=useState(initialQuery.model)
   const [glossaryOpen,setGlossaryOpen]=useState(false)
-  const [agentOpen,setAgentOpen]=useState(()=>new URLSearchParams(window.location.search).get('assistant')==='1')
-  const [pendingClaimDraft,setPendingClaimDraft]=useState<{id:number;text:string}|null>(null)
-  const [managementTab,setManagementTab]=useState<AgentAction['tab']>(()=>{
-    const tab=new URLSearchParams(window.location.search).get('dataTab') as AgentAction['tab']
-    return tab==='methods'||tab==='algorithms'?tab:'sources'
+  const [demo,setDemo]=useState(()=>{
+    if(document.documentElement.dataset.jinshaMode==='public')return ''
+    const value=new URLSearchParams(location.search).get('demo')
+    return value==='1'||value==='compact'?value:''
   })
+  const [agentOpen,setAgentOpen]=useState(()=>new URLSearchParams(window.location.search).get('assistant')==='1')
+  const [pendingClaimDraft,setPendingClaimDraft]=useState<import('./brief-examples.ts').PendingDraft|null>(null)
+  const [managementTab,setManagementTab]=useState<AgentAction['tab']>(()=>dataPanel(new URLSearchParams(location.search).get('dataTab')))
   const [agentModule,setAgentModule]=useState<typeof import('./AgentWindow')>()
   const [agentFailed,setAgentFailed]=useState(false)
   const agentTrigger=useRef<HTMLElement|null>(null)
@@ -262,6 +270,7 @@ function WorkbenchApp() {
   useEffect(()=>{if(overviewTab)lastOverviewTab.current=overviewTab},[overviewTab])
 
   function openOverviewTab(tab:'years'|'ecology'|'charts'){
+    if(dashboard&&boardView.recovery?.page==='meeting'&&tab!=='ecology'&&!canLeaveMeeting())return
     if(tab==='ecology'){
       if(yearsOpen){
         ecology.setScope('basin');ecology.setStationIds('');ecology.setBbox('');ecology.setRegion('')
@@ -347,7 +356,7 @@ function WorkbenchApp() {
     ecology.setStationIds(next.stationIds ?? '')
     ecology.setRegion(next.region ?? '')
     const dataTab=new URLSearchParams(window.location.search).get('dataTab') as AgentAction['tab']
-    if(dataTab)setManagementTab(dataTab==='methods'||dataTab==='algorithms'?dataTab:'sources')
+    if(dataTab)setManagementTab(dataPanel(dataTab))
   }
   useEffect(()=>{
     const onRoute=()=>popHandlerRef.current()
@@ -383,7 +392,7 @@ function WorkbenchApp() {
     }
   }
   function openData(target:AgentAction['tab']|'ledger'='sources') {
-    const tab=target==='methods'||target==='algorithms'?target:'sources'
+    const tab=dataPanel(target)
     if(!changeScene('methods'))return
     setManagementTab(tab)
     const url=new URL(window.location.href)
@@ -393,9 +402,25 @@ function WorkbenchApp() {
     window.history.replaceState(window.history.state,'',url)
   }
   function agentViewCommand(action:AgentAction) {
+    if(action.type==='showYearPair'){
+      const {stationId,year,compareYear,metric}=action
+      if(!stationId||!inStudyYear(year)||!inStudyYear(compareYear)||compareYear>=year||
+        !(metric==='ndvi'||metric==='eei'||metric==='temp'||metric==='precip'))return
+      if(dashboard&&boardView.recovery?.page==='meeting'&&!canLeaveMeeting())return
+      if(!changeScene('dashboard'))return
+      if(dashboard)window.history.pushState(null,'')
+      if(recoveryOpen&&!yearsOpen)lastForest.current=boardView.recovery
+      setAgentOpen(false)
+      setSelectedId(stationId)
+      setBoardView({...boardView,view:'study',recovery:{...(boardView.recovery??lastForest.current??newStudy()),
+        page:'years',trendStation:stationId,trendYear:year,trendBase:compareYear,trendMetric:metric,trendMode:'pair',
+        trendTerrain:action.view==='model'?'station':undefined,trendScope:'station',trendFilter:undefined}})
+      return
+    }
     if(action.type==='switchScope'&&action.switchTarget){
       const target=action.switchTarget
       if(target.target==='forest'){
+        if(dashboard&&boardView.recovery?.page==='meeting'&&!canLeaveMeeting())return
         if(changeScene('dashboard')){
           setBoardView(current=>({...current,view:'study',recovery:{...meetingView(target.runId??patrolRun),
             ...(target.cell?{cell:target.cell}:{}),...(target.frame!=null?{frame:target.frame}:{})}}))
@@ -406,10 +431,17 @@ function WorkbenchApp() {
       return
     }
     if(action.type==='sendToReview'&&action.draft){
-      setPendingClaimDraft({id:Date.now(),text:action.draft})
+      const runId=action.draftRunId
+      if(!runId||!/^([a-f\d]{32})$/.test(runId)){
+        setExportMessage('旧草稿缺少试验编号，请按当前资料重新起草。')
+        return
+      }
+      if(dashboard&&boardView.recovery?.page==='meeting'&&boardView.recovery.runId!==runId&&!canLeaveMeeting())return
+      if(!changeScene('dashboard'))return
+      setPendingClaimDraft({id:Date.now(),text:action.draft,runId,source:'assistant'})
       setAgentOpen(false)
-      if(changeScene('dashboard'))setBoardView(current=>({...current,view:'study',recovery:meetingView(patrolRun)}))
-      setExportMessage('已将助手草稿送至简报核查并完成规则初查')
+      setBoardView(current=>current.recovery?.page==='meeting'&&current.recovery.runId===runId?current:
+        {...current,view:'study',recovery:meetingView(runId)})
       return
     }
     if(action.type==='showGrid'&&action.grid&&recoveryOpen){
@@ -571,6 +603,25 @@ function WorkbenchApp() {
       </g>
     </svg>
   </div>
+  {demo&&<Suspense fallback={null}><DemoGuide compact={demo==='compact'} onClose={()=>{
+    setDemo('')
+    const url=new URL(location.href)
+    url.searchParams.delete('demo')
+    history.replaceState(history.state,'',url)
+  }} onStep={step=>{
+    if(step==='overview'){openOverviewTab('years');return}
+    if(step==='models'){openData('algorithms');return}
+    const meeting=recoveryOpen&&boardView.recovery?.page==='meeting'
+    if(meeting&&boardView.recovery?.runId===patrolRun){
+      window.dispatchEvent(new CustomEvent('jinsha-demo-step',{detail:step}))
+      return
+    }
+    if((dashboard&&!canLeaveMeeting())||!changeScene('dashboard'))return
+    if(dashboard)window.history.pushState(null,'')
+    const panel=step==='relapse'?'evidence':step
+    window.history.replaceState({...window.history.state,meetingPanel:panel,demoRelapse:step==='relapse'},'')
+    setBoardView({...boardView,view:'study',recovery:{...meetingView(patrolRun),...(step==='relapse'?{cell:'R16C11'}:{})}})
+  }}/></Suspense>}
   <main className="workbench workbench-status" data-scene={scene} data-desk="true" data-board={dashboard?boardView.view:undefined} inert={false}>
     <header className="desk-rail">
       <div className="desk-brand"><svg width="40" height="36" viewBox="0 0 48 42" aria-hidden="true">
@@ -587,6 +638,8 @@ function WorkbenchApp() {
       <div className="desk-utilities">
         {(live.offlineSnapshot || !live.online) && <span className="desk-snapshot-badge" role="status">{!live.online ? '离线可用（本地规则核查就绪）' : '离线快照'}</span>}
         <div className="desk-actions">
+          <button type="button" className="site-update" title="新版已就绪，请先保存当前工作" aria-label="新版已就绪，更新并刷新"
+            onClick={()=>{if(window.confirm('新版已就绪。请先保存当前工作，确定更新并刷新页面吗？'))window.dispatchEvent(new Event('jinsha-apply-update'))}}>有更新</button>
           <button type="button" onClick={()=>setGlossaryOpen(true)} title="查看常见生态指标与术语通俗说明" aria-label="术语速查"><BookOpen size={16}/><span>术语速查</span></button>
           <button type="button" onClick={copyLink} title="复制当前视图链接" aria-label="复制链接"><Copy size={16}/><span>复制链接</span></button>
         </div>
@@ -600,9 +653,9 @@ function WorkbenchApp() {
     </nav>}
 
     <div className="stage">
-      {recoveryOpen && <RecoveryWorkspace view={boardView.recovery!} map={data?.map} update={next=>setBoardView(v=>({...v,recovery:next}))}
+      {recoveryOpen && <RecoveryWorkspace view={boardView.recovery!} map={data?.map} stations={data?.stations} update={next=>setBoardView(v=>({...v,recovery:next}))}
           onAssess={()=>assessFromDashboard(selectedId,year)}
-          onData={openData}
+          onData={openData} onDemo={()=>setDemo('1')}
           canLeaveMeeting={canLeaveMeeting} onUnsaved={setUnsavedMeeting}
           pendingClaimDraft={pendingClaimDraft} onConsumeClaimDraft={()=>setPendingClaimDraft(null)}
           onExit={(view,study)=>{

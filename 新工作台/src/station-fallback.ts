@@ -201,7 +201,7 @@ function buildHistoryPayload(snapshot: FallbackBundle, params: URLSearchParams) 
 }
 
 async function resolveFallback(pathname: string, params: URLSearchParams): Promise<unknown> {
-  const snapshot = (await import('./data/station-snapshot-fallback.json', { with: { type: 'json' } })).default as unknown as FallbackBundle
+  const snapshot = (import.meta.env?.DEV ? await import('./data/station-snapshot-fallback.json') : await import('./data/station-snapshot-fallback.json', { with: { type: 'json' } })).default as unknown as FallbackBundle
   switch (pathname) {
     case '/api/dashboard':
       return snapshot.dashboard

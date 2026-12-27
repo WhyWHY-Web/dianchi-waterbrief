@@ -25,11 +25,19 @@
 .demo-guide-dock {
   flex: none;
   width: 100%;
-  border-bottom: 1px solid var(--ui-edge, var(--ui-edge));
-  background: var(--ui-paper, #ffffff);
-  color: var(--ui-ink, var(--ui-ink));
+  position: relative;
+  z-index: 4;
+  border-bottom: 1px solid var(--ui-edge);
+  background: var(--ui-paper);
+  color: var(--ui-ink);
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
+}
+@media(min-width:801px){
+  .screen-frame:has(.demo-guide-dock) dialog::backdrop{
+    background:linear-gradient(to bottom,transparent 38px,rgba(3,10,19,.64) 39px);
+    backdrop-filter:none;
+  }
 }
 .demo-guide-bar {
   display: flex;
@@ -98,10 +106,19 @@
   margin: 0;
   padding: 4px var(--desk-gutter, 18px) 7px;
   border-top: 1px solid var(--ui-line, var(--ui-line));
-  color: #c7dedb;
+  color: var(--ui-ink);
   line-height: 1.45;
 }
+.demo-guide-dock .demo-corner-aigc {font: bold 16px SimSun, "Songti SC", serif;color:#17211f;background:#fffdf5}
+.demo-guide-cue a {color:var(--ui-accent);text-decoration:underline}
+.demo-guide-title{margin-right:auto}
 @media (max-width: 720px) {
+  .demo-guide-title {display:none}
+  .demo-guide-dock {max-height:32dvh;overflow:auto}
+  .demo-guide-bar{gap:5px;padding:5px 8px}
+  .demo-guide-controls{gap:4px}
+  .demo-guide-controls button{padding:3px 6px}
+  .demo-guide-dock .demo-corner-aigc{font-size:14px}
   .demo-corner-aigc {
     font-size: 12px;
     padding: 2px 7px;

@@ -130,7 +130,7 @@
 .plot-series-1{color:var(--agent-blue)}
 .agent-plot{position:relative;min-width:0;margin:6px 0;height:148px}
 .agent-plot text{font-size:12px;fill:currentColor;font-variant-numeric:tabular-nums}
-.agent-plot svg{display:block}
+.agent-plot svg{display:block;pointer-events:none}
 .plot-gap,.plot-tick{color:var(--ui-muted)}
 .plot-tick path{opacity:.18}
 .plot-cursor{fill:var(--ui-active)}
@@ -140,7 +140,8 @@
   background:transparent;color:var(--ui-muted);border:1px solid transparent;
 }
 .agent-card .eco-content .plot-buttons button:hover:not(:disabled){border-color:var(--ui-edge);background:transparent}
-.agent-card .eco-content .plot-buttons button[aria-pressed=true]{color:var(--ui-accent);font-weight:700}
+.agent-card .eco-content .plot-buttons button[aria-pressed=true]{color:var(--ui-accent);border-color:var(--ui-accent-edge);font-weight:700}
+.agent-card .eco-content .plot-buttons button:focus-visible{outline-offset:-2px}
 .agent-forest .reading-header{padding-bottom:5px;border-bottom:1px solid var(--ui-line);gap:6px 10px}
 .reading-header b,.agent-reading b{color:var(--ui-ink)}
 .agent-reading{margin-top:7px}

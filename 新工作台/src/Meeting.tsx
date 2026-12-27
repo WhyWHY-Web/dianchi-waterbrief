@@ -1,12 +1,19 @@
 import {lazy,Suspense,useEffect,useRef,useState,type ComponentProps,type ComponentType,type ReactNode} from 'react'
-import {BookOpen,Download,FilePenLine,Layers,X} from 'lucide-react'
+import {BookOpen,ClipboardCheck,Download,FilePenLine,Layers,X} from 'lucide-react'
 import {eventText,type Context,type JobError} from './recovery-data.ts'
 import {meetingView,patrolRun} from './recovery-view.ts'
 import {studyWindow,windowLabel} from '../server/study-window.ts'
 import {outcomeText} from '../server/brief-facts.ts'
 import {canReplace,readBatch,scoped,startMeeting,storeBatch,type MeetingState} from './meeting-storage.ts'
-import {GlossaryModal} from './GlossaryModal'
+import {briefExamples,type PendingDraft} from './brief-examples.ts'
+import {isAiConfigured} from './ai-client.ts'
+import {piiHint} from './pii.ts'
+import {demoDraft} from './claim-state.ts'
 import './meeting.css'
+
+const GlossaryModal=lazy(()=>import('./GlossaryModal').then(m=>({default:m.GlossaryModal})))
+const ReviewLedger=lazy(()=>import('./ReviewLedger'))
+const Delivery=lazy(()=>import('./MeetingDelivery'))
 const MeetingEvidence=lazy(()=>import('./MeetingEvidence'))
 const ClaimReview=lazy(()=>import('./ClaimReview')) as unknown as ComponentType<
   ComponentProps<typeof import('./ClaimReview')['default']> & {onExportPdf?:()=>void;pdfPending?:boolean}
@@ -65,26 +72,22 @@ function useMeeting(batch?:Context){
   return {state,update,notice,saving}
 }
 
-const stages=[['claims','简报核查'],['evidence','林格证据']] as const
+const stages=[['claims','简报核查'],['evidence','林格证据'],['delivery','复核与交接']] as const
 const stepInfo={
   claims:[FilePenLine,'逐句核对简报中的数值和结论，标出证据不足的表述并记录修改理由。'],
-  evidence:[Layers,'点选地图上的森林小格（约 463 m），逐期查看绿度与往年同期的差值。']
+  evidence:[Layers,'点选地图上的森林小格（约 463 m），逐期查看绿度与往年同期的差值。'],
+  delivery:[ClipboardCheck,'复核补查任务，交接可复算的证据和审稿记录。']
 } as const
 type Stage=(typeof stages)[number][0]
-
-const staticMeta='石鼓南侧（165 个可判 463 m 森林小格 · 9 格持续下降）'
-const staticS1='石鼓南侧的九处受灾林地中，五处已经完全恢复，四处仍在退化，说明本次干旱造成了持续性林损。'
-const staticS2='5格首次达线，4格缺测未定。R16C11 已完全恢复。缺数据的四格肯定越来越糟。'
-const staticS3='R16C10 的林地退化完全由本次干旱造成。'
 
 export type MeetingDataStatus={loading:boolean;error?:JobError;onRetry:()=>void;reset?:()=>void}
 export type MeetingProps={
   cx?:Context;dataStatus?:MeetingDataStatus;navigation:ReactNode
-  onUnsaved:(message:string)=>void;onOpenYears?:()=>void
-  pendingClaimDraft?:{id:number;text:string}|null;onConsumeClaimDraft?:()=>void
+  onUnsaved:(message:string)=>void;onOpenYears?:()=>void;onOpenData?:()=>void;onDemo?:()=>void
+  pendingClaimDraft?:PendingDraft|null;onConsumeClaimDraft?:()=>void
 }
 
-export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,pendingClaimDraft,onConsumeClaimDraft}:MeetingProps){
+export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,onOpenData,onDemo,pendingClaimDraft,onConsumeClaimDraft}:MeetingProps){
   const batch=cx?scoped(cx,{status:'drop'}):undefined
   const {state,update,notice,saving}=useMeeting(batch)
   const [stage,show]=useState<Stage>(()=>stages.find(([id])=>id===window.history.state?.meetingPanel)?.[0]??'claims')
@@ -92,17 +95,29 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
   const [glossaryOpen,setGlossaryOpen]=useState(false)
   const [claimsStarted,setClaimsStarted]=useState(()=>Boolean(window.history.state?.claimsStarted))
   const [landingDraft,setLandingDraft]=useState('')
+  const [entryCloud,setEntryCloud]=useState(false)
+  const [prose,setProse]=useState(false)
+  const [tour,setTour]=useState(()=>{try{return localStorage.getItem('jinsha-workbench-tour')!=='skip'}catch{return true}})
+  function toggleTour(show:boolean){
+    setTour(show)
+    try{localStorage.setItem('jinsha-workbench-tour',show?'show':'skip')}catch{}
+  }
+  const [handoffStarted,showHandoff]=useState(stage==='delivery')
+  const [unsavedCell,setUnsavedCell]=useState<string>()
+  const [entryNotice,setEntryNotice]=useState('')
+  const [checking,setChecking]=useState(false)
   const [pendingClaim,setPendingClaim]=useState('')
   const [quickDraft,setQuickDraft]=useState('')
-  const [quickPending,setQuickPending]=useState<{id:number;text:string}|null>(null)
-  const [pendingStaticAction,setPendingStaticAction]=useState<{text:string;submit:boolean}|null>(null)
+  const [quickPending,setQuickPending]=useState<PendingDraft|null>(null)
+  const [pendingStaticAction,setPendingStaticAction]=useState<PendingDraft|null>(null)
   const [pdfPending,setPdfPending]=useState(false)
   const [pdfNotice,setPdfNotice]=useState('')
-  const showClaimReview=claimsStarted||Boolean(state?.claims.rows.length)
+  const restored=state?.claims
+  const showClaimReview=claimsStarted||Boolean(restored&&(restored.rows.length||restored.version>1||restored.draft&&restored.draft!==demoDraft))
   const hasBatch=Boolean(cx&&batch&&state)
   const landingMode=panel==='claims'&&(!hasBatch||(tIncluded(batch!.totals.included)&&!showClaimReview))
-  const pending=pendingClaim
-  const unsaved=pending||(notice?'本页的会审记录未同步':'')
+  const pending=pendingClaim||(unsavedCell?'林格 '+unsavedCell+' 的补查意见尚未保存':'')||(checking?'智能核查还在进行':'')
+  const unsaved=pending||(notice?'本页的会审记录未同步':saving?'会审记录正在保存':landingDraft.trim()||quickDraft.trim()?'输入的简报还没有核查':'')
   useEffect(()=>{
     if(!unsaved)return
     onUnsaved(unsaved)
@@ -122,13 +137,9 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
   const view=cx?.view
   const total=info?.totals
   const t=batch?.totals
-  const confirmedCount=visible.filter(cell=>cell.confirm!==null).length
-  const unknownCount=visible.filter(cell=>cell.status==='unknown').length
-  const isShigu=!info||info.runId===patrolRun
-  const s1=isShigu?staticS1:(confirmedCount?`${confirmedCount}格已经完全恢复。`:'本批林格已经完全恢复。')
-  const s2=isShigu?staticS2:(unknownCount?`缺测的${unknownCount}格肯定持续退化。`:'缺数据的林格肯定越来越糟。')
-  const s3=isShigu?staticS3:`${unknownCount}格首次达线，${confirmedCount}格缺测未定。`
-  const landingMeta=cx&&info&&total&&t?`${info.name}（${total.judged} 个可判 463 m 森林小格 · ${t.included} 格持续下降）`:staticMeta
+  const examples=briefExamples(batch)
+  const sampleList=prose?examples.prose:examples.basic
+  const landingMeta=info&&total&&t?info.name+' · '+info.event.start+' 至 '+info.event.end+' · '+total.judged+' 格可判，其中 '+t.included+' 格持续降绿':'正在读取样区和事件资料…'
   const focus=(cell:string,frame?:number)=>{
     if(!cx||!batch||!view)return
     const keep=visible.some(c=>c.id===cell)
@@ -141,33 +152,21 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
     if(patch.cell)focus(patch.cell,patch.frame)
     open('evidence')
   }}:undefined
-  const warmedUp=useRef(false)
-  useEffect(()=>{
-    if(warmedUp.current||!cx||!batch||cx.info.runId!==patrolRun)return
-    if(typeof navigator!=='undefined'&&navigator.onLine===false)return
-    warmedUp.current=true
-    let cancelled=false
-    Promise.all([import('./ai-client.ts'),import('./claim-review.ts')]).then(([{isAiConfigured,warmupBriefExample},{checkClaims,demoDraft,sentenceEvidence}])=>{
-      if(cancelled||!isAiConfigured())return
-      const rows=checkClaims(batch,demoDraft)
-      const ev=sentenceEvidence(batch,rows)
-      const warmupSentence=rows.length?demoDraft.slice(rows[0].start,rows.at(-1)!.end):demoDraft
-      void warmupBriefExample(warmupSentence,ev,cx.info.runId)
-    }).catch(()=>{})
-    return ()=>{cancelled=true}
-  },[cx?.info.runId,Boolean(batch)])
   useEffect(()=>{
     if(!cx||!state||!pendingStaticAction)return
-    const {text,submit}=pendingStaticAction
     setPendingStaticAction(null)
-    if(submit){
-      setQuickPending({id:Date.now(),text})
-      setClaimsStarted(true)
-      window.history.replaceState({...window.history.state,meetingPanel:'claims',claimsStarted:true},'')
+    if(state.claims.rows.length||state.claims.version>1||state.claims.draft&&state.claims.draft!==demoDraft){
+      setEntryNotice('已找回本机审稿，暂存的输入未覆盖原稿。')
+      return
     }
+    setQuickPending({...pendingStaticAction,runId:cx.info.runId})
+    setClaimsStarted(true)
+    window.history.replaceState({...window.history.state,meetingPanel:'claims',claimsStarted:true},'')
   },[cx,state,pendingStaticAction])
+  useEffect(()=>{if(!showClaimReview)setChecking(false)},[showClaimReview])
   function open(next:Stage){
     if(next==='evidence')setMobileMap(false)
+    if(next==='delivery')showHandoff(true)
     show(next)
     window.history.replaceState({...window.history.state,meetingPanel:next},'')
     requestAnimationFrame(()=>{
@@ -177,19 +176,25 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
       document.getElementById('mt-evidence')?.scrollIntoView({block:'start'})
     })
   }
-  function startClaimsCheck(text:string){
-    const chosen=text.trim()||s1
-    setLandingDraft(chosen)
-    if(!cx||!state){
-      setPendingStaticAction({text:chosen,submit:true})
+  function startClaimsCheck(text:string,cloud=entryCloud){
+    const chosen=text.trim()
+    if(!chosen){setEntryNotice('请输入一段简报，或选择下方的示例。');return}
+    if(pending||state?.issued||state?.claims.rows.some(r=>r.decidedAt)){
+      setEntryNotice(pending||'已有人工裁决，请先归档并另起修订。')
       return
     }
+    if((state?.claims.rows.length&&state.claims.draft!==chosen||landingDraft.trim()&&landingDraft.trim()!==chosen)&&
+      !window.confirm('将用新简报替换当前未裁决的输入。继续吗？'))return
+    const request:PendingDraft={id:Date.now(),text:chosen,runId:cx?.info.runId,cloud,source:'entry'}
+    setEntryNotice('')
+    if(!cx||!state){setLandingDraft(chosen);setPendingStaticAction(request);return}
     setPendingStaticAction(null)
-    setQuickPending({id:Date.now(),text:chosen})
+    setQuickPending(request)
     setClaimsStarted(true)
-    window.history.replaceState({...window.history.state,meetingPanel:'claims',claimsStarted:true},'')
+    open('claims')
+    window.history.replaceState({...window.history.state,claimsStarted:true},'')
   }
-  const canExportPdf=Boolean(cx&&cx.rows.length>0&&state&&batch)
+  const canExportPdf=Boolean(cx&&cx.rows.length>0&&state&&batch&&!pending&&!saving)
   async function handleExportPdf(){
     if(!cx||!cx.rows.length||!state||!batch||pdfPending)return
     setPdfPending(true)
@@ -228,6 +233,11 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
   }
   useEffect(()=>{
     if(!pendingClaimDraft)return
+    if(landingDraft.trim()||quickDraft.trim()||pending||state?.issued){
+      setEntryNotice('助手草稿未覆盖当前输入或意见，处理完后可从历史问答重新送审。')
+      onConsumeClaimDraft?.()
+      return
+    }
     if(view?.patrol)cx?.change({patrol:undefined})
     setClaimsStarted(true)
     open('claims')
@@ -236,9 +246,13 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
     if(!cx||!info||!view)return
     const onDemo=(event:Event)=>{
       const step=(event as CustomEvent<string>).detail
-      if(step==='baseline'){if(view.patrol)cx.change({patrol:undefined});open('evidence')}
+      if(step==='delivery'){if(view.patrol)cx.change({patrol:undefined});open('delivery')}
       else if(step==='relapse'){const idx=info.frames.findIndex(f=>f.phase==='after'&&f.step===3);cx.change({patrol:undefined,cell:'R16C11',...(idx>=0?{frame:idx}:{})});open('evidence')}
-      else if(step==='claims'){if(view.patrol)cx.change({patrol:undefined});setClaimsStarted(true);open('claims')}
+      else if(step==='claims'){if(view.patrol)cx.change({patrol:undefined});open('claims')}
+    }
+    if(window.history.state?.demoRelapse&&info.runId===patrolRun){
+      window.history.replaceState({...window.history.state,demoRelapse:false},'')
+      onDemo(new CustomEvent('jinsha-demo-step',{detail:'relapse'}))
     }
     window.addEventListener('jinsha-demo-step',onDemo)
     return ()=>window.removeEventListener('jinsha-demo-step',onDemo)
@@ -253,6 +267,18 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
       download(label+'-'+scope.visible.length+'格-'+info.runId.slice(0,10)+'.csv',exportCells(scope),'text/csv')
     })
   }
+  const tourPanel=<section className="mt-tour" aria-label="三步导览">
+    <div>
+      {tour?<strong>三步读懂这份简报</strong>:<button type="button" onClick={()=>toggleTour(true)}>重看三步导览</button>}
+      {onDemo&&<button type="button" onClick={onDemo}>三分钟演示</button>}
+      {tour&&<button type="button" onClick={()=>toggleTour(false)}>跳过导览</button>}
+    </div>
+    {tour&&<ol>
+      <li><button type="button" onClick={onOpenYears}><b>1　流域总览</b><span>在 20 站地图上找绿度变化</span></button></li>
+      <li><button type="button" onClick={()=>selectStage('evidence')}><b>2　森林会审</b><span>回到林格，看首达后是否回落</span></button></li>
+      <li><button type="button" onClick={onOpenData}><b>3　数据与复核</b><span>对照原始数据和模型误差</span></button></li>
+    </ol>}
+  </section>
   const stageNav=<nav className="mt-stages" aria-label="会审环节">
     <select id="mt-stage-select" aria-label="切换会审环节" value={panel} onChange={e=>selectStage(e.target.value as Stage)}>
       {stages.map(([id,label])=><option key={id} value={id}>{label}</option>)}
@@ -264,12 +290,12 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
     })}
   </nav>
   return <div className="meeting" id="mt-evidence" data-landing={landingMode||undefined}>
-    <GlossaryModal open={glossaryOpen} onClose={()=>setGlossaryOpen(false)}/>
+    {glossaryOpen&&<Suspense fallback={null}><GlossaryModal open onClose={()=>setGlossaryOpen(false)}/></Suspense>}
     <header className="mt-head">
       <div>
         <h2>森林会审</h2>
         {!landingMode&&cx&&info&&catalog&&total&&t&&<>
-          <select aria-label="切换会审事件" value={info.runId} onChange={e=>{
+          <select aria-label="切换会审事件" disabled={!!pending||saving} value={info.runId} onChange={e=>{
             const target=catalog.primary.find(p=>p.runId===e.target.value)
             if(target&&window.confirm(info.name+' '+eventText(info.event)+' → '+target.name+' '+eventText(target)+'。保留已保存的会审和筛选，浏览器返回可恢复。未保存表单将关闭。')){
               cx.change({...meetingView(target.runId),patrol:undefined,cell:undefined,frame:undefined,zoom:undefined,panX:undefined,panY:undefined,review:undefined},true)
@@ -291,8 +317,8 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
       {(landingMode||!cx||!total||!t)?stageNav:<>
         <dl className="mt-stats">
           <div title="事件期间拥有足够有效观测的 463 m 森林小格数"><dt>可判林格</dt><dd>{total.judged}<small> / {total.included}</small></dd></div>
-          <div title="事件期间 NDVI 同季偏差连续两期 ≤ −0.03"><dt>持续下降批</dt><dd>{t.included}</dd></div>
-          <div title="随访期间连续两期偏差 ≥ −0.02 首次回到参考线附近"><dt>首次达线</dt><dd>{t.confirmed}<small> / {t.included}</small></dd></div>
+          <div title={info.spec.index+' 同季偏差连续两期 ≤ −'+info.spec.drop}><dt>持续下降批</dt><dd>{t.included}</dd></div>
+          <div title={'随访期间连续两期偏差 ≥ −'+info.spec.tolerance}><dt>首次达线</dt><dd>{t.confirmed}<small> / {t.included}</small></dd></div>
           <div title="随访期因云雪质量掩膜缺测暂无法判定"><dt>缺测未定</dt><dd>{t.statuses.unknown}</dd></div>
         </dl>
         {navigation}
@@ -309,21 +335,20 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
         {dataStatus.reset&&<button type="button" onClick={dataStatus.reset}>恢复主试验</button>}
       </div>
     </div>}
-    {!landingMode&&cx&&info&&batch&&t&&t.included>0&&panel!=='claims'&&<div className="mt-summary">
+    {!landingMode&&cx&&info&&batch&&t&&t.included>0&&panel==='evidence'&&<div className="mt-summary">
       <div className="mt-summary-intro">
         <strong>贴一句话，对照森林小格绿度证据核查有没有说过头</strong>
         <p>{info.name} 持续下降批共 {t.included} 个森林小格（约 463 m），其中 {outcomeText(batch.visible)}。</p>
       </div>
       <form className="mt-quick-check" onSubmit={e=>{
         e.preventDefault()
-        startClaimsCheck(quickDraft.trim()||'5格已经完全恢复，4格仍在退化。')
-        open('claims')
+        startClaimsCheck(quickDraft.trim()||examples.basic[0].text,false)
       }}>
         <textarea aria-label="快速简报输入" rows={2} maxLength={600} value={quickDraft} onChange={e=>setQuickDraft(e.target.value)}
           placeholder="贴一句要核对的生态简报，例如：5格已经完全恢复，4格仍在退化。"/>
         <div className="mt-quick-actions">
           <button type="submit" className="rg-primary">立即核查</button>
-          <button type="button" onClick={()=>{setQuickDraft('5格已经完全恢复，4格仍在退化。')}}>填入示例句</button>
+          <button type="button" onClick={()=>{setQuickDraft(examples.basic[0].text)}}>填入示例句</button>
         </div>
       </form>
     </div>}
@@ -338,7 +363,7 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
           <Download size={15}/> {pdfPending?'正在生成 PDF…':'导出 PDF'}
         </button>}
         <button type="button" onClick={()=>selectStage('evidence')}><Layers size={15}/> 查看林格地图</button>
-      </div>:
+      </div>:panel==='delivery'?<div className="mt-counts"><span>{pending||'会审记录只保存在本机，交接前请核对并脱敏。'}</span></div>:
         <div className="mt-counts">
           <button disabled={!visible.length} onClick={()=>exportRows(cx,'当前')}><Download/>导出清单</button>
           <select aria-label="筛选持续下降的林格" value={view.filter.status??'drop'}
@@ -353,6 +378,7 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
           {view.filter.search&&<button aria-label="清除格号筛选" onClick={()=>cx.change({filter:{...view.filter,search:undefined}})}>{view.filter.search}<X/></button>}
         </div>}
     </div>}
+    {entryNotice&&<p role="status" className="mt-alert">{entryNotice}<button type="button" onClick={()=>setEntryNotice('')}>知道了</button></p>}
     {notice&&<p className="mt-alert" role="status">{notice}</p>}
     {cx&&total&&t&&!t.included?<section className="rg-empty rg-surface">
       <h3>{total.judged?'本次事件未检出持续下降林格':'本次事件缺少可判断持续下降的林格'}</h3>
@@ -363,45 +389,16 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
       </div>
     </section>:<>
       {landingMode&&<section className="mt-landing rg-surface" aria-label="简报核查入口">
-        <section className="mt-decade-strip" aria-label="2015至2025年流域十年结论">
-          <div className="mt-decade-head">
-            <div>
-              <strong>2015—2025 金沙江流域这十年怎么样？</strong>
-              <span>20 站档案、三期遥感与石鼓偏干样本同屏摘要（不同尺度分开统计，不混同）</span>
-            </div>
-            <button type="button" className="mt-decade-link" onClick={()=>{
-              if(onOpenYears)onOpenYears()
-              else cx?.change({page:'years',trendStation:info?.spec.area??'shigu',trendYear:studyWindow.to,trendBase:studyWindow.from,
-                trendScope:'all',trendMode:'difference',trendMetric:'ndvi',trendFilter:undefined},true)
-            }}>查看 20 站历年地图 →</button>
-          </div>
-          <div className="mt-decade-cards">
-            <article>
-              <small>20 站植被绿度 NDVI（7/27 子流域）</small>
-              <b>0.541 → 0.536</b>
-              <span>十年首尾 −0.0055 · 后三年较前三年 −0.0128（同向略降）</span>
-            </article>
-            <article>
-              <small>全流域遥感 RSEI（共同覆盖 75.0%）</small>
-              <b>0.501 → 0.538 → 0.500</b>
-              <span>2015→2020 升、2020→2025 回落（十年首尾近持平 −0.0001）</span>
-            </article>
-            <article>
-              <small>气候与石鼓偏干样本（463 m 林格）</small>
-              <b>均温阶段 +0.60 ℃ · 9 格持续降绿</b>
-              <span>降水/EEI 首尾与阶段反向；石鼓 165/173 可判（5 首达线 / 4 未定）</span>
-            </article>
-          </div>
-        </section>
         <div className="mt-landing-head">
-          <p className="mt-landing-prop">贴一段生态简报，30 秒查出哪句没证据</p>
-          <p className="mt-landing-meta">当前样区：{landingMeta}· 本地规则 0 Token 断网即用</p>
+          <div className="mt-kicker"><strong>AI 简报核查</strong><button type="button" onClick={()=>setGlossaryOpen(true)}><BookOpen size={15}/> 口径与边界</button></div>
+          <p className="mt-landing-prop">贴一段生态简报，查出哪句话缺少证据</p>
+          <p className="mt-landing-meta">{landingMeta}</p>
         </div>
         <form className="mt-landing-form" onSubmit={e=>{
           e.preventDefault()
           startClaimsCheck(landingDraft)
         }}>
-          <textarea aria-label="待审原文" rows={4} maxLength={600} value={landingDraft} onChange={e=>setLandingDraft(e.target.value)}
+          <textarea aria-label="待审原文" rows={4} maxLength={600} value={landingDraft} onChange={e=>{setPendingStaticAction(null);setLandingDraft(e.target.value)}}
             onKeyDown={e=>{
               if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){
                 e.preventDefault()
@@ -409,18 +406,36 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
               }
             }}
             placeholder="贴一段脱敏生态简报，或点击下方示例直接核查…"/>
+          {piiHint(landingDraft)&&<small role="alert">{piiHint(landingDraft)}</small>}
           <div className="mt-landing-actions">
+            {isAiConfigured()?<label className="mt-cloud"><input type="checkbox" checked={entryCloud} onChange={e=>{setEntryCloud(e.target.checked);setPendingStaticAction(null)}}/>
+              智能核查 <span>{entryCloud?'向智谱发送脱敏原句与公开证据':'默认本地核查，断网可用'}</span></label>:<span className="mt-cloud">本地核查 · 断网可用</span>}
             <span className="mt-landing-counter">{landingDraft.length} / 600 字</span>
             <span className="mt-shortcut-hint" aria-hidden="true"><kbd className="obs-kbd">Ctrl</kbd><span>+</span><kbd className="obs-kbd">Enter</kbd><span>快速核查</span></span>
             <button type="submit" className="rg-primary">逐句核查</button>
           </div>
         </form>
-        {pendingStaticAction?.submit&&<p className="mt-landing-pending" role="status">已暂存待审原文，正在载入石鼓林格资料，完成后自动展开逐句核查结果…</p>}
-        <div className="mt-landing-samples" role="group" aria-label="示例简报">
-          <button type="button" aria-label="示例 1 · 夸大恢复" onClick={()=>startClaimsCheck(s1)}><strong>示例 1 · 夸大恢复</strong><span className="mt-sample-preview" aria-hidden="true">{s1}</span></button>
-          <button type="button" aria-label="示例 2 · 缺测臆断" onClick={()=>startClaimsCheck(s2)}><strong>示例 2 · 缺测臆断</strong><span className="mt-sample-preview" aria-hidden="true">{s2}</span></button>
-          <button type="button" aria-label={isShigu?'示例 3 · 单因归因':'示例 3 · 数量写反'} onClick={()=>startClaimsCheck(s3)}><strong>{isShigu?'示例 3 · 单因归因':'示例 3 · 数量写反'}</strong><span className="mt-sample-preview" aria-hidden="true">{s3}</span></button>
+        {pendingStaticAction&&<p className="mt-landing-pending" role="status">已暂存待审原文，资料载入后将自动核查。</p>}
+        <div className="mt-example-tabs" role="group" aria-label="切换构造示例">
+          <button type="button" aria-pressed={!prose} onClick={()=>setProse(false)}>常见错误</button>
+          <button type="button" aria-pressed={prose} onClick={()=>setProse(true)}>政务与口语</button>
+          <span>选择示例直接核查，结果可生成三种文稿</span>
         </div>
+        <div className="mt-landing-samples" role="group" aria-label="示例简报">
+          {sampleList.map(s=><button key={s.label} type="button" aria-label={s.label} onClick={()=>startClaimsCheck(s.text)}>
+            <strong>{s.label}</strong><span className="mt-sample-preview" aria-hidden="true">{s.text}</span>
+          </button>)}
+        </div>
+        {tourPanel}
+        <details className="mt-decade-strip">
+          <summary>2015—2025 年流域变化摘要</summary>
+          <div className="mt-decade-cards">
+            <article><small>20 站平均绿度 NDVI</small><b>0.541 → 0.536</b><span>站点等权，覆盖 27 个子流域中的 7 个</span></article>
+            <article><small>三期遥感生态指数 RSEI</small><b>0.501 → 0.538 → 0.500</b><span>仅比较三期均有效的区域，占流域 75.0%</span></article>
+            <article><small>石鼓南侧主试验</small><b>9 格持续降绿</b><span>5 格首次达线，4 格随访缺测未定</span></article>
+          </div>
+          <button type="button" className="mt-decade-link" onClick={onOpenYears}>查看 20 站历年地图 →</button>
+        </details>
       </section>}
       {panel==='evidence'&&!hasBatch&&!dataStatus?.error&&<section className="rg-surface mt-evidence-loading" role="status">
         <p>正在载入林格地图与逐期绿度读数…</p>
@@ -431,15 +446,28 @@ export default function Meeting({cx,dataStatus,navigation,onUnsaved,onOpenYears,
             <MeetingEvidence mobileMap={mobileMap} cx={current} batch={batch} ledger={state.ledger} edit={()=>open('claims')}/>
           </Suspense>}
         </div>
+        {handoffStarted&&<div hidden={panel!=='delivery'} className="mt-handoff">
+          <Suspense fallback={<p>正在载入复核任务…</p>}>
+            <Delivery cx={batch} state={state} update={update} pending={pending}
+              resume={()=>{if(pendingClaim||checking)open('claims');else if(unsavedCell){focus(unsavedCell);document.getElementById('mt-ledger')?.scrollIntoView()}}}
+              locked={saving||!!notice||!!pending} viewingFilter={view?.filter}/>
+            <div id="mt-ledger"><ReviewLedger key={state.revision} cx={{...batch,choose:id=>focus(id)}} state={state.ledger}
+              onPending={setUnsavedCell} disabled={!!state.issued} onChange={ledger=>update({...state,ledger})}/></div>
+          </Suspense>
+        </div>}
         {showClaimReview&&<div id="mt-work" hidden={panel!=='claims'}>
           <small role="status">{pending||(notice?'未同步':saving?'保存中…':'会审记录保存在当前浏览器，换设备或清缓存会丢，留档请导出 PDF')}</small>
           <Suspense fallback={<p>正在打开简报核查…</p>}>
-            <fieldset disabled={!!state.issued}><ClaimReview cx={cited} state={state.claims} onPending={setPendingClaim}
+            <fieldset disabled={!!state.issued}><ClaimReview issued={!!state.issued} onChecking={setChecking} cx={cited} state={state.claims} onPending={setPendingClaim}
               revisionLocked={saving||!!notice||!!pending} onChange={claims=>update({...state,claims})}
               onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}
-              pendingDraft={quickPending??pendingClaimDraft} onConsumeDraft={()=>{setQuickPending(null);onConsumeClaimDraft?.()}}
+              pendingDraft={quickPending??pendingClaimDraft} onConsumeDraft={accepted=>{
+                if(quickPending){setQuickPending(null);if(accepted){setLandingDraft('');setQuickDraft('')}}
+                else onConsumeClaimDraft?.()
+              }}
               onExportPdf={canExportPdf?()=>void handleExportPdf():undefined} pdfPending={pdfPending}/></fieldset>
           </Suspense>
+          {tourPanel}
         </div>}
       </>}
     </>}
