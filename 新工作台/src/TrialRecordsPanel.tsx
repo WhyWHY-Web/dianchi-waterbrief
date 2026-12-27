@@ -145,8 +145,8 @@ export function TrialRecordsPanel() {
   return (
     <article className="sheet-card trial-records-card" aria-label="模拟走查记录（非真人）">
       <div className="management-section-title">
-        <h3><ClipboardList size={18}/> 模拟走查记录（3 条 · 非真人）· 真实用户 0 位</h3>
-        <span>真实用户 0 位 · 已填 {filledCount} / 3</span>
+        <h3><ClipboardList size={18}/> 模拟走查记录（3 条 · 非真人）</h3>
+        <span>模拟记录 · 已填 {filledCount} / 3</span>
       </div>
       <p className="eco-note">
         统一测试任务：<strong>{TASK_LABEL}</strong>。{trialRecordsData.simulationNotice}

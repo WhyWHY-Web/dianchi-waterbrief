@@ -86,7 +86,7 @@ export function AlgorithmCenter({data,onPreview,onTestSelect,selectedStation,res
         {preflight.plan?.warnings.map(warning=><p key={warning}>{warning}</p>)}
       </div>
       {busy && <><progress aria-label="模型训练与回测进行中"/><p role="status">{progress}</p></>}{error && <p className="research-error" role="alert">{error}</p>}
-      {!result && !busy && <div className="learning-empty"><BrainCircuit size={34}/><p>选择算法与验证方式，核对样本条件后运行。</p></div>}
+      {!result && !busy && <div className="learning-empty"><BrainCircuit size={34}/><p>选择验证方式，核对样本条件后运行。</p></div>}
       {result && <>
         <p>{learningModelNames[result.model]} · 运行 {runMeta?.id} · {runMeta?.at} · 范围 {runMeta?.scope==='all'?'全部项目站':runMeta?.scope} · 方法 {result.version}</p><div className="learning-run-meta"><CheckCircle2 size={17}/><b>{validationNames[result.validation]} · {result.folds.length} 折完成</b><span>训练 {result.trainCount} 条（跨折去重）· {result.trainStations.length} 站</span><span>测试 {result.testCount} 条 · {result.testStations.length} 站 · {result.testYears[0]}–{result.testYears.at(-1)}</span></div>
         <div className="learning-scores">{(['mae','rmse','r2'] as const).map(key=><article key={key}><span>{key==='r2'?'R²':key.toUpperCase()} · 全部测试记录</span><strong>{num(result.metrics[key])}</strong><small>前三年均值 {num(result.mean3[key])}</small><small>上一年保持基线 {num(result.baseline[key])}</small></article>)}</div>

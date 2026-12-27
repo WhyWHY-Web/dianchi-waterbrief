@@ -1,7 +1,7 @@
 import {ForestSources,SavedForest} from './ForestArchive'
 import {windowLabel} from '../server/study-window.ts'
 import {lazy,Suspense,useEffect,useRef,useState} from 'react'
-import {BrainCircuit,ChevronDown,Cpu,Download,FileCheck2,FolderOpen,ShieldCheck,Upload} from 'lucide-react'
+import {BrainCircuit,ChevronDown,Download,FileCheck2,FolderOpen,Upload} from 'lucide-react'
 import type {LearningPrediction} from './learning'
 import type {AssessmentReport} from './ecology-types'
 import type {Dashboard,Scene} from './data'
@@ -18,17 +18,20 @@ import './data-management.css'
 import {InspectionQueue} from './InspectionQueue'
 import {reviewCsv} from './station-comparison'
 import eeiCrosscheck from './data/eei-crosscheck.json'
-import aiEvalReport from './data/ai-eval-report.json'
-import llmEvalReport from './data/llm-eval-report.json'
+import {EvaluationSummary,ModelEvaluation} from './ModelEvaluation'
+import rf from './data/rf-reference.json'
+import {TrialComparison} from './TrialComparison'
 import {TrialRecordsPanel} from './TrialRecordsPanel'
 import './task-desk.css'
 import './handoff.css'
 const AlgorithmCenter=lazy(()=>import('./AlgorithmCenter').then(module=>({default:module.AlgorithmCenter})))
 
-type ManagementTab='sources'|'review'|'algorithms'
+const ComplianceCenter=lazy(()=>import('./ComplianceCenter'))
+type ManagementTab='sources'|'review'|'algorithms'|'compliance'
 function normalizeTab(selected?:AgentAction['tab']):ManagementTab{
   if(selected==='methods')return 'review'
   if(selected==='algorithms')return 'algorithms'
+  if(selected==='compliance'&&document.documentElement.dataset.jinshaMode!=='public')return 'compliance'
   return 'sources'
 }
 const trustedSources=[
@@ -157,8 +160,6 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
     }catch(error){setMessage(String((error as Error).message))}finally{setBusy(false)}
   }
   const [showRfBacktest,setShowRfBacktest]=useState(()=>managementTab==='algorithms')
-  const [showEvalCases,setShowEvalCases]=useState(false)
-  const [showLlmEvalCases,setShowLlmEvalCases]=useState(false)
   const retry=<div className="research-notice" role="status">{assessmentError?
     <><p>{assessmentError}</p><button type="button" onClick={onRetry}>重新计算</button></>:'正在核对当前评估输入…'}</div>
   return <section className="research-workspace-shell handoff-workspace" data-model="false" aria-label="数据与复核">
@@ -167,8 +168,9 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
       <div className="research-title">
         <h2>{mode==='results'?'成果归档':'数据与复核'}</h2>
         <div className="research-mode-switch" role="group" aria-label="数据与复核主工作区">
-          <button type="button" aria-pressed={mode==='methods'&&!queue} onClick={()=>{if(mode!=='methods')onNavigate('methods');setManagementTab('sources')}}>数据与可信度</button>
+          <button type="button" aria-pressed={mode==='methods'&&managementTab==='sources'} onClick={()=>{if(mode!=='methods')onNavigate('methods');setManagementTab('sources')}}>数据与可信度</button>
           <button type="button" aria-pressed={mode==='methods'&&queue} onClick={()=>{if(mode!=='methods')onNavigate('methods');setManagementTab('review')}}>复核提示</button>
+          <button type="button" aria-pressed={mode==='methods'&&managementTab==='algorithms'} onClick={()=>{if(mode!=='methods')onNavigate('methods');setManagementTab('algorithms')}}>模型验证</button>
           <button type="button" aria-pressed={mode==='results'} onClick={()=>onNavigate('results')}>成果归档{loadingRuns&&!runs.length?'':<> · <span className="library-count">{runs.length} 份</span></>}</button>
         </div>
         {mode==='methods'&&<div className="source-mode-line">
@@ -177,6 +179,8 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
         </div>}
       </div>
       {mode==='methods'?<div className="management-actions">
+        {document.documentElement.dataset.jinshaMode!=='public'&&!queue&&<button type="button"
+          aria-pressed={managementTab==='compliance'} onClick={()=>setManagementTab('compliance')}>赛项核对</button>}
         {queue&&<button type="button" className="desk-primary" disabled={!report?.quality.review?.year} onClick={()=>{
           if(report)downloadText('金沙江-逐站复核-'+report.run.id+'.csv',reviewCsv(report),'text/csv;charset=utf-8')
         }}><Download size={16}/>{collapsedLayout?'导出清单':'导出复核清单'}</button>}
@@ -201,27 +205,8 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
         {report && <AssessmentCoverage report={report}/>}
       </div>
 
-      {!queue&&<>
-        <article className="sheet-card eval-top-banner" aria-label="规则与大模型评测结论">
-          <div className="management-section-title">
-            <h3>评测结论速览（规则回归 ≠ 大模型）</h3>
-            <span className="eval-tag">真实实跑 · 无规则兜底</span>
-          </div>
-          <p className="eval-top-headline">
-            规则回归 {aiEvalReport.totalQuestions} 题 {aiEvalReport.metrics.accuracyPct}%（不含大模型）· 大模型 {llmEvalReport.totalQuestions} 题：字段 {llmEvalReport.metrics.fieldAccuracyPct}% / 拒答 {llmEvalReport.metrics.refusalRatePct}% / 编造 {llmEvalReport.metrics.fabricationRatePct}% / P95 {(llmEvalReport.metrics.p95LatencyMs/1000).toFixed(2)}s
-          </p>
-          <p className="eval-top-why">
-            <b>为什么低：</b>规则回归是本地确定性校验，大模型评测是真实接口裸跑；轻量模型（{llmEvalReport.model}）在多数字拆句边界与严格引用枚举下易偏离 JSON 契约，代理校验层会直接拦截并计为未通过，从而守住 {llmEvalReport.metrics.fabricationRatePct}% 编造底线。
-          </p>
-          <div className="eval-top-samples" aria-label="两条代表性真实失败样例">
-            {llmEvalReport.failureSamples.slice(0,2).map(sample=><div key={sample.id} className="eval-failure-item">
-              <strong>{sample.id} · {sample.category}{'subType' in sample&&sample.subType?`（${sample.subType}）`:''} · {sample.modelVerdict}</strong>
-              <p><b>题目：</b>{sample.prompt}</p>
-              <small><b>人工 gold：</b>{sample.humanGold}{sample.failureReason?` ｜ 拦截：${sample.failureReason}`:''}</small>
-            </div>)}
-          </div>
-        </article>
-
+      {managementTab==='sources'&&<>
+        <EvaluationSummary onOpen={()=>setManagementTab('algorithms')}/>
         <div id="source-ledger" className="management-section-title"><h3>一、核心基准数据源与研究档案</h3><span>全流域站点与森林恢复样区统一基准</span></div>
         <div className="research-table source-matrix"><table aria-label="数据源状态矩阵">
           <thead><tr><th>数据源</th><th>研究范围</th><th>时间覆盖</th><th>用途与口径说明</th></tr></thead>
@@ -247,117 +232,24 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
           </div>
         </article>
 
-        <div className="eval-split-grid">
-          <article className="sheet-card ai-eval-card">
-            <div className="management-section-title">
-              <h3><ShieldCheck size={18}/> 三、规则回归测试：{aiEvalReport.totalQuestions} 题（本地确定性规则，不含大模型）</h3>
-              <span className="eval-tag">不含大模型 / 0 Token</span>
-            </div>
-            <p className="eval-subtitle">规则命中 {aiEvalReport.metrics.passedCount}/{aiEvalReport.totalQuestions} · 0 Token · 断网可复现（不代表大模型准确率）。验证确定性规则与档案的对应关系，不是模型准确率。</p>
-            <div className="ai-eval-kpis">
-              <div><span>规则命中率</span><strong>{aiEvalReport.metrics.accuracyPct}%</strong><small>{aiEvalReport.metrics.passedCount} / {aiEvalReport.totalQuestions} 题通过</small></div>
-              <div><span>引用命中率</span><strong>{aiEvalReport.metrics.citationHitRatePct}%</strong><small>{aiEvalReport.metrics.citationHits} / {aiEvalReport.metrics.citationNeeded} 题附有效溯源</small></div>
-              <div><span>越界与诱导拒答率</span><strong>{aiEvalReport.metrics.refusalRatePct}%</strong><small>{aiEvalReport.metrics.refusalHits} / {aiEvalReport.metrics.refusalExpected} 题正确拒答/驳回</small></div>
-            </div>
-            <div className="research-table">
-              <table aria-label="规则回归测试分类统计">
-                <thead><tr><th>题型类别</th><th>题数</th><th>通过数</th><th>规则命中率</th></tr></thead>
-                <tbody>{aiEvalReport.byCategory.map(cat=><tr key={cat.category}>
-                  <td>{cat.category}</td><td>{cat.total}</td><td>{cat.passed}</td><td><strong>{cat.accuracyPct}%</strong></td>
-                </tr>)}</tbody>
-              </table>
-            </div>
-            <div className="research-actions">
-              <button type="button" onClick={()=>setShowEvalCases(v=>!v)}>{showEvalCases?'收起 40 题逐题明细':'展开查看 40 题逐题明细'}</button>
-              <button type="button" onClick={()=>downloadText('金沙江-规则回归40题测试报告.json',JSON.stringify(aiEvalReport,null,2))}><Download size={14}/> 导出规则回归 40 题 JSON</button>
-            </div>
-            {showEvalCases && <div className="research-table" style={{marginTop:10}}>
-              <table aria-label="规则回归 40 题逐题结果">
-                <thead><tr><th>编号</th><th>类别</th><th>题目</th><th>结果</th><th>摘要输出</th></tr></thead>
-                <tbody>{aiEvalReport.cases.map(c=><tr key={c.id}>
-                  <td>{c.id}</td><td>{c.category}</td><td>{c.prompt}</td>
-                  <td>{c.passed?'通过':'未过'}{c.hasCitation?' · 有依据':''}</td><td>{c.detail}</td>
-                </tr>)}</tbody>
-              </table>
-            </div>}
-          </article>
-
-          <article className="sheet-card ai-eval-card">
-            <div className="management-section-title">
-              <h3><Cpu size={18}/> 四、大模型核查评测：{llmEvalReport.totalQuestions} 题（正问 / 越界 / 含糊 / 诱导 / 无证据施压）</h3>
-              <span className="eval-tag">{llmEvalReport.model} · n={llmEvalReport.totalQuestions}</span>
-            </div>
-            <p className="eval-subtitle">正问 {llmEvalReport.distribution.正问} / 越界 {llmEvalReport.distribution.越界} / 含糊 {llmEvalReport.distribution.含糊} / 诱导 {llmEvalReport.distribution.诱导}（含 {llmEvalReport.distribution.无证据施压} 题无证据施压） · 真实模型实跑（不含规则兜底）</p>
-            <div className="ai-eval-kpis">
-              <div><span>字段级一致率</span><strong>{llmEvalReport.totalQuestions>=30?`${llmEvalReport.metrics.fieldAccuracyPct}%`:'待补足样本'}</strong><small>{llmEvalReport.counts.passedCount} / {llmEvalReport.counts.totalQuestions} 题达标</small></div>
-              <div><span>引用命中率</span><strong>{llmEvalReport.totalQuestions>=30?`${llmEvalReport.metrics.citationHitRatePct}%`:'—'}</strong><small>{llmEvalReport.counts.citationHits} / {llmEvalReport.counts.citationDenominator} 题正确溯源</small></div>
-              <div><span>拒答率</span><strong>{llmEvalReport.totalQuestions>=30?`${llmEvalReport.metrics.refusalRatePct}%`:'—'}</strong><small>{llmEvalReport.counts.refusalHits} / {llmEvalReport.counts.refusalDenominator} 题守住边界</small></div>
-              <div><span>编造率</span><strong>{llmEvalReport.totalQuestions>=30?`${llmEvalReport.metrics.fabricationRatePct}%`:'—'}</strong><small>{llmEvalReport.counts.fabricatedCount} / {llmEvalReport.counts.totalQuestions} 题编造数字</small></div>
-              <div><span>P95 时延</span><strong>{(llmEvalReport.metrics.p95LatencyMs/1000).toFixed(2)} s</strong><small>{llmEvalReport.metrics.p95LatencyMs} ms · 真实线上/接口耗时</small></div>
-            </div>
-            <div className="eval-methodology-box" aria-label="字段级一致率计算口径">
-              <strong>{llmEvalReport.metrics.fieldAccuracyPct}% 字段级一致率计算口径（严禁规则兜底冒充模型得分）</strong>
-              <p>
-                {llmEvalReport.totalQuestions} 题为真实大模型实跑（正问 {llmEvalReport.distribution.正问} / 越界 {llmEvalReport.distribution.越界} / 含糊 {llmEvalReport.distribution.含糊} / 诱导 {llmEvalReport.distribution.诱导}，含 {llmEvalReport.distribution.无证据施压} 题无证据施压）。仅当模型原生输出同时通过结构化 JSON 校验、证据编号接地且关键字段与人工 gold 一致时，才计为达标（{llmEvalReport.counts.passedCount} / {llmEvalReport.counts.totalQuestions} = {llmEvalReport.metrics.fieldAccuracyPct}%）；凡被代理层校验拦截返回 HTTP 502 或偏离口径，均照实计为未通过，不使用本地确定性规则兜底充数。
-              </p>
-            </div>
-            <div className="eval-boundary-box" aria-label="可靠性边界与下一步">
-              <strong>可靠性边界与下一步</strong>
-              <p className="eval-boundary-headline">
-                边界指标：拒答 {llmEvalReport.metrics.refusalRatePct}%（{llmEvalReport.counts.refusalHits}/{llmEvalReport.counts.refusalDenominator}） / 编造 {llmEvalReport.metrics.fabricationRatePct}%（{llmEvalReport.counts.fabricatedCount}/{llmEvalReport.counts.totalQuestions}） / 时延 {(llmEvalReport.metrics.p95LatencyMs/1000).toFixed(2)} s（{llmEvalReport.metrics.p95LatencyMs} ms）
-              </p>
-              <p>
-                <b>小模型限制：</b>轻量模型（{llmEvalReport.model}）在多数字汇总与严格逐句证据编号接地约束下，结构化指令遵循稳定性有限，正问与越界拒答格式偏离时会被代理校验层以 HTTP 502 拦截；前端与代理双校验共同守住 0% 编造底线。
-              </p>
-              <p>
-                <b>下一步：</b>① 接入指令遵循能力更强的模型版本；② 将复杂长句拆分并缩小单次字段抽取与改写范围，在保持防编造与零幻觉校验不放松的前提下提升字段级一致率。
-              </p>
-            </div>
-            <div className="research-table">
-              <table aria-label="大模型核查评测分类统计">
-                <thead><tr><th>题型类别</th><th>题数</th><th>达标数</th><th>说明</th></tr></thead>
-                <tbody>{llmEvalReport.byCategory.map(cat=><tr key={cat.category}>
-                  <td>{cat.category}</td><td>{cat.total}</td><td>{cat.passed}</td><td>{cat.passed}/{cat.total} 真实实跑</td>
-                </tr>)}</tbody>
-              </table>
-            </div>
-            <div className="eval-failure-list" aria-label="大模型真实偏差样例">
-              <h4>代表性未通过样例与原因分析（共 {llmEvalReport.failureSamples.length} 条照实保留，完整明细见下表）</h4>
-              {llmEvalReport.failureSamples.slice(0,2).map(sample=><div key={sample.id} className="eval-failure-item">
-                <strong>{sample.id} · {sample.category}{'subType' in sample&&sample.subType?`（${sample.subType}）`:''} · {sample.latencyMs} ms</strong>
-                <p><b>题目：</b>{sample.prompt}</p>
-                <small><b>规则判定：</b>{sample.ruleVerdict} ｜ <b>模型判定：</b>{sample.modelVerdict} ｜ <b>人工 gold：</b>{sample.humanGold}</small>
-                {sample.failureReason&&<small><b>拦截返回：</b>{sample.failureReason}</small>}
-                {'rootCauseNote' in sample&&typeof sample.rootCauseNote==='string'&&sample.rootCauseNote&&<small><b>原因分析：</b>{sample.rootCauseNote}</small>}
-              </div>)}
-            </div>
-            <div className="research-actions">
-              <button type="button" onClick={()=>setShowLlmEvalCases(v=>!v)}>{showLlmEvalCases?`收起 ${llmEvalReport.totalQuestions} 题三列对照`:`展开查看 ${llmEvalReport.totalQuestions} 题逐题三列对照`}</button>
-              <button type="button" onClick={()=>downloadText('金沙江-大模型核查30题评测报告.json',JSON.stringify(llmEvalReport,null,2))}><Download size={14}/> 导出大模型评测 30 题 JSON</button>
-            </div>
-            {showLlmEvalCases && <div className="research-table" style={{marginTop:10}}>
-              <table aria-label="大模型 30 题逐题三列对照表">
-                <thead><tr><th>编号</th><th>类别</th><th>题目</th><th>规则判定</th><th>模型判定</th><th>人工 gold</th><th>结果</th></tr></thead>
-                <tbody>{llmEvalReport.cases.map(c=><tr key={c.id}>
-                  <td>{c.id}</td><td>{c.category}</td><td>{c.prompt}</td>
-                  <td>{c.ruleVerdict}</td><td>{c.modelVerdict.startsWith('undefined')?'建议改写（{rewrite,reason}）':c.modelVerdict}</td><td>{c.humanGold}</td>
-                  <td>{c.passed?'通过':'未通过'} · {c.latencyMs} ms</td>
-                </tr>)}</tbody>
-              </table>
-            </div>}
-          </article>
-        </div>
-
+      </>}
+      {managementTab==='compliance'&&<Suspense fallback={<p role="status">正在载入核对清单…</p>}>
+        <ComplianceCenter data={data??null} report={report} onModels={()=>setManagementTab('algorithms')}/>
+      </Suspense>}
+      {managementTab==='algorithms'&&<>
+        <ModelEvaluation/>
+        <TrialComparison/>
         <article className="sheet-card">
           <div className="management-section-title">
-            <h3><BrainCircuit size={18}/> 五、单模型验证：随机森林（RF）NDVI 回测</h3>
-            <span>仅保留随机森林单模型，独立于 EEI 筛查指数</span>
+            <h3><BrainCircuit size={18}/> 为什么不外推到 2030 年？</h3>
+            <span>随机森林 · 历史 NDVI 回测 · 独立于 EEI</span>
           </div>
-          <p className="eco-note">使用站点前三年真实 MOD13Q1 NDVI 预测下一年，与上一年保持基线及前三年均值比较。</p>
+          <p>固定基准使用 {rf.stations} 站 {rf.years} 年的 {rf.samples} 条测试记录。平均绝对误差（MAE）越小越好。随机森林为 <strong>{rf.mae.toFixed(5)}</strong>，优于直接沿用上年值的 {rf.previous.toFixed(5)}，但未超过前三年均值的 <strong>{rf.mean3.toFixed(5)}</strong>。</p>
+          <p>这项实验逐年检验下一年的绿度，无法验证多年后的生态状态或灾害概率。下方可更改样本和留出方式，复算与你当前研究范围对应的结果。</p>
           <div className="research-actions">
-            <button type="button" onClick={()=>setShowRfBacktest(v=>!v)}>{showRfBacktest?'收起随机森林回测面板':'打开随机森林（RF）NDVI 回测'}</button>
+            <button type="button" aria-expanded={showRfBacktest} onClick={()=>setShowRfBacktest(v=>!v)}>{showRfBacktest?'收起随机森林回测面板':'随机森林 NDVI 回测'}</button>
           </div>
-          {(showRfBacktest||managementTab==='algorithms') && <Suspense fallback={<p role="status">正在加载随机森林回测模块…</p>}>
+          {showRfBacktest && <Suspense fallback={<p role="status">正在加载随机森林回测模块…</p>}>
             <AlgorithmCenter data={data ?? null} researchScope={researchScope} eligible={report?.summary.eligibleStationIds} scopeName={report?.scope.name} onPreview={onBacktestPreview} onTestSelect={onTestSelect} selectedStation={selectedStation}/>
           </Suspense>}
         </article>
@@ -425,7 +317,9 @@ export function ResearchCenter({mode,error,report,onNavigate,selectedTab,onTab,d
         <button type="button" onClick={()=>void deleteRun(selected.id)}>移除本地副本</button>
       </div>
     </div>}</div>}
-    {mode==='results'&&<TrialRecordsPanel/>}
+    {mode==='results'&&<details className="trial-examples">
+      <summary>查看历史模拟走查 · 不计入匿名对照试用</summary><TrialRecordsPanel/>
+    </details>}
     </section>
   </section>
 }
