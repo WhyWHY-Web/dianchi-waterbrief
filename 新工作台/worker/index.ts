@@ -1,6 +1,6 @@
 import {validRequest} from '../server/ai-request.ts'
 import {modelData,normalizeOutput,outputProblem} from '../server/ai-response.ts'
-import {desktopEvidenceOrigin,promptVersion,services,workerTimeoutMs,type AIRequest} from '../server/ai-evidence.ts'
+import {desktopEvidenceOrigin,promptVersion,workerTimeoutMs,type AIRequest} from '../server/ai-evidence.ts'
 import {requestZhipu} from '../server/zhipu.ts'
 
 type Env={JINSHA_ZHIPU_API_KEY:string;AI_LIMIT:{limit:(input:{key:string})=>Promise<{success:boolean}>}}
@@ -52,6 +52,7 @@ function systemPrompt(input:AIRequest){
 
 export default {
   async fetch(request:Request,env:Env){
+    const signal=AbortSignal.any([request.signal,AbortSignal.timeout(workerTimeoutMs)])
     const origin=request.headers.get('Origin')
     if(!origin||origin!==publicOrigin&&!desktopEvidenceOrigin(origin))return new Response(null,{status:403})
     const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS',
@@ -75,25 +76,26 @@ export default {
       const input=await request.json().catch(()=>null)
       if(!validRequest(input))return fail(400)
       const {task,model,includeUsage}=input
-      const signal=AbortSignal.timeout(workerTimeoutMs)
+      signal.throwIfAborted()
       const prompt=systemPrompt(input)
       const content=JSON.stringify(modelData(input))
-      const budget=task==='extract-claims'?450:task==='review-sentence'?500:task==='assistant-answer'?600:360
-      let used=model,feedback='',tokens:number|null=0
+      const budget=task==='extract-claims'?450:task==='review-sentence'?400:task==='assistant-answer'?600:360
+      const used=model
+      let feedback='',tokens:number|null=0
       for(let round=0;round<2;round++){
+        signal.throwIfAborted()
         attempts++
         const upstream=await requestZhipu(env.JINSHA_ZHIPU_API_KEY,used,prompt+feedback,content,budget,signal)
         if(!upstream.ok){
-          if(round===0&&task==='assistant-answer'&&used===services[0]&&upstream.status===429){
-            await upstream.body?.cancel()
-            used=services[1]
-            continue
-          }
+          signal.throwIfAborted()
+          if(upstream.status===504)return unavailable('timeout')
           const body=await upstream.json().catch(()=>null) as {error?:{code?:string}}|null
           return unavailable('upstream',upstream.status,body?.error?.code)
         }
         let kind='invalid-json',problem='上一轮不是合法 JSON。仅返回一个可直接解析的 JSON 对象，不要代码块。'
         const body=await upstream.json().catch(()=>null) as {choices?:{message?:{content?:string};finish_reason?:string}[];usage?:{total_tokens?:number}}|null
+        signal.throwIfAborted()
+        if(!body||!Array.isArray(body.choices))return unavailable('upstream')
         const count=body?.usage?.total_tokens
         tokens=tokens!==null&&Number.isSafeInteger(count)&&count!>=0?tokens+count!:null
         const choice=body?.choices?.[0]
@@ -115,7 +117,7 @@ export default {
       }
       return unavailable('validation')
     }catch(error){
-      if(error instanceof Error&&/Timeout|Abort/.test(error.name))return unavailable('timeout')
+      if(signal.aborted||error instanceof Error&&/Timeout|Abort/.test(error.name))return unavailable('timeout')
       return unavailable(error instanceof SyntaxError?'invalid-json':'connection')
     }
   },

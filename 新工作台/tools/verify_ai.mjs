@@ -83,8 +83,8 @@ for(const text of ['0.01305','-0.013','-0.013050','R16C10','2021-01','[E1]5 格'
   assert.ok(!validAnswer({parts:[{id:'E2',text}]},assistant.evidence),text)
 }
 assert.ok(!validAnswer({parts:[{id:'E3',text:'无'}]},assistant.evidence))
-assert.equal(timeoutMs,18000)
-assert.equal(workerTimeoutMs,16000)
+assert.equal(timeoutMs,12000)
+assert.equal(workerTimeoutMs,11500)
 const blocked=await invoke(cases[0],origin+'.invalid')
 assert.equal(blocked.status,403)
 assert.ok(!blocked.headers.has('Access-Control-Allow-Origin'))
@@ -177,7 +177,7 @@ try{
     const {model}=input
     assert.deepEqual(JSON.parse(sent.body.messages[1].content),modelData(input))
     assert.equal(sent.body.temperature,0.1)
-    assert.equal(sent.body.max_tokens,input.task==='review-sentence'?500:600)
+    assert.equal(sent.body.max_tokens,input.task==='review-sentence'?400:600)
     if(input.task==='review-sentence'){
       assert.match(sent.body.messages[0].content,/逐句审稿.*"use".*choices/)
       assert.ok(JSON.parse(sent.body.messages[1].content).choices.batch.includes(info.name))
@@ -216,8 +216,14 @@ try{
     return attempts.length===1?new Response(null,{status:429}):
       Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(answer)}}]})
   }
-  assert.equal((await (await invoke(assistant)).json()).model,services[1])
-  assert.deepEqual(attempts,services)
+  assert.equal((await invoke(assistant)).status,502)
+  assert.deepEqual(attempts,[services[0]])
+  for(const status of [502,503,504]){
+    let n=0
+    globalThis.fetch=async()=>{n++;return new Response(null,{status})}
+    assert.equal((await invoke(assistant)).status,status===504?504:502)
+    assert.equal(n,1)
+  }
   globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{"parts":[{"text":"999格","id":"E1"}]}'}}]})
   assert.equal((await invoke(assistant)).status,422)
   const extractReq={task:'extract-claims',model:services[1],sentence:'五个林格首次达线'}
@@ -270,7 +276,7 @@ state.rows[0].finding={...finding,rewrite:'已经完全恢复。'}
 assert.ok(!canIssue(cx,state))
 state.rows[0].ai={...ai,evidenceIds:['fake']}
 assert.ok(!validClaims(cx,state))
-// M2: rewrite post-processing, grounding reconciliation, 18s deadline, 502 retry and joint sessionStorage cache
+// M2: rewrite post-processing, grounding reconciliation, 12s deadline, network fallback and memory cache
 assert.deepEqual(splitClausesByPeriod('5 格首次达线。5 格首次达线。'),['5 格首次达线','5 格首次达线'])
 assert.equal(dedupeConsecutiveClauses('5 格首次达线。5 格首次达线。'),'5 格首次达线。')
 assert.equal(countSentences('5 格首次达线，4 格随访缺测未定；历史观测仅显示同期变化。'),1)
@@ -289,7 +295,7 @@ assert.equal(validateAndProcessRewrite('8 格完全恢复','8 格首次达线。
 assert.equal(validateAndProcessRewrite(demoDraft,'5 格首次达线。4 格缺测未定。',demoEv).accepted,false)
 assert.equal(validateAndProcessRewrite('R16C11 首次达线后完全恢复', '5 格首次达线。', cases[2].evidence).accepted,false)
 assert.equal(validateAndProcessRewrite('4 格缺测未定', '4 格已经完全恢复。', demoEv).accepted,false)
-assert.equal(reviewTimeoutMs,18000)
+assert.equal(reviewTimeoutMs,12000)
 
 const storeMap=new Map()
 globalThis.sessionStorage={
@@ -327,7 +333,9 @@ try{
     throw new Error('unexpected task '+req.task)
   }
   await warmupBriefExample(demoDraft,demoEv,info.runId)
-  assert.equal(networkCalls,2,'预热应仅发起 1 次合并 review + 1 次 502 后单次重试（不再单独发起 extract）')
+  assert.equal(networkCalls,1,'502 不重试')
+  await warmupBriefExample(demoDraft,demoEv,info.runId)
+  assert.equal(networkCalls,2,'新请求可以重新核查')
   // Repeat checks of same text must trigger 0 network requests
   const extCached=await extractClaims(demoDraft,new AbortController().signal,info.runId)
   const revCached=await reviewSentence(demoDraft,demoEv,new AbortController().signal,info.runId)
@@ -368,4 +376,4 @@ try{
   delete globalThis.sessionStorage
 }
 
-console.log('证据与数字校验、三句请求、代理边界、助手、超时、502退避、缓存预热、后处理、人工裁决与签发回归通过（模拟上游）。')
+console.log('证据与数字校验、三句请求、代理边界、助手、超时、502不重试、缓存预热、后处理、人工裁决与签发回归通过（模拟上游）。')

@@ -25,7 +25,7 @@ export const reviewTimeoutMs=timeoutMs
 export const unavailable='本地规则核查'
 
 const cachePrefix='jinsha-claim-ai-v4:'
-const retryBackoffMs=500
+export const reviewProgress=['本地核查已就绪，正在送审','正在比对原句与证据','仍在核对，12 秒内未完成将保留本地结论'] as const
 
 export type HttpRequestRecord={
   task:AIRequest['task']
@@ -99,15 +99,6 @@ function writeCache(key:string,patch:Partial<ClaimCacheEntry>){
   memoryCache.set(key,{tokens:null,model:reviewModel,...readCache(key),...patch,cachedAt:new Date().toISOString()})
 }
 
-function waitWithAbort(ms:number,signal:AbortSignal){
-  if(signal.aborted)return Promise.reject(signal.reason)
-  return new Promise<void>((resolve,reject)=>{
-    const onAbort=()=>{clearTimeout(timer);reject(signal.reason)}
-    const timer=setTimeout(()=>{signal.removeEventListener('abort',onAbort);resolve()},ms)
-    signal.addEventListener('abort',onAbort,{once:true})
-  })
-}
-
 async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpRequestRecord)=>void){
   const endpointUrl=activeUrl()
   input={...input,includeUsage:true,protocol:3}
@@ -124,49 +115,42 @@ async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpR
   const deadlineMs=reviewTimeoutMs
   const stop=AbortSignal.any([signal,AbortSignal.timeout(deadlineMs)])
   const httpRequests:HttpRequestRecord[]=[]
-  const sendOnce=async(isRetry=false):Promise<Response>=>{
+  const sendOnce=async():Promise<Response>=>{
     const start=performance.now()
     try{
       const resp=await fetch(endpointUrl,{method:'POST',body:JSON.stringify(input),signal:stop,
         headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
       const rec:HttpRequestRecord={task:input.task,httpStatus:resp.status,ok:resp.ok,modelAttempts:Math.min(2,Math.max(0,Number(resp.headers.get('X-Jinsha-Attempts'))||0)),elapsedMs:Math.round(performance.now()-start),
-        ...(isRetry?{isRetry:true}:{}),...(resp.ok?{}:{error:'HTTP '+resp.status})}
+        ...(resp.ok?{}:{error:'HTTP '+resp.status})}
       httpRequests.push(rec)
       onRequest?.(rec)
       return resp
     }catch(error){
       const msg=signal.aborted?'请求已取消':stop.aborted?'请求超过 '+deadlineMs/1000+' 秒':'网络连接失败'
       const rec:HttpRequestRecord={task:input.task,httpStatus:null,ok:false,elapsedMs:Math.round(performance.now()-start),
-        ...(isRetry?{isRetry:true}:{}),error:msg}
+        error:msg}
       httpRequests.push(rec)
       onRequest?.(rec)
       throw new AICallError(msg,null,httpRequests)
     }
   }
-  let response=await sendOnce(false)
-  // Only retry a gateway failure that did not come from our worker. The worker owns model retries.
-  if(response.status===502&&!response.headers.has('X-Jinsha-Attempts')&&input.task==='review-sentence'){
-    await response.body?.cancel().catch(()=>{})
-    try{await waitWithAbort(retryBackoffMs,stop)}
-    catch{throw new AICallError(signal.aborted?'请求已取消':'请求超时',null,httpRequests)}
-    response=await sendOnce(true)
-  }
+  const response=await sendOnce()
   const data:unknown=await response.json().catch(()=>null)
   if(stop.aborted)throw new AICallError(signal.aborted?'请求已取消':'请求超时',null,httpRequests)
   if(!response.ok){
     const labels:Record<string,string>={validation:'改写或引用未通过证据校验',incomplete:'模型回答不完整', 'invalid-json':'返回格式无法解析',
       connection:'代理未能连接模型服务',upstream:'模型服务暂不可用',timeout:'模型服务响应超时'}
     const error=(data as {error?:string}|null)?.error
-    const label=error&&Object.hasOwn(labels,error)?labels[error]:response.status===429?'请求较多，请稍后重试':
+    const label=response.status===502?'网络连接失败或服务暂不可用':error&&Object.hasOwn(labels,error)?labels[error]:response.status===429?'请求较多，请稍后重试':
       response.status===422?'返回内容未通过校验':response.status===504?'服务响应超时':'服务暂不可用'
-    throw new AICallError(label+'（HTTP '+response.status+'）',response.status,httpRequests)
+    throw new AICallError(label,response.status,httpRequests)
   }
   if((!exact(data,['model','promptVersion','result'])&&!exact(data,['model','promptVersion','result','usage']))||data.promptVersion!==promptVersion(input)||!validOutput(input,data.result)||outputProblem(input,data.result)){
     throw new AICallError('模型返回未通过代理格式或证据校验',response.status,httpRequests)
   }
   const usage=data.usage
   if(usage!==undefined&&(!exact(usage,['tokens'])||usage.tokens!==null&&(!Number.isSafeInteger(usage.tokens)||Number(usage.tokens)<0))){
-    throw new AICallError('模型用量字段异常',response.status,httpRequests)
+    throw new AICallError('返回内容未通过校验',response.status,httpRequests)
   }
   if(data.model!==input.model&&!(input.task==='assistant-answer'&&input.model===services[0]&&data.model===services[1])){
     throw new AICallError('模型标识不匹配',response.status,httpRequests)
@@ -315,7 +299,7 @@ export async function reviewSentence(
         stage,
         issueNull,
         httpRequests,
-        retryCount:httpRequests.filter(r=>r.isRetry).length,
+        retryCount:Math.max(0,(httpRequests[0]?.modelAttempts??1)-1),
         elapsedMs:Math.round(performance.now()-callStart),
         fromCache:false
       }
@@ -374,7 +358,7 @@ export async function answerFromEvidence(question:string,reply:AgentReply,enable
   const evidence=selected.map((row,i)=>({id:'E'+(i+1),text:row.modelText??row.label+' · '+row.detail}))
   const name=model||services[1]
   try{
-    const {result,used,tokens}=await generate({task:'assistant-answer',model:name,question,evidence},signal)
+    const {result,used}=await generate({task:'assistant-answer',model:name,question,evidence},signal)
     if(!validAnswer(result,evidence)||!result.parts.length)return fallback('模型未找到可引用的答复，保留本地核查。')
     const trace=reply.forest?.traces[0]
     const later=trace?.points.find(p=>trace.confirm!==null&&p.step!==null&&p.step>trace.confirm&&p.delta!==null&&p.delta<reply.forest!.mainLine)
@@ -383,7 +367,7 @@ export async function answerFromEvidence(question:string,reply:AgentReply,enable
       if(fact&&validAnswer({parts:[{id:'E1',text:fact}]},evidence))result.parts.push({id:'E1',text:fact})
     }
     const answer=result.parts.map(p=>p.text.trim()+'['+p.id+']').join('\n')||'资料里没有'
-    return {...reply,answer,answerModel:used,answerTokens:tokens,aiNotice:undefined,
+    return {...reply,answer,answerModel:used,aiNotice:undefined,
       evidence:selected.map(({label,detail,url},i)=>({label:'[E'+(i+1)+'] '+label,detail,url}))}
   }catch(error){
     signal.throwIfAborted()
