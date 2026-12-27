@@ -17,7 +17,7 @@
   border: 1px solid #d9c394;
   background: #faf5eb;
   color: #7c5216;
-  font-family: SimSun, "Songti SC", "Microsoft YaHei", serif;
+  font-family: "SimSun", "宋体", serif;
   font-size: 13px;
   line-height: 1.35;
   white-space: nowrap;
@@ -109,7 +109,7 @@
   color: var(--ui-ink);
   line-height: 1.45;
 }
-.demo-guide-dock .demo-corner-aigc {font: bold 16px SimSun, "Songti SC", serif;color:#17211f;background:#fffdf5}
+.demo-guide-dock .demo-corner-aigc {font: bold 16px "SimSun", "宋体", serif;color:#17211f;background:#fffdf5}
 .demo-guide-cue a {color:var(--ui-accent);text-decoration:underline}
 .demo-guide-title{margin-right:auto}
 @media (max-width: 720px) {
@@ -123,4 +123,13 @@
     font-size: 12px;
     padding: 2px 7px;
   }
+}
+
+.demo-guide-bar{position:sticky;top:0;background:var(--ui-paper);z-index:1}
+.demo-guide-cue{text-wrap:pretty}
+.demo-guide-steps button,.demo-guide-clock{white-space:nowrap}
+@media(max-width:720px){
+  .demo-guide-steps{display:grid;grid-template-columns:repeat(3,1fr);padding-inline:8px}
+  .demo-guide-steps button{justify-content:center}
+  .demo-guide-clock{font-size:12px}
 }
