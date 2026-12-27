@@ -1,3 +1,4 @@
+import {observeFrame} from './resize-frame.ts'
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent} from 'react'
 import {ChevronLeft,ChevronRight,Crosshair,MapPin,Minus,Pause,Play,Plus,Scan,SquareDashedMousePointer,X} from 'lucide-react'
 import {drawContours,drawLocator,relativePosition,useContours} from './recovery-contours'
@@ -99,7 +100,7 @@ function Grid({cx,base,boxing,boxed,reference=false}:GridProps){
   const f=info.frames[frame]
   useLayoutEffect(()=>{
     if(!canvas.current)return
-    const watch=new ResizeObserver(([entry])=>setSize({w:entry.contentRect.width,h:entry.contentRect.height}))
+    const watch=observeFrame(([entry])=>setSize({w:entry.contentRect.width,h:entry.contentRect.height}))
     watch.observe(canvas.current)
     return ()=>watch.disconnect()
   },[])

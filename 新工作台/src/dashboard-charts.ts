@@ -53,8 +53,8 @@ export function dashboardCharts(data:Dashboard,report:AssessmentReport|null,sele
   const risk:EChartsOption={...base,tooltip:{...base.tooltip,formatter:'{b}  {c} 站 ({d}%)'},legend:{bottom:2,selectedMode:false,itemWidth:12,itemHeight:12,textStyle:{color:axisInk,fontSize:14}},
     title:{text:report?String(valid.length):'—',subtext:'可评估站点',left:'center',top:'32%',itemGap:4,textStyle:{color:chartInk,fontSize:27,fontWeight:600},subtextStyle:{color:axisInk,fontSize:14}},
     series:[{type:'pie',stillShowZeroSum:false,radius:['50%','72%'],center:['50%','44%'],avoidLabelOverlap:true,itemStyle:{borderColor:'#11161c',borderWidth:2,borderRadius:4},label:{show:false},data:report?distribution:[]}]}
-  const zone:EChartsOption={...base,grid:{left:94,right:56,top:16,bottom:56},xAxis:{...axis,type:'value',name:'EEI 分',nameTextStyle:{color:axisInk},nameLocation:'middle',nameGap:32},
-    yAxis:{...axis,type:'category',inverse:true,data:zones.map(row=>row.zone),splitLine:{show:false}},series:[{type:'bar',barMaxWidth:18,data:zones.map(row=>row.value),itemStyle:{color:hBarGrad,borderRadius:[0,5,5,0]},label:{show:true,position:'right',color:axisInk,fontSize:14,valueAnimation:false,formatter:params=>finite(params.value)?params.value.toFixed(1):'—'}}]}
+  const zone:EChartsOption={...base,grid:{left:94,right:76,top:16,bottom:56},xAxis:{...axis,type:'value',name:'EEI 分',nameTextStyle:{color:axisInk},nameLocation:'middle',nameGap:32},
+    yAxis:{...axis,type:'category',inverse:true,data:zones.map(row=>row.zone),splitLine:{show:false}},series:[{type:'bar',barMaxWidth:18,data:zones.map(row=>row.value),itemStyle:{color:hBarGrad,borderRadius:[0,5,5,0]},label:{show:true,position:'right',color:axisInk,fontSize:14,valueAnimation:false,formatter:params=>finite(params.value)?params.value.toFixed(3):'—'}}]}
   const radarSeries=[...(basinRadar && (!selected || selectedRadar)?[{name:'站点等权均值',value:basinRadar}]:[]),...(selectedRadar && selected?[{name:selected.name,value:selectedRadar}]:[])]
   const radar:EChartsOption={...base,
     media:[
@@ -97,7 +97,7 @@ export function dashboardCharts(data:Dashboard,report:AssessmentReport|null,sele
     const start=Math.max(0,Math.min(selectedIndex-Math.floor(limit/2),stationCount-limit))
     const show=stationCount>limit
     return {
-      grid:{bottom:show?96:62},
+      grid:{bottom:show?102:68},
       dataZoom:[{type:'slider' as const,show,startValue:start,endValue:Math.max(0,Math.min(stationCount,start+limit)-1),
         xAxisIndex:0,bottom:6,height:26,showDetail:false,brushSelect:false,showDataShadow:false,
         borderColor,fillerColor:'rgba(50,199,154,.18)',handleSize:'110%'}]
@@ -108,7 +108,7 @@ export function dashboardCharts(data:Dashboard,report:AssessmentReport|null,sele
       {query:{maxWidth:409},option:stationWindow(8)},
       {query:{minWidth:410,maxWidth:599},option:stationWindow(12)},
       {option:stationWindow(stationCount)}
-    ],grid:{left:48,right:14,top:20,bottom:62},xAxis:{...axis,type:'category',data:data.stations.map(row=>row.name),axisLabel:{...axis.axisLabel,interval:0,rotate:45}},yAxis:{...axis,type:'value',min:0,max:1},
+    ],grid:{left:48,right:14,top:20,bottom:68},xAxis:{...axis,type:'category',data:data.stations.map(row=>row.name),axisLabel:{...axis.axisLabel,interval:0,rotate:45}},yAxis:{...axis,type:'value',min:0,max:1},
     series:[{name:year+' 年 NDVI',type:'bar',barMaxWidth:18,data:data.stations.map(row=>({value:ndviValues[row.id] ?? null,itemStyle:{color:row.id===selected?.id?cursorInk:barGrad,borderRadius:[5,5,0,0]}}))}]}
   const driverNames=[['slide','滑坡敏感性'],['deg','退化压力'],['lsi','土地胁迫']] as const
   const driverValues=driverNames.map(([id,name])=>({name,value:means?.[id] ?? null}))

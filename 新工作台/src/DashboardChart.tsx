@@ -1,3 +1,4 @@
+import {observeFrame} from './resize-frame.ts'
 import { useEffect,useRef } from 'react'
 import { init,use as useCharts,type EChartsType } from 'echarts/core'
 import { BarChart,LineChart,PieChart,RadarChart } from 'echarts/charts'
@@ -53,7 +54,7 @@ export function DashboardChart({option,label,onPick,onAxisPick}:Props) {
       rendered=next
     }
     refresh.current=update
-    const observer=new ResizeObserver(update)
+    const observer=observeFrame(update)
     observer.observe(element)
     update()
     return ()=>{observer.disconnect();chart?.dispose();refresh.current=()=>{}}

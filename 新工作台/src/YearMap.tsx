@@ -1,3 +1,4 @@
+import {observeFrame} from './resize-frame.ts'
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent} from 'react'
 import {Crosshair,LocateFixed,Minus,Plus,Route,ZoomIn} from 'lucide-react'
 import type {MapConfig} from './data'
@@ -88,7 +89,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
     const xs=rows.map(s=>s.lon),ys=rows.map(s=>s.lat)
     return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)] as Bounds
   },[rows])
-  const frame=(bounds:Bounds)=>fit(bounds,Math.max(1,w-(w<500?28:40)),Math.max(1,h-(w<500?44:26)))
+  const frame=(bounds:Bounds)=>fit(bounds,Math.max(1,w-(w<500?28:40)),Math.max(1,h-Math.min(h*.2,w<500?68:86)))
   const basin=frame(layers?.bounds??domain),stations=frame(domain)
   const view=camera==='basin'?basin:camera??stations
   const {x,y,scale}=view
@@ -96,7 +97,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
   const selected=rows.find(s=>s.id===active)!
   const colorScale=scaleFor(metric,mode)
   const meta=annualLabels[metric],changed=mode!=='level'&&mode!=='pair'
-  const markers=stationSymbols(rows.map(row=>({row,left:px(row.lon),top:py(row.lat)})),w<480?26:38)
+  const markers=stationSymbols(rows.map(row=>({row,left:px(row.lon),top:py(row.lat)})),w<480?29:42)
     .map(p=>({...p,cx:p.left,cy:p.top,chosen:p.row.id===active,lit:p.row.id===highlight}))
   const support=supported(rows)
   const center=markers.find(p=>p.chosen)!
@@ -108,7 +109,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
   const relief=map?.context
   const bounds=relief?.bounds
   useLayoutEffect(()=>{
-    const observer=new ResizeObserver(([{contentRect:{width:w,height:h}}])=>{if(w&&h)resize({w,h})})
+    const observer=observeFrame(([{contentRect:{width:w,height:h}}])=>{if(w&&h)resize({w,h})})
     observer.observe(ref.current!)
     return ()=>observer.disconnect()
   },[])
@@ -193,7 +194,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
       const text=p.row.name+(p.chosen&&w>=390?'  '+reading(metric,p.row.value,changed):'')
       ctx.font=(p.chosen?'700 14':p.lit?'600 13.5':w<500?'500 12':'500 13')+'px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif'
       const lw=ctx.measureText(text).width+(current?22:10),lh=current?28:20
-      const gap=current?22:15
+      const gap=current?24:19
       const possible:[number,number][]=[
         [gap,-lh/2],[-gap-lw,-lh/2],[-lw/2,-gap-lh],[-lw/2,gap],
         [gap,-lh-8],[-gap-lw,-lh-8],[gap,8],[-gap-lw,8]
@@ -208,7 +209,7 @@ function MapPanel({rows,active,map,metric,mode,year,before,pick,hover,highlight,
         .find(b=>b.x>3&&b.y>3&&b.x+b.w<w-3&&b.y+b.h<h-3&&!blocked.some(o=>touches(o,b)))
       if(!rect)continue
       const {x:lx,y:ly,w:rw,h:rh}=rect
-      blocked.push({x:lx-2,y:ly-2,w:rw+4,h:rh+4})
+      blocked.push({x:lx-9,y:ly-6,w:rw+18,h:rh+12})
       if(Math.abs(ly+rh/2-p.cy)>15||Math.abs(lx+rw/2-p.cx)>rw/2+16||current){
         ctx.beginPath();ctx.moveTo(p.cx,p.cy)
         ctx.lineTo(Math.max(lx,Math.min(lx+rw,p.cx)),Math.max(ly,Math.min(ly+rh,p.cy)))

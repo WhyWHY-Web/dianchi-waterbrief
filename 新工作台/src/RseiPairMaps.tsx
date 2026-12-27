@@ -1,3 +1,4 @@
+import {observeFrame} from './resize-frame.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { FeatureCollection, Polygon, MultiPolygon } from 'geojson'
 import type { RseiPair } from './ecology-types'
@@ -62,7 +63,7 @@ function PairMap({features,caption,areas,period,selected,onSelect}:{
       }
     }
     draw()
-    const observer=new ResizeObserver(draw)
+    const observer=observeFrame(draw)
     observer.observe(node)
     return ()=>observer.disconnect()
   },[features,areas,period,selected,theme])

@@ -1,3 +1,4 @@
+import {observeFrame} from './resize-frame.ts'
 import {useLayoutEffect,useMemo,useRef,useState,type KeyboardEvent} from 'react'
 import {ArrowUpRight} from 'lucide-react'
 import type {EcologyHistory,YearMetric} from '../server/year-types.ts'
@@ -40,7 +41,7 @@ function Trace({history,summary,year,metric,select,seek,current,preview,point}:P
     const node=host.current!
     const measure=()=>resize({width:node.clientWidth,height:node.clientHeight})
     measure()
-    const observer=new ResizeObserver(measure)
+    const observer=observeFrame(measure)
     observer.observe(node)
     return ()=>observer.disconnect()
   },[])

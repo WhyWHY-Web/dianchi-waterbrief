@@ -69,10 +69,14 @@
 
 .board-layout,.board-main,.board-side{display:grid;min-width:0;gap:var(--board-gap)}
 .board-layout{flex:1 0 auto;grid-template-columns:minmax(0,1fr) clamp(326px,24vw,480px)}
-.board-main{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:max-content}
+.board-main{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:max-content;align-content:start}
 .board-main:not(.board-main-map)>.board-panel{min-height:clamp(396px,41vh,580px)}
 .board-main:not(.board-main-map)>:is(.board-profile,.board-climate){min-height:clamp(468px,48vh,690px)}
 .board-side{grid-template-rows:auto minmax(520px,1fr);min-height:0}
+@media(min-width:761px){
+  .board-main:not(.board-main-map,.board-main-history){grid-template-rows:max-content clamp(364px,calc(100dvh - 403px),580px)}
+  .eco-dashboard .board-main:not(.board-main-map,.board-main-history)>.board-panel:nth-child(-n+3){min-height:0}
+}
 .board-distribution{height:clamp(392px,43vh,564px)}
 .board-risk{min-height:0}
 .board-kpis{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));min-width:0;padding-block:10px}

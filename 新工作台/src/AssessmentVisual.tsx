@@ -6,7 +6,7 @@ import {useStationOrder} from './StationOrder'
 import './assessment-visual.css'
 
 const number=(value:number|null|undefined,digits=4)=>value==null?'—':value.toLocaleString('zh-CN',{maximumFractionDigits:digits})
-const metricDigits=(id?:string)=>id && ['eei','risk','water','carbon','temp','precip'].includes(id)?2:3
+const metricDigits=(id?:string)=>id && ['risk','water','carbon','temp','precip'].includes(id)?2:3
 const signed=(value:number|null|undefined)=>(value!=null && value>0?'+':'')+number(value)
 const parts={
   habitat:'生境质量',biodiversity:'生物多样性',water:'水源涵养',soil:'土壤保持',
@@ -114,7 +114,7 @@ export function AssessmentVisual({task,report,selected,onSelect,metric,onMetric}
       <thead><tr><th>站点</th>{order.heading('eei','EEI 生态筛查指数（分）')}<th>0 – {number(maximum)} 分</th><th>综合生态风险敏感性（独立指标，不构成因果）</th>{order.heading('ndvi','NDVI')}</tr></thead><tbody>
       {ordered.map(row=><tr key={row.id} data-selected={selected===row.id}>
         <th scope="row"><button type="button" aria-pressed={selected===row.id} onClick={()=>onSelect(row.id)}>{row.name}</button></th>
-        <td>{number(row.metrics.eei,2)}</td><td><span className="contribution-track" aria-hidden="true"><i style={{width:100*(row.metrics.eei??0)/maximum+'%'}}/></span></td>
+        <td>{number(row.metrics.eei,3)}</td><td><span className="contribution-track" aria-hidden="true"><i style={{width:100*(row.metrics.eei??0)/maximum+'%'}}/></span></td>
         <td>{row.riskLevel}（{number(row.metrics.risk,2)}）</td><td>{number(row.ndvi,3)}</td>
       </tr>)}
     </tbody></table></div>}

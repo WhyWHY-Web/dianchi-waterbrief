@@ -22,7 +22,7 @@ export function AssessmentCoverage({report}:{report:AssessmentReport}) {
     <p>固定地形、土地覆盖和情景时，v1 经验分的年际差只由降水驱动。ΔEEI = 0.014 × (0.50 + 0.42 × 林地比例) × 模型降水差（mm）。NDVI 单列为绿度观测。</p>
     {!!checked&&<div>
       <strong>换源敏感性 · {changes.length}/{checked} 站的经验等级变化</strong>
-      {changes.map(({id,name,current})=><p key={id}>{name} {current.year} 年 · 采用值 {current.eei?.toFixed(2)}（{current.grade}） → 气候台账 {current.ledgerEei?.toFixed(2)}（{current.ledgerGrade}）。请核查气候来源。</p>)}
+      {changes.map(({id,name,current})=><p key={id}>{name} {current.year} 年 · 采用值 {current.eei?.toFixed(3)}（{current.grade}） → 气候台账 {current.ledgerEei?.toFixed(3)}（{current.ledgerGrade}）。请核查气候来源。</p>)}
     </div>}
     {report.comparison && <p>两期共同有效 {report.comparison.count} 站；共同样本所在子流域 {report.comparison.sampledBasinIds?.length ?? '旧证据未登记'}/{report.summary.totalBasins}。两期结论只适用于共同样本。</p>}
     <p>EEI 为未完成独立地面校准的经验模型。NDVI 回测与外部参照比较各自报告误差，不把它们当作 EEI 已校准的证明。</p>

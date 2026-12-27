@@ -1,3 +1,4 @@
+import {observeFrame} from './resize-frame.ts'
 import {useEffect,useRef,useState} from 'react'
 import {ArrowUpRight,CheckCircle2,ChevronRight,Focus,Info,ScanSearch} from 'lucide-react'
 import type {CellTrace,ForestBrief} from '../server/agent-forest-types.ts'
@@ -17,7 +18,7 @@ function Plot({report,frame,onPick}:{report:ForestBrief;frame:number;onPick:(ind
   const box=useRef<HTMLDivElement>(null)
   const [width,resize]=useState(420)
   useEffect(()=>{
-    const observer=new ResizeObserver(entries=>{
+    const observer=observeFrame(entries=>{
       const measured=Math.floor(entries[0].contentRect.width)
       if(measured>0)resize(measured)
     })

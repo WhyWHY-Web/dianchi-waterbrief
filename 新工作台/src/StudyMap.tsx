@@ -1,3 +1,4 @@
+import {observeFrame} from './resize-frame.ts'
 import { useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent } from 'react'
 import { Crosshair,Minus,Plus,Route } from 'lucide-react'
 import {cached,loadNetwork,fit,north,type Layers,type Bounds,type View} from './study-network'
@@ -44,7 +45,7 @@ export default function StudyMap({config,rows,candidates,selected,pick,expanded,
     return ()=>controller.abort()
   },[layers,failed])
   useLayoutEffect(()=>{
-    const observer=new ResizeObserver(([{contentRect:r}])=>{
+    const observer=observeFrame(([{contentRect:r}])=>{
       if(r.width && r.height)setSize({w:r.width,h:r.height})
     })
     observer.observe(canvas.current!)
@@ -188,7 +189,7 @@ export function RecoveryAreas({areas,current,pick}:{areas:{area:string;name:stri
     return ()=>signal.abort()
   },[layers])
   useLayoutEffect(()=>{
-    const watch=new ResizeObserver(([entry])=>setSize(entry.contentRect))
+    const watch=observeFrame(([entry])=>setSize(entry.contentRect))
     if(ref.current)watch.observe(ref.current)
     return ()=>watch.disconnect()
   },[])

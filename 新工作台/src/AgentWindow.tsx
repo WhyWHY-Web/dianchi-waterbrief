@@ -1,3 +1,4 @@
+import {observeFrame} from './resize-frame.ts'
 import { useCallback,useEffect,useRef,useState,type PointerEvent,type KeyboardEvent,type MouseEvent,type ReactNode } from 'react'
 import { GripHorizontal,Maximize2,Minimize2,Minus,PanelLeftClose,PanelRightClose,RotateCcw } from 'lucide-react'
 import { AgentAvatar } from './AgentAvatar'
@@ -48,7 +49,7 @@ function useAgentPosition(companion=false) {
       if(element.current && !companion)element.current.style.setProperty('--agent-offset', (window.visualViewport?.offsetTop ?? 0)+'px')
     }
     const stage=document.querySelector('.workbench>.stage')
-    const observer=new ResizeObserver(resize)
+    const observer=observeFrame(resize)
     if(stage)observer.observe(stage)
     window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize)
     window.visualViewport?.addEventListener('scroll',resize)

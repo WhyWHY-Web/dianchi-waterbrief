@@ -1,3 +1,4 @@
+import {observeFrame} from './resize-frame.ts'
 import {useEffect,useRef,useState,useLayoutEffect,type RefObject} from 'react'
 import type {Turn} from './agent-export'
 import type {AgentStudy} from './ecology-types'
@@ -39,7 +40,7 @@ export function useReadingPosition(thread:RefObject<HTMLDivElement|null>,turns:T
       setBehind(reading.current)
     }
     if(welcome||!reading.current)jump()
-    const resize=new ResizeObserver(()=>{manual=false;if(!reading.current)jump()})
+    const resize=observeFrame(()=>{manual=false;if(!reading.current)jump()})
     resize.observe(log)
     const events=['wheel','touchmove','keydown','pointerdown']
     events.forEach(type=>log.addEventListener(type,intent,{passive:true}))
