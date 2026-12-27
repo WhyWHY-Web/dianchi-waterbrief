@@ -1,3 +1,4 @@
+import {outputProblem} from '../server/ai-response.ts'
 import {initialClaims,rulesOnly} from './claim-state.ts'
 export {demoDraft,initialClaims,rulesOnly} from './claim-state.ts'
 import {claimModel,claimPromptVersion,parseHints,splitDraft,structuredClaims,structuredScopes,validExtractedClaims,
@@ -206,6 +207,7 @@ type ParsedClause={
   prefixError?:string
   specialVerdict?:{verdict:Verdict;gap:string;suggestion:string;kind:ClaimKind;external?:EvidenceText[];frame?:number}
   exactPredicate?:string
+  gapPeriods?:number[]
   exactValueDelta?:number
 }
 
@@ -231,7 +233,8 @@ export function parseClaimClause(
   outside:boolean,
   hint?:ClaimKind,
   extracted?:StructuredClaim,
-  override?:Partial<StructuredClaim>
+  override?:Partial<StructuredClaim>,
+  current=true
 ):ParsedClause{
   const {info,visible}=cx,{spec,frames}=info
   const rawCodes=[...new Set(part.text.toUpperCase().match(/R\d+C\d+/g)??[])]
@@ -256,6 +259,13 @@ export function parseClaimClause(
     return {
       understanding:{quote:part.text,scope:'unknown_scope',cells:codes,count:null,claim:'other',negated:false,period:null,source:'rule'},
       specialVerdict:{verdict:'范围不明',gap:'中文数量或期次写法不明确，请核对原文。',suggestion:'',kind:'other'}
+    }
+  }
+  if(current&&multipleSteps&&!foreignArea&&!badCells&&rawCodes.length===1&&
+    /^R\d+C\d+(?:的)?第\d+期(?:(?:和|及|、|与)第\d+期)+(?:均|都)?(?:缺测|影像缺失)$/i.test(normalized)){
+    const periods=steps.map(m=>Number(m[1]))
+    if(new Set(periods).size===periods.length&&periods.every(n=>frames.some(f=>f.phase==='after'&&f.step===n))){
+      return {understanding:{quote:part.text,scope:'cell',cells:rawCodes,count:null,claim:'gap',negated:false,period:null,source:'rule'},gapPeriods:periods}
     }
   }
   if(foreignArea||badCells||wrongIndex||wrongMonth||multipleSteps||outOfWindow){
@@ -292,11 +302,18 @@ export function parseClaimClause(
     }
   }
 
-  let body=normalized
+  let body=current?normalized.replace(/^这次复核/,'本次复核')
+    .replace(/^持续(?:下降|降绿)的?(\d+)(?:个?林?格)(?:里|中)(?:共)?有?/,'本次复核的$1格中')
+    .replace(/(?:曾)?到达(?:过)?回升线/g,'达到回升线'):normalized
   if(body.startsWith(info.name))body=body.slice(info.name.length).replace(/^共有|^有/,'')
   // Strip natural scope prefix and verify its denominator if present.
   let prefixError:string|undefined
   let scope:StructuredScope=codes.length?'cell':'declined_batch'
+  const eventPrefix=current&&body.match(/^(?:全事件|本次事件)(?:纳入)?(\d+)(?:个?林?格)(?:中|里)(?:共)?有?(?=\d+(?:个?林?格|个)?可判)/)
+  if(eventPrefix){
+    if(Number(eventPrefix[1])!==info.totals.included)prefixError='全事件纳入总数不符，实际纳入 '+info.totals.included+' 格。'
+    body=body.slice(eventPrefix[0].length)
+  }
   const declinedPrefix=body.match(/^(?:本次复核|其中|锁定|本次)?(?:的)?(\d+)(?:个?林?格|个)?(?:持续(?:降绿|下降))(?:的)?(?:林格|林子|格子)?(?:里|中)(?:有)?/)
     ??body.match(/^(?:本次复核|锁定)(?:的)?(\d+)(?:个?林?格|个)(?:林子|格子)?(?:里|中)(?:有)?/)
   const judgedPrefix=body.match(/^(\d+)(?:个?林?格|个)?可判(?:的)?(?:林格|林子|格子)?(?:里|中)(?:有)?/)
@@ -439,7 +456,8 @@ export function parseClaimClause(
 export function evaluateStructuredClaim(
   cx:Context,
   part:ReturnType<typeof splitDraft>[number],
-  parsed:ParsedClause
+  parsed:ParsedClause,
+  previous=false
 ):ClaimRow{
   const {info,visible}=cx,{spec,frames,event,totals}=info
   const u=parsed.understanding
@@ -472,6 +490,16 @@ export function evaluateStructuredClaim(
     return makeRow(s.verdict,s.gap,s.suggestion,source,s.frame,s.external)
   }
   if(parsed.prefixError)return makeRow('矛盾',parsed.prefixError,visible.length+' 格持续降绿')
+  if(parsed.gapPeriods){
+    const framesToCheck=parsed.gapPeriods.map(n=>frames.findIndex(f=>f.phase==='after'&&f.step===n))
+    const target=source[0]
+    const measured=framesToCheck.filter(idx=>target.delta[idx]!==null)
+    const row=makeRow(measured.length?'矛盾':'支持',measured.length?'第 '+measured.map(i=>frames[i].step).join('、')+' 期有观测值。':'',
+      measured.length?'请逐期核对有效观测。':part.text,source,framesToCheck[0])
+    row.period='第 '+parsed.gapPeriods.join('、')+' 期'
+    row.refs=framesToCheck.flatMap(i=>makeRow('支持','','',source,i).refs)
+    return row
+  }
   const step=u.period
   const frameIndex=step===null?-1:frames.findIndex(f=>f.phase==='after'&&f.step===step)
   if(step!==null&&frameIndex<0)return {...base,verdict:'范围不明',gaps:['该期次不在当前随访窗口内。'],suggestion:'',refs:[]}
@@ -494,10 +522,21 @@ export function evaluateStructuredClaim(
     return makeRow('范围不明','遥感林格未对应经营小班，缺少地块边界和受灾认定。',scopeText)
   }
   if(u.claim==='full_rate'){
+    if(!previous){
+      const later=confirmed.some(c=>frames.some((_,i)=>reversal(cx,c,i)))
+      return makeRow(confirmed.length<source.length||later?'矛盾':'证据不足',
+        source.length+' 格持续降绿，其中 '+outcomeText(source)+(later?'，有林格首达后再次回落':'')+'。首次达线无法证明完全恢复。',
+        source.length+' 格持续降绿，其中 '+outcomeText(source)+'。')
+    }
     return makeRow('矛盾','9 格持续降绿中仅 '+confirmed.length+' 格首次达线（且其中有回落）、'+unknown.length+' 格随访缺测未定，并非 100% 恢复，且达线不代表恢复。',firstText+' '+missingText)
   }
   if(u.claim==='extent_overclaim'){
     const hasAbsolute=/全部|旱前状态/.test(part.text)
+    if(hasAbsolute&&!previous){
+      const later=confirmed.some(c=>frames.some((_,i)=>reversal(cx,c,i)))
+      return makeRow(confirmed.length<source.length||later?'矛盾':'证据不足',
+        '当前 '+outcomeText(source)+(later?'，有林格首达后再次低于回升线':'')+'。无法认定全部回到旱前状态。',scopeText)
+    }
     return makeRow(hasAbsolute?'矛盾':'范围不明',
       hasAbsolute?'当前仅 '+confirmed.length+'/'+visible.length+' 格曾达线（且存在首达后回落）、'+unknown.length+' 格缺测未定，并非全部回到旱前状态。':'“多数/大部/全流域”的分母是什么？地块范围如何对应林格？请定义事件前水平及参照期。',
       scopeText)
@@ -505,6 +544,12 @@ export function evaluateStructuredClaim(
   if(u.claim==='stable_after_reach'){
     const reversedCells=source.filter(c=>frames.some((_,i)=>reversal(cx,c,i)))
     const hasReversed=reversedCells.length>0
+    if(!previous&&codes.length===1&&hasReversed){
+      const cell=reversedCells[0]
+      const i=frames.findIndex((_,i)=>reversal(cx,cell,i))
+      const statement=cell.id+' 第 '+cell.confirm+' 期首次达线，'+cell.id+' 第 '+frames[i].step+' 期再次低于回升线。'
+      return makeRow('矛盾',statement+'该期同季偏差为 '+cell.delta[i]+'。',statement,source,i)
+    }
     return makeRow(hasReversed?'矛盾':'证据不足',
       hasReversed?(reversedCells.map(c=>c.id).join('、')+' 在首次达线后随访期再次低于回升线，并非一直保持稳定。'):'随访有限且含缺测，不能断言此后一直保持稳定。',
       firstText,confirmed.length?confirmed:source)
@@ -591,8 +636,13 @@ export function checkClaims(cx:Context,draft:string,meta:ClaimAnalysis=rulesOnly
     const prevCells=sentenceMemory.get(part.sentence)??[]
     const extracted=meta.extracted?.find(item=>item.quote===part.text||part.text.includes(item.quote)||item.quote.includes(part.text))
     const override=meta.overrides?.[i]
-    const parsed=parseClaimClause(cx,part,{cells:prevCells,hasMoreInSentence},foreign,hints?.[i]?.kind,extracted,override)
-    const row=evaluateStructuredClaim(cx,part,parsed)
+    const parsed=parseClaimClause(cx,part,{cells:prevCells,hasMoreInSentence},foreign,hints?.[i]?.kind,extracted,override,version===claimPromptVersion)
+    if(version===claimPromptVersion&&parsed.understanding.source==='rule'&&
+      /(?:再未|未再|没有再?|不曾|从未|再也没|再也没有|未曾)(?:出现|发生|观察到)?(?:过)?(?:回落|低于|跌破)/.test(part.text)&&
+      !/不能|无法|不代表|并非|不等于/.test(part.text)){
+      parsed.understanding={...parsed.understanding,claim:'stable_after_reach',negated:false}
+    }
+    const row=evaluateStructuredClaim(cx,part,parsed,version==='claims-2')
     const explicitCodes=[...new Set(part.text.toUpperCase().match(/R\d+C\d+/g)??[])]
     if(explicitCodes.length)sentenceMemory.set(part.sentence,explicitCodes)
     return row
@@ -603,7 +653,7 @@ export function checkClaims(cx:Context,draft:string,meta:ClaimAnalysis=rulesOnly
 export function sentenceEvidence(cx:Context,parts:ClaimRow[],legacy=false):EvidenceText[]{
   const {info,visible}=cx,{event,spec,totals,frames}=info
   const refs=parts.flatMap(p=>p.refs)
-  if(!refs.length)return []
+  if(!refs.length&&!parts.length)return []
   const site=info.name+' '+event.start+' 至 '+event.end
   const items:EvidenceText[]=[
     {id:'summary',text:site+' 偏干事件，'+totals.judged+' 格可判。锁定 '+visible.length+' 格持续降绿，其中 '+
@@ -648,7 +698,7 @@ function validAdvice(cx:Context,row:ClaimRow,expected:ClaimRow[],legacy=false,dr
   const {ai,finding}=row
   if(ai===undefined)return finding===undefined
   if(!exact(ai,['model','promptVersion','evidenceIds','accepted'])||!services.some(m=>m===ai.model)||
-    ai.promptVersion!==(legacy?'sentence-1':reviewVersion)||!Array.isArray(ai.evidenceIds)||typeof ai.accepted!=='boolean')return false
+    !(legacy?['sentence-1']:['sentence-2',reviewVersion]).includes(ai.promptVersion)||!Array.isArray(ai.evidenceIds)||typeof ai.accepted!=='boolean')return false
   if(finding===undefined)return !ai.evidenceIds.length&&!ai.accepted
   const sentenceParts=expected.filter(r=>r.sentence===row.sentence)
   const evidence=sentenceEvidence(cx,sentenceParts,legacy)
@@ -662,7 +712,12 @@ function validAdvice(cx:Context,row:ClaimRow,expected:ClaimRow[],legacy=false,dr
       finding.evidenceIds.every(id=>evidence.some(e=>e.id===id))&&
       validRewrite({rewrite:finding.rewrite,reason:finding.reason},sentenceText,evidence))
     :validFinding(finding,evidence,legacy)
-  return findingOk&&JSON.stringify(finding.evidenceIds)===JSON.stringify(ai.evidenceIds)&&
+  if(!findingOk)return false
+  if(ai.promptVersion===reviewVersion){
+    const value=finding.reason===undefined?finding:{rewrite:finding.rewrite,reason:finding.reason}
+    if(outputProblem({task:'review-sentence',model:ai.model,protocol:3,sentence:sentenceText,evidence},value))return false
+  }
+  return JSON.stringify(finding.evidenceIds)===JSON.stringify(ai.evidenceIds)&&
     (!ai.accepted||row.decision==='接受建议'||row.decision==='修改'&&row.replacement===finding.rewrite)
 }
 
@@ -694,12 +749,12 @@ export function validClaims(cx:Context,value:unknown):boolean{
      !meta||!Array.isArray(meta.hints)||!sized(meta.notice,200)||!(meta.model===null||services.includes(meta.model as typeof services[number]))||
      !Number.isSafeInteger(meta.calls)||meta.calls<0||meta.calls>200||!Number.isFinite(meta.elapsedMs)||meta.elapsedMs<0||
      meta.tokens!==null&&!Number.isSafeInteger(meta.tokens)||meta.costCny!==null)return false
-  if(!['claims-1',claimPromptVersion].includes(state.promptVersion))return false
+  if(!['claims-1','claims-2',claimPromptVersion].includes(state.promptVersion))return false
   if(state.attempts!==undefined&&(!Array.isArray(state.attempts)||state.attempts.length>200||state.attempts.some(a=>
     !a||!Number.isSafeInteger(a.sentence)||a.sentence<1||!Number.isSafeInteger(a.start)||!Number.isSafeInteger(a.end)||a.start<0||a.end>a.start+600||a.end<=a.start||
     (a.draftVersion===undefined?a.end>draft.length:!Number.isSafeInteger(a.draftVersion)||a.draftVersion<1||a.draftVersion>version||!sized(a.quote!,600)||a.quote!.length!==a.end-a.start||a.draftVersion===version&&a.quote!==draft.slice(a.start,a.end))||
     !Number.isFinite(Date.parse(a.at))||!Number.isFinite(a.elapsedMs)||a.elapsedMs<0||!services.includes(a.model as typeof services[number])||
-    a.promptVersion!==(state.promptVersion==='claims-1'?'sentence-1':reviewVersion)||!['未完成','收到','回退','取消'].includes(a.status)||!sized(a.error,240)||a.tokens!==null&&(!Number.isSafeInteger(a.tokens)||a.tokens<0)||a.costCny!==null||
+    !(state.promptVersion==='claims-1'?['sentence-1']:['sentence-2',reviewVersion]).includes(a.promptVersion)||!['未完成','收到','回退','取消'].includes(a.status)||!sized(a.error,240)||a.tokens!==null&&(!Number.isSafeInteger(a.tokens)||a.tokens<0)||a.costCny!==null||
     !(a.httpStatus===undefined||a.httpStatus===null||(Number.isInteger(a.httpStatus)&&a.httpStatus>=0&&a.httpStatus<=599))||
     !(a.requestCount===undefined||(Number.isSafeInteger(a.requestCount)&&a.requestCount>=0&&a.requestCount<=24))||
     !(a.stage===undefined||['sent_pending','timeout_fallback','received_rejected','received_adopted'].includes(a.stage))||
@@ -723,9 +778,9 @@ export function validClaims(cx:Context,value:unknown):boolean{
 export function canIssue(cx:Context,state:ClaimState,historical=false){
   if(!validClaims(cx,state)||!state.rows.length||!reviewedText(state))return false
   const legacy=state.promptVersion==='claims-1'
-  if(legacy&&!historical)return false
+  if(state.promptVersion!==claimPromptVersion&&!historical)return false
   if(!legacy){
-    const final=checkClaims(cx,reviewedText(state))
+    const final=checkClaims(cx,reviewedText(state),rulesOnly,state.promptVersion)
     if(!final.length||final.some(p=>p.verdict!=='支持'))return false
     // One AI rewrite replaces one complete sentence. Never combine it with
     // unrelated rule rewrites for other clauses of that same sentence.

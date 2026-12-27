@@ -2,6 +2,7 @@ import type {Context} from './recovery-data.ts'
 import type {Filter} from '../server/recovery-types.ts'
 import {filterQuery,selectCells,summarize} from '../server/recovery-common.ts'
 import {initialClaims} from './claim-state.ts'
+import {claimPromptVersion} from '../server/claim-analysis.ts'
 import {initialLedger} from './ledger-state.ts'
 import type {MeetingState} from './meeting-state.ts'
 export type {MeetingState} from './meeting-state.ts'
@@ -34,7 +35,7 @@ export async function readBatch(key:string){
   }finally{db.close()}
 }
 export function canReplace(prev:MeetingState,next:MeetingState){
-  if(next.claims.promptVersion==='claims-1'&&next.issued&&next.issued!==prev.issued)return false
+  if(next.claims.promptVersion!==claimPromptVersion&&next.issued&&next.issued!==prev.issued)return false
   return next.revision>prev.revision||(!prev.issued&&prev.revision===next.revision)
 }
 export async function archives(key:string){

@@ -1,0 +1,59 @@
+.claim-review{position:relative}
+.claim-review .claim-editions,.claim-review .brief-tools button,.claim-review .brief-insights button,.claim-review .brief-studio button{
+  width:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:6px 10px;
+  font:inherit;font-size:13px;line-height:1.4;background:var(--ui-paper);color:var(--ui-ink);border:1px solid var(--ui-edge);border-radius:7px
+}
+.claim-review .claim-editions{font-weight:650;color:var(--ui-accent);border-color:var(--ui-accent-edge);background:var(--ui-active);margin-left:auto}
+.claim-review .claim-more-examples summary,.brief-insights summary,.brief-studio summary{cursor:pointer;color:var(--ui-ink-2);padding-block:5px}
+.claim-more-examples button{margin-top:4px}
+.claim-review :is(.brief-studio,.brief-insights) button[aria-pressed=true]{color:var(--ui-accent);border-color:var(--ui-accent-edge);background:var(--ui-active)}
+.brief-insights{padding:10px 16px;border-top:1px solid var(--ui-edge);background:var(--ui-soft)}
+.brief-insights header,.brief-tools,.brief-title,.brief-mode,.brief-switch,.brief-tasks>div{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center}
+.brief-insights header h4,.brief-title h3{font-weight:650}
+.brief-insight-grid{display:grid;grid-template-columns:minmax(235px,28%) minmax(0,1fr);gap:16px;margin-block:10px}
+.brief-risk-list{display:grid;gap:3px;align-content:start}
+.claim-review .brief-risk-list button{justify-content:space-between;text-align:left}
+.brief-insights mark{color:var(--ui-alert);background:var(--ui-warning);text-decoration:underline;text-underline-offset:4px}
+.brief-excerpt{padding:8px 14px;border-left:2px solid var(--ui-warning-line);max-width:78ch}
+.brief-excerpt p{line-height:1.8}
+.brief-excerpt p+p,.brief-excerpt p+button,.brief-insights .brief-tools{margin-top:8px}
+.brief-excerpt p+p{color:var(--ui-ink-2)}
+.claim-review .brief-insights summary{font-weight:600}
+.claim-review dialog.brief-studio{
+  width:min(960px,calc(100vw - 48px));max-width:none;max-height:90dvh;padding:0;box-sizing:border-box;color:var(--ui-ink);overflow:hidden;
+  margin:auto;position:fixed;inset:0;border-radius:14px;border:1px solid var(--ui-edge);background:var(--ui-paper);box-shadow:var(--ui-shadow);text-align:left
+}
+.brief-studio[open]{display:flex;flex-direction:column}
+.brief-studio::backdrop{background:rgba(3,10,19,.64)}
+.brief-studio .brief-title,.brief-studio .brief-tools{padding:14px 22px;flex:none}
+.brief-studio .brief-title{border-bottom:1px solid var(--ui-edge)}
+.brief-studio .brief-title button{margin-left:auto}
+.brief-studio .brief-tools{justify-content:flex-end;border-top:1px solid var(--ui-edge)}
+.brief-studio .brief-scroll{padding:16px 22px 24px;overflow:auto;overscroll-behavior:contain}
+.brief-switch{gap:6px}
+.brief-studio .brief-switch button{font-weight:600;min-height:38px}
+.brief-mode{font-size:13px;color:var(--ui-ink-2);margin:10px 0 18px}
+.brief-columns{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(240px,1fr);gap:20px;align-items:start}
+.brief-columns article h4{font-size:17px;font-weight:650;line-height:1.5}
+.claim-review .brief-columns p{margin-block:9px;font-size:14px;line-height:1.8;text-wrap:pretty}
+.brief-columns aside{background:var(--ui-soft);padding:16px;border-radius:8px;outline-offset:3px}
+.brief-columns aside:focus-visible{outline:2px solid var(--ui-focus)}
+.brief-studio .brief-columns .brief-cite{min-height:26px;padding:2px 5px;margin-inline-start:4px;font-size:12px;color:var(--ui-accent);vertical-align:baseline;font-variant-numeric:tabular-nums}
+.brief-studio code{display:block;overflow-wrap:anywhere;font-size:12px}
+.brief-targets{display:grid;gap:5px;margin-block:10px}
+.brief-studio .brief-targets button{justify-content:space-between;text-align:left}
+.brief-studio .brief-targets svg{flex-shrink:0}
+.brief-tasks{margin-block-start:18px}
+.brief-tasks>div{border-top:1px solid var(--ui-line);padding-block:8px;gap:6px}
+.brief-tasks b{min-width:60px}
+.brief-studio .brief-tasks button{font-size:12px;padding:5px}
+@media(max-width:760px){
+  .brief-columns,.brief-insight-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  .claim-review dialog.brief-studio{width:calc(100vw - 16px);max-height:96dvh}
+  .brief-studio .brief-scroll,.brief-studio .brief-title,.brief-studio .brief-tools{padding:12px}
+  .brief-studio .brief-tools,.brief-studio .brief-switch{gap:5px}
+  .brief-studio .brief-switch button,.brief-studio .brief-tools button{padding:6px 7px;font-size:12.5px}
+  .brief-studio .brief-title>svg{display:none}
+  .brief-title>div{flex:1}
+  .brief-studio .brief-columns .brief-cite{min-height:32px}
+}
