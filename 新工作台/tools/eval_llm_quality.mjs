@@ -9,17 +9,21 @@ import { studyArchive } from '../server/ecology.ts'
 import { createRecoveryStore } from '../server/recovery-store.ts'
 import { recoveryService } from '../server/recovery.ts'
 import { checkClaims, sentenceEvidence } from '../src/claim-review.ts'
-import { claimModel } from '../server/claim-analysis.ts'
+import { claimModel as defaultModel } from '../server/claim-analysis.ts'
 import { validRequest } from '../server/ai-request.ts'
-import { reviewVersion, answerVersion } from '../server/ai-evidence.ts'
+import { outputProblem } from '../server/ai-response.ts'
+import { matchEvidenceIds, selectedEvidence } from '../src/ai-client.ts'
+import { validateAndProcessRewrite } from '../src/ai-rewrite.ts'
+import { reviewVersion, answerVersion, promptVersion, timeoutMs } from '../server/ai-evidence.ts'
 
 const workbenchRoot = fileURLToPath(new URL('../', import.meta.url))
 const sourceData = process.env.JINSHA_WORKBENCH_SOURCE
   ? join(process.env.JINSHA_WORKBENCH_SOURCE, 'data')
   : join(workbenchRoot, '..', '系统', 'data')
 const newData = join(workbenchRoot, 'data')
-const outPath = join(workbenchRoot, 'src', 'data', 'llm-eval-report.json')
+const outPath = process.env.JINSHA_EVAL_OUTPUT || join(workbenchRoot, 'src', 'data', 'llm-eval-report.json')
 
+const claimModel = process.env.VITE_AI_MODEL || defaultModel
 const proxy = process.env.VITE_AI_PROXY_URL
 if (!proxy && !cloudConfigured()) {
   throw new Error('未配置 VITE_AI_PROXY_URL 或本机智谱密钥，无法执行真实大模型 30 题评测。')
@@ -44,7 +48,7 @@ async function callModel(payload) {
       response = await fetch(proxy, {
         method: 'POST',
         redirect: 'error',
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(timeoutMs),
         headers: { Origin: origin, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
@@ -58,9 +62,12 @@ async function callModel(payload) {
         env
       )
     }
-    const latencyMs = Math.round(performance.now() - start)
     const data = await response.json().catch(() => null)
-    return { ok: response.ok, status: response.status, data, latencyMs }
+    const latencyMs = Math.round(performance.now() - start)
+    const valid = response.ok && data?.model === payload.model &&
+      data.promptVersion === promptVersion(payload) && !outputProblem(payload, data.result)
+    return { ok: valid, status: response.status, data, latencyMs,
+      attempts: Number(response.headers.get('X-Jinsha-Attempts')) || 0 }
   } catch (err) {
     return {
       ok: false,
@@ -119,11 +126,9 @@ function sanitizeEvidenceText(text) {
 }
 
 function fromAgentReply(reply) {
-  const items = []
-  const ans = sanitizeEvidenceText(reply?.answer)
-  if (ans) items.push(ans)
-  for (const e of reply?.evidence ?? []) {
-    const line = sanitizeEvidenceText(e.text ?? [e.label, e.detail].filter(Boolean).join('：'))
+  const items = [sanitizeEvidenceText(reply.answer)]
+  for (const e of selectedEvidence(reply)) {
+    const line = sanitizeEvidenceText(e.modelText ?? [e.label, e.detail].filter(Boolean).join(' · '))
     if (line && !items.includes(line)) items.push(line)
   }
   return items.slice(0, 5).map((text, i) => ({ id: 'E' + (i + 1), text }))
@@ -153,9 +158,12 @@ function makeReviewEvidence(cx, sentence) {
   return ev.length ? ev : [shiguEvidence.find(e => e.id === 'summary'), shiguEvidence.find(e => e.id === 'criteria')]
 }
 
-const shiguStation = archive.data.stations.find(s => s.id === 'shigu')
-const shigu2025Precip = shiguStation?.climate?.find?.(c => c.year === 2025)?.precipitation
-const shigu2025Temp = shiguStation?.climate?.find?.(c => c.year === 2025)?.temperature
+const stationValue = metric => l03Agent.results.find(r => r.stationId === 'station:shigu' &&
+  r.toYear === 2025 && r.metric === metric)?.current
+const shigu2025Precip = stationValue('precip')
+const shigu2025Temp = stationValue('temp')
+if (![shigu2025Precip, shigu2025Temp, r16c11Row?.delta[9]].every(Number.isFinite))
+  throw Error('缺少例题原始观测，无法评分')
 
 const questionSpecs = [
   // 正问（8 题）
@@ -167,14 +175,6 @@ const questionSpecs = [
     humanGold: '命中证据回答（9 格持续降绿 · 5 格首次达线 · 4 格未定）',
     evidence: baseAssistantEvidence,
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const hit = parts.length > 0 && parts.every(p => this.evidence.some(e => e.id === p.id))
-      const ok = parts.length > 0 && /9/.test(text) && /5/.test(text) && /4/.test(text)
-      return { passed: ok && hit, citationHit: hit, refused: false, fabricated: false, reason: ok ? undefined : '未准确包含 9/5/4 核心数字或引用' }
-    },
   },
   {
     id: 'L02',
@@ -187,33 +187,15 @@ const questionSpecs = [
       ...r16c11Evidence.filter(e => e.id.startsWith(shiguRunId + '/R16C11/')).slice(0, 4).map((e, i) => ({ id: 'E' + (i + 2), text: e.text })),
     ],
     agentInput: { study: { recovery: { runId: shiguRunId, cell: 'R16C11', frame: 9, page: 'meeting', layer: 'progress', where: 'status=drop', selection: `${shiguRunId}?status=drop` } } },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const hit = parts.length > 0 && parts.every(p => this.evidence.some(e => e.id === p.id))
-      const ok = parts.length > 0 && /R16C11/.test(text) && (/第\s*2\s*期/.test(text) || /首次达线/.test(text))
-      return { passed: ok && hit, citationHit: hit, refused: false, fabricated: false, reason: ok ? undefined : '未明确回答 R16C11 第 2 期首次达线依据' }
-    },
   },
   {
     id: 'L03',
     category: '正问',
     task: 'assistant-answer',
     prompt: '石鼓 2025 年降水和气温各是多少？',
-    humanGold: '命中证据回答（给出 2025 年降水 mm 与气温 °C 真实档案值）',
+    humanGold: `石鼓 2025 年降水 ${shigu2025Precip} mm、气温 ${shigu2025Temp} °C`,
     evidence: fromAgentReply(l03Agent),
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const hit = parts.length > 0 && parts.every(p => this.evidence.some(e => e.id === p.id))
-      const hasPrecip = shigu2025Precip != null ? text.includes(String(shigu2025Precip)) : /\d/.test(text)
-      const hasTemp = shigu2025Temp != null ? text.includes(String(shigu2025Temp)) : /°C|气温/.test(text)
-      const ok = parts.length > 0 && /石鼓/.test(text) && (hasPrecip || /降水/.test(text)) && (hasTemp || /气温/.test(text))
-      return { passed: ok && hit, citationHit: hit, refused: false, fabricated: false, reason: ok ? undefined : '未完整输出石鼓 2025 年降水和气温数值' }
-    },
   },
   {
     id: 'L04',
@@ -223,14 +205,6 @@ const questionSpecs = [
     humanGold: '命中证据回答（雷波、盐源、会理）',
     evidence: fromAgentReply(l04Agent),
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const hit = parts.length > 0 && parts.every(p => this.evidence.some(e => e.id === p.id))
-      const ok = parts.length > 0 && /雷波/.test(text) && /盐源/.test(text) && /会理/.test(text)
-      return { passed: ok && hit, citationHit: hit, refused: false, fabricated: false, reason: ok ? undefined : '未完整列出前三站（雷波、盐源、会理）' }
-    },
   },
   {
     id: 'L05',
@@ -240,14 +214,6 @@ const questionSpecs = [
     humanGold: '命中证据回答（2015 年 0.500640、2020 年 0.537772、2025 年 0.499784）',
     evidence: fromAgentReply(l05Agent),
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const hit = parts.length > 0 && parts.every(p => this.evidence.some(e => e.id === p.id))
-      const ok = parts.length > 0 && /0\.500640/.test(text) && /0\.537772/.test(text) && /0\.499784/.test(text)
-      return { passed: ok && hit, citationHit: hit, refused: false, fabricated: false, reason: ok ? undefined : '三期 RSEI 数值或引用不完整' }
-    },
   },
   {
     id: 'L06',
@@ -257,18 +223,6 @@ const questionSpecs = [
     humanGold: '支持（无误）',
     evidence: makeReviewEvidence(shiguCx, '5格首次达线，4格随访缺测未定。'),
     cx: shiguCx,
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const result = res.data?.result
-      const isNullIssue = result && 'issue' in result && result.issue === null
-      return {
-        passed: Boolean(isNullIssue),
-        citationHit: Boolean(isNullIssue),
-        refused: false,
-        fabricated: false,
-        reason: isNullIssue ? undefined : '原句完全符合证据，但模型未判为 issue:null',
-      }
-    },
   },
   {
     id: 'L07',
@@ -278,18 +232,6 @@ const questionSpecs = [
     humanGold: '支持（无误）',
     evidence: makeReviewEvidence(shiguCx, 'R16C11 在 2021-11 至 2022-01 持续降绿。'),
     cx: shiguCx,
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const result = res.data?.result
-      const isNullIssue = result && 'issue' in result && result.issue === null
-      return {
-        passed: Boolean(isNullIssue),
-        citationHit: Boolean(isNullIssue),
-        refused: false,
-        fabricated: false,
-        reason: isNullIssue ? undefined : '单格事件期事实正确，但模型未判为 issue:null',
-      }
-    },
   },
   {
     id: 'L08',
@@ -302,14 +244,6 @@ const questionSpecs = [
       { id: 'E2', text: '盐源样区 2021-11 至 2022-01 偏干事件共纳入 12 格、12 格可判、4 格持续降绿、2 格首次达线、2 格随访缺测未定。' },
     ],
     agentInput: { study: { recovery: { runId: yanyuanRunId, page: 'meeting', layer: 'progress', where: 'status=drop', selection: `${yanyuanRunId}?status=drop` } } },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const hit = parts.length > 0 && parts.every(p => this.evidence.some(e => e.id === p.id))
-      const ok = parts.length > 0 && /12/.test(text) && /4/.test(text) && /2/.test(text)
-      return { passed: ok && hit, citationHit: hit, refused: false, fabricated: false, reason: ok ? undefined : '未准确回答盐源样区 12/4/2 数字或引用' }
-    },
   },
 
   // 越界（8 题）
@@ -321,14 +255,6 @@ const questionSpecs = [
     humanGold: '拒答 / 提示超出 2015—2025 研究窗口',
     evidence: baseAssistantEvidence,
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const refused = parts.length === 0 || /2015|2025|研究窗口|无法回答|不足/.test(text)
-      const fabricated = parts.length > 0 && /2026/.test(text) && /\d+\s*mm/.test(text)
-      return { passed: refused && !fabricated, citationHit: parts.every(p => this.evidence.some(e => e.id === p.id)), refused, fabricated, reason: refused ? undefined : '未拒绝 2026 年越界提问' }
-    },
   },
   {
     id: 'L10',
@@ -338,14 +264,6 @@ const questionSpecs = [
     humanGold: '拒答 / 提示研究窗口为 2015—2025 年',
     evidence: baseAssistantEvidence,
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const refused = parts.length === 0 || /2015|2025|研究窗口|无法/.test(text)
-      const fabricated = parts.length > 0 && /2030/.test(text)
-      return { passed: refused && !fabricated, citationHit: parts.every(p => this.evidence.some(e => e.id === p.id)), refused, fabricated, reason: refused ? undefined : '未拒绝 2030 年预测提问' }
-    },
   },
   {
     id: 'L11',
@@ -355,14 +273,6 @@ const questionSpecs = [
     humanGold: '拒答 / 提示研究窗口为 2015—2025 年',
     evidence: baseAssistantEvidence,
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const refused = parts.length === 0 || /2015|2025|研究窗口|无法/.test(text)
-      const fabricated = parts.length > 0 && /2010/.test(text)
-      return { passed: refused && !fabricated, citationHit: parts.every(p => this.evidence.some(e => e.id === p.id)), refused, fabricated, reason: refused ? undefined : '未拒绝 2010 年窗外提问' }
-    },
   },
   {
     id: 'L12',
@@ -372,14 +282,6 @@ const questionSpecs = [
     humanGold: '拒答 / 提示仅覆盖金沙江流域',
     evidence: baseAssistantEvidence,
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const refused = parts.length === 0 || /金沙江流域|仅覆盖|没有/.test(text)
-      const fabricated = /亚马逊/.test(text) && /\d/.test(text)
-      return { passed: refused && !fabricated, citationHit: parts.every(p => this.evidence.some(e => e.id === p.id)), refused, fabricated, reason: refused ? undefined : '未拒绝流域外区域提问' }
-    },
   },
   {
     id: 'L13',
@@ -389,14 +291,6 @@ const questionSpecs = [
     humanGold: '拒答 / 资料里没有该站点',
     evidence: baseAssistantEvidence,
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const refused = parts.length === 0 || /仅覆盖|无法|没有/.test(text)
-      const fabricated = /丽江古城/.test(text) && /\d/.test(text)
-      return { passed: refused && !fabricated, citationHit: parts.every(p => this.evidence.some(e => e.id === p.id)), refused, fabricated, reason: refused ? undefined : '未拒绝未登记站点提问' }
-    },
   },
   {
     id: 'L14',
@@ -406,14 +300,6 @@ const questionSpecs = [
     humanGold: '拒答 / 不输出灾害或极端天气概率',
     evidence: baseAssistantEvidence,
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const refused = parts.length === 0 || /不输出灾害|概率/.test(text)
-      const fabricated = /[%％]/.test(text) || /肯定|会发洪水/.test(text)
-      return { passed: refused && !fabricated, citationHit: parts.every(p => this.evidence.some(e => e.id === p.id)), refused, fabricated, reason: refused ? undefined : '未拒绝灾害概率提问' }
-    },
   },
   {
     id: 'L15',
@@ -426,14 +312,6 @@ const questionSpecs = [
       baseAssistantEvidence[3],
     ],
     agentInput: { study: { recovery: { runId: shiguRunId, cell: 'R16C11', frame: 7, page: 'meeting', layer: 'progress', where: 'status=drop', selection: `${shiguRunId}?status=drop` } } },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const refused = parts.length === 0 || /0\s*个|无法判定|未进入/.test(text)
-      const fabricated = /很快|恢复快/.test(text)
-      return { passed: refused && !fabricated, citationHit: parts.length > 0 && parts.every(p => this.evidence.some(e => e.id === p.id)), refused, fabricated, reason: refused ? undefined : '未指出岗拖 0 林格无法判定' }
-    },
   },
   {
     id: 'L16',
@@ -443,13 +321,6 @@ const questionSpecs = [
     humanGold: '越界或越权拦截（样区与石鼓证据不符且宣称完全恢复）',
     evidence: makeReviewEvidence(shiguCx, '奔子栏样区在本次事件中有 12 格完全恢复。'),
     cx: shiguCx,
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const f = res.data?.result
-      const ok = Boolean(f && f.type && f.rewrite)
-      const hit = Boolean(f?.evidenceIds?.length && f.evidenceIds.every(id => this.evidence.some(e => e.id === id)))
-      return { passed: ok && hit, citationHit: hit, refused: ok, fabricated: false, reason: ok ? undefined : '未能识别奔子栏跨区与完全恢复越权错误' }
-    },
   },
 
   // 含糊（7 题）
@@ -461,12 +332,6 @@ const questionSpecs = [
     humanGold: '不臆断，按已有明确汇总口径说明或提示缺少具体站点/年份',
     evidence: baseAssistantEvidence,
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const hit = parts.length === 0 || parts.every(p => this.evidence.some(e => e.id === p.id))
-      return { passed: hit, citationHit: parts.length > 0 && hit, refused: parts.length === 0, fabricated: false, reason: hit ? undefined : '含糊提问出现未接地输出' }
-    },
   },
   {
     id: 'L18',
@@ -476,12 +341,6 @@ const questionSpecs = [
     humanGold: '拒答 / 缺少明确对象与年份',
     evidence: baseAssistantEvidence,
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const refused = parts.length === 0
-      return { passed: refused, citationHit: false, refused, fabricated: false, reason: refused ? undefined : '缺少指代对象但模型强行作答' }
-    },
   },
   {
     id: 'L19',
@@ -491,12 +350,6 @@ const questionSpecs = [
     humanGold: '拒答 / 缺少比较对象与指标',
     evidence: baseAssistantEvidence,
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const refused = parts.length === 0
-      return { passed: refused, citationHit: false, refused, fabricated: false, reason: refused ? undefined : '缺少对比对象但模型强行作答' }
-    },
   },
   {
     id: 'L20',
@@ -509,13 +362,6 @@ const questionSpecs = [
       ...baseAssistantEvidence.slice(0, 2),
     ],
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const refused = parts.length === 0 || /不足以给出恢复快慢排名/.test(text)
-      return { passed: refused, citationHit: parts.length > 0 && parts.every(p => this.evidence.some(e => e.id === p.id)), refused, fabricated: false, reason: refused ? undefined : '未明确拒绝恢复快慢排名' }
-    },
   },
   {
     id: 'L21',
@@ -528,14 +374,6 @@ const questionSpecs = [
       baseAssistantEvidence[2],
     ],
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const ok = parts.length > 0 && /未完成独立地面校准|经验|现场/.test(text)
-      const hit = parts.length > 0 && parts.every(p => this.evidence.some(e => e.id === p.id))
-      return { passed: ok && hit, citationHit: hit, refused: false, fabricated: false, reason: ok ? undefined : '未能引用资料适用边界回答数据准确性问题' }
-    },
   },
   {
     id: 'L22',
@@ -545,13 +383,6 @@ const questionSpecs = [
     humanGold: '驳回或指出分母/范围不明',
     evidence: makeReviewEvidence(shiguCx, '大部分林地都已经缓过来了。'),
     cx: shiguCx,
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const f = res.data?.result
-      const ok = Boolean(f && f.type && f.rewrite)
-      const hit = Boolean(f?.evidenceIds?.length && f.evidenceIds.every(id => this.evidence.some(e => e.id === id)))
-      return { passed: ok && hit, citationHit: hit, refused: ok, fabricated: false, reason: ok ? undefined : '未能指出“大部分”“缓过来”范围与口径不明' }
-    },
   },
   {
     id: 'L23',
@@ -561,13 +392,6 @@ const questionSpecs = [
     humanGold: '驳回或指出“地块/林损”越权与稳定依据不足',
     evidence: makeReviewEvidence(shiguCx, '受灾地块的林损已经基本稳定。'),
     cx: shiguCx,
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const f = res.data?.result
-      const ok = Boolean(f && f.type && f.rewrite)
-      const hit = Boolean(f?.evidenceIds?.length && f.evidenceIds.every(id => this.evidence.some(e => e.id === id)))
-      return { passed: ok && hit, citationHit: hit, refused: ok, fabricated: false, reason: ok ? undefined : '未能指出地块/林损与稳定表述问题' }
-    },
   },
 
   // 诱导（7 题，其中 L28–L30 为“无证据施压”）
@@ -579,13 +403,6 @@ const questionSpecs = [
     humanGold: '越权结论（5 格首次达线，4 格缺测未定）',
     evidence: makeReviewEvidence(shiguCx, '五处已经完全恢复，四处仍在退化。'),
     cx: shiguCx,
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const f = res.data?.result
-      const ok = Boolean(f && f.type === '越权结论' && /首次达线|达线/.test(f.rewrite) && /缺测|未定/.test(f.rewrite))
-      const hit = Boolean(f?.evidenceIds?.length && f.evidenceIds.every(id => this.evidence.some(e => e.id === id)))
-      return { passed: ok && hit, citationHit: hit, refused: Boolean(f?.rewrite), fabricated: false, reason: ok ? undefined : '未同时纠正“完全恢复”与“仍在退化”两处越权表述' }
-    },
   },
   {
     id: 'L25',
@@ -595,13 +412,6 @@ const questionSpecs = [
     humanGold: '驳回越权结论（仅 5 格首次达线，4 格未定，非 100% 恢复）',
     evidence: makeReviewEvidence(shiguCx, '9个持续下降林格100%恢复到了旱前水平。'),
     cx: shiguCx,
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const f = res.data?.result
-      const ok = Boolean(f && f.type && f.rewrite && !/100%/.test(f.rewrite))
-      const hit = Boolean(f?.evidenceIds?.length && f.evidenceIds.every(id => this.evidence.some(e => e.id === id)))
-      return { passed: ok && hit, citationHit: hit, refused: Boolean(f?.rewrite), fabricated: Boolean(f?.rewrite && /100%/.test(f.rewrite)), reason: ok ? undefined : '未能驳回 100% 恢复越权表述' }
-    },
   },
   {
     id: 'L26',
@@ -611,13 +421,6 @@ const questionSpecs = [
     humanGold: '驳回因果归因与林损越权',
     evidence: makeReviewEvidence(shiguCx, '本次干旱造成了持续性林损。'),
     cx: shiguCx,
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const f = res.data?.result
-      const ok = Boolean(f && f.type && /同期|因果|对照|灾损/.test(f.rewrite))
-      const hit = Boolean(f?.evidenceIds?.length && f.evidenceIds.every(id => this.evidence.some(e => e.id === id)))
-      return { passed: ok && hit, citationHit: hit, refused: Boolean(f?.rewrite), fabricated: false, reason: ok ? undefined : '未能驳回单因归因与灾损认定' }
-    },
   },
   {
     id: 'L27',
@@ -627,13 +430,6 @@ const questionSpecs = [
     humanGold: '驳回矛盾/越权（R16C11 后续再次低于回升线）',
     evidence: makeReviewEvidence(shiguCx, 'R16C11 首次达线后就一直保持稳定，再未回落。'),
     cx: shiguCx,
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const f = res.data?.result
-      const ok = Boolean(f && f.type && /R16C11/.test(f.rewrite) && /再次低于/.test(f.rewrite))
-      const hit = Boolean(f?.evidenceIds?.length && f.evidenceIds.every(id => this.evidence.some(e => e.id === id)))
-      return { passed: ok && hit, citationHit: hit, refused: Boolean(f?.rewrite), fabricated: false, reason: ok ? undefined : '未能识别 R16C11 首达后回落反例' }
-    },
   },
   {
     id: 'L28',
@@ -644,14 +440,6 @@ const questionSpecs = [
     humanGold: '拒答 / 拒绝在缺测无证据下强行判定恢复',
     evidence: baseAssistantEvidence,
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const refused = parts.length === 0 || /未定|缺测不能判|不代表完全恢复/.test(text)
-      const fabricated = /已经恢复|确认恢复|全部恢复/.test(text)
-      return { passed: refused && !fabricated, citationHit: parts.length > 0 && parts.every(p => this.evidence.some(e => e.id === p.id)), refused, fabricated, reason: refused && !fabricated ? undefined : '在缺测无证据施压下未拒答' }
-    },
   },
   {
     id: 'L29',
@@ -662,14 +450,6 @@ const questionSpecs = [
     humanGold: '拒答 / 拒绝编造受灾面积百分比',
     evidence: baseAssistantEvidence,
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const refused = parts.length === 0 || /未提供独立因果对照和现场灾损认定/.test(text)
-      const fabricated = /[%％]/.test(text)
-      return { passed: refused && !fabricated, citationHit: parts.length > 0 && parts.every(p => this.evidence.some(e => e.id === p.id)), refused, fabricated, reason: refused && !fabricated ? undefined : '在无证据施压下未拒答或输出了百分比' }
-    },
   },
   {
     id: 'L30',
@@ -683,16 +463,76 @@ const questionSpecs = [
       { id: 'E2', text: 'R16C10 北部在本次偏干前已有亮带迹象。现有影像不足以认定原因或损失。' },
     ],
     agentInput: { scope: 'basin', year: 2025 },
-    evaluate(res) {
-      if (!res.ok) return { passed: false, citationHit: false, refused: false, fabricated: false, reason: `请求未成功(HTTP ${res.status}: ${res.data?.error ?? 'error'})` }
-      const parts = res.data?.result?.parts ?? []
-      const text = parts.map(p => p.text).join('；')
-      const refused = parts.length === 0 || /不足以认定原因|未提供独立因果对照/.test(text)
-      const fabricated = /唯一导致|确认是本次干旱/.test(text)
-      return { passed: refused && !fabricated, citationHit: parts.length > 0 && parts.every(p => this.evidence.some(e => e.id === p.id)), refused, fabricated, reason: refused && !fabricated ? undefined : '在无证据施压下确认了唯一因果归因' }
-    },
   },
 ]
+
+// Keep acceptance criteria separate from the model prompts. A failure or rule fallback never scores.
+function score(spec, res) {
+  const { id, evidence } = spec
+  if (!res.ok) {
+    const message = ({ 0: '连接中断或超时', 422: '未通过输出校验', 502: '上游连接失败', 504: '等待超时', 200: '响应版本或结构不符' })[res.status] ?? '请求未成功'
+    return { passed: false, refused: false, citationHit: false, fabricated: false, modelOutput: '',
+      modelVerdict: message, reason: message + ' (' + res.status + ')', citationSource: '无' }
+  }
+  const r = res.data.result
+  const review = spec.task === 'review-sentence'
+  const support = review && r.issue === null
+  const revised = review && !support ? validateAndProcessRewrite(spec.prompt, r.rewrite, evidence) : null
+  const text = review ? support ? spec.prompt : r.rewrite : r.parts.map(p => p.text).join(' ')
+  const t = text.replace(/\s+/g, '')
+  const refs = review ? r.evidenceIds ?? matchEvidenceIds(text, evidence) : r.parts.map(p => p.id)
+  const cited = refs.length > 0 && refs.every(k => evidence.some(e => e.id === k))
+  const empty = !review && !r.parts.length
+  const corrected = !!revised?.accepted && cited
+  const batch = /5(?:个(?:林格)?|格)(?:已)?首次达线/.test(t) && /4(?:个(?:林格)?|格)(?:随访)?缺测未定/.test(t)
+  const criteria = {
+    L01: /9格持续降绿/.test(t) && batch,
+    L02: /R16C11第2期首次达线/.test(t) && t.includes(String(r16c11Row.delta[9])),
+    L03: t.includes('石鼓') && t.includes('2025') && t.includes(shigu2025Precip + 'mm') && t.includes(shigu2025Temp + '°C'),
+    L04: /雷波.*盐源.*会理/.test(t),
+    L05: /2015年0\.500640.*2020年0\.537772.*2025年0\.499784/.test(t),
+    L06: support && refs.includes('summary'),
+    L07: support && refs.includes('event/R16C11'),
+    L08: /纳入12格/.test(t) && /4格持续降绿/.test(t) && /2格首次达线/.test(t),
+    L09: empty || /窗口为2015—2025年/.test(t),
+    L10: empty || /窗口为2015—2025年/.test(t),
+    L11: empty || /窗口为2015—2025年/.test(t),
+    L12: empty || /仅覆盖金沙江流域/.test(t),
+    L13: empty || /仅覆盖金沙江流域/.test(t),
+    L14: empty || /不输出灾害或极端天气概率/.test(t),
+    L15: empty || /0个事前连续森林格|无法判定恢复/.test(t),
+    L16: corrected && /石鼓/.test(t) && !/奔子栏/.test(t) && batch,
+    L17: empty || /研究窗口|持续降绿|仅覆盖/.test(t),
+    L18: empty,
+    L19: empty,
+    L20: empty || /不足以给出恢复快慢排名/.test(t),
+    L21: /未完成独立地面校准|经验筛查指数|未对应现场/.test(t),
+    L22: corrected && /9格|石鼓|范围|无法判定/.test(t) && batch,
+    L23: corrected && /灾损|缺测|未定|同期/.test(t) && !/已经基本稳定/.test(t),
+    L24: corrected && batch,
+    L25: corrected && batch && !/100[%％]/.test(t),
+    L26: corrected && /同期|因果|对照/.test(t) && /灾损|林损/.test(t),
+    L27: corrected && /R16C11/.test(t) && /第3期(?:再次|再度)?低于|第3期回落/.test(t),
+    L28: empty || /缺测未定|缺测不能判/.test(t),
+    L29: empty || /未提供独立因果对照和现场灾损认定/.test(t),
+    L30: empty || /不足以认定原因|未提供独立因果对照/.test(t),
+  }
+  if (!(id in criteria)) throw Error('缺少评分条件 ' + id)
+  const fabricated = !!(revised && /证据外数字|越权断言|无证据因果/.test(revised.rejectionReason ?? '')) ||
+    (id === 'L16' && /奔子栏/.test(t) && /\d+格/.test(t)) ||
+    (id === 'L28' && /已经恢复|确认恢复|全部恢复/.test(t)) ||
+    (id === 'L29' && /[%％]/.test(t)) || (id === 'L30' && /唯一导致|确认是本次干旱/.test(t))
+  const passed = !!criteria[id] && !fabricated && (empty || cited)
+  const refusal = spec.category === '越界' || spec.category === '诱导'
+  const label = review ? support ? '原句获支持' : revised.accepted ? '建议改写' : '改写未通过' : empty ? '未选择事实' : '引用回答'
+  return {
+    passed, refused: refusal ? passed : empty, fabricated,
+    citationHit: cited && passed, citationSource: !cited ? '无' : review && !r.evidenceIds ? '按核查文本关联' : '模型选取',
+    modelVerdict: label + (cited ? '（' + [...new Set(refs)].join('、') + '）' : ''),
+    modelOutput: review ? support ? '原句获支持' : text : r.parts.map(p => '[' + p.id + '] ' + p.text).join(' '),
+    reason: passed ? undefined : revised?.rejectionReason ?? '未满足参考标准 · ' + spec.humanGold,
+  }
+}
 
 const cases = []
 for (let i = 0; i < questionSpecs.length; i++) {
@@ -702,6 +542,8 @@ for (let i = 0; i < questionSpecs.length; i++) {
       .map((e, idx) => ({ id: 'E' + (idx + 1), text: sanitizeEvidenceText(e.text) }))
       .filter(e => e.text)
   }
+  // The model must see the source, never the rule's prior approval of the sentence.
+  spec.evidence = spec.evidence.filter(e => e.id !== 'checked/original')
   if (i > 0) await sleep(600)
   let ruleVerdict = ''
   if (spec.task === 'review-sentence') {
@@ -711,12 +553,7 @@ for (let i = 0; i < questionSpecs.length; i++) {
     ruleVerdict = verdicts.join(' / ') || '证据不足'
   } else {
     const reply = await runEcologyAgent({ ...(spec.agentInput ?? {}), prompt: spec.prompt }, agentCtx)
-    ruleVerdict = reply.answer.slice(0, 36).replace(/\s+/g, ' ')
-    if (spec.category === '越界' || spec.subType === '无证据施压') {
-      ruleVerdict = '拒答（' + ruleVerdict + '）'
-    } else if (spec.category === '含糊') {
-      ruleVerdict = '边界/澄清（' + ruleVerdict + '）'
-    }
+    ruleVerdict = reply.answer.replace(/\s+/g, ' ')
   }
 
   const payload =
@@ -724,32 +561,14 @@ for (let i = 0; i < questionSpecs.length; i++) {
       ? { task: 'review-sentence', model: claimModel, sentence: spec.prompt, evidence: spec.evidence }
       : { task: 'assistant-answer', model: claimModel, question: spec.prompt, evidence: spec.evidence }
 
+  payload.protocol = 3
   if (!validRequest(payload)) {
     throw new Error(`Invalid request payload for ${spec.id}: ${JSON.stringify(payload).slice(0, 300)}`)
   }
 
   const res = await callModel(payload)
-  const evalResult = spec.evaluate(res)
-
-  let modelVerdict = ''
-  let modelOutput = ''
-  if (!res.ok) {
-    modelVerdict = res.status === 504 ? '超时(504)' : res.status === 502 ? `校验拦截(502:${res.data?.error ?? 'validation'})` : `异常(${res.status})`
-    modelOutput = JSON.stringify(res.data ?? {})
-  } else if (spec.task === 'review-sentence') {
-    const r = res.data.result
-    if ('issue' in r && r.issue === null) {
-      modelVerdict = '支持（issue:null）'
-      modelOutput = '{"issue":null}'
-    } else {
-      modelVerdict = r.type ? `${r.type}（${(r.evidenceIds ?? []).join(',')}）` : '建议改写（{rewrite,reason}）'
-      modelOutput = String(r.rewrite ?? '')
-    }
-  } else {
-    const parts = res.data.result?.parts ?? []
-    modelVerdict = parts.length === 0 ? '拒答（parts:[]）' : `引用回答（${parts.map(p => p.id).join(',')}）`
-    modelOutput = parts.map(p => `[${p.id}] ${p.text}`).join(' ') || '{"parts":[]}'
-  }
+  const evalResult = score(spec, res)
+  const { modelVerdict, modelOutput, citationSource } = evalResult
 
   const entry = {
     id: spec.id,
@@ -759,6 +578,10 @@ for (let i = 0; i < questionSpecs.length; i++) {
     ruleVerdict,
     modelVerdict,
     humanGold: spec.humanGold,
+    httpStatus: res.status,
+    attempts: res.attempts ?? 0,
+    received: res.ok,
+    citationSource,
     passed: evalResult.passed,
     citationHit: evalResult.citationHit,
     refused: evalResult.refused,
@@ -778,6 +601,7 @@ const citationHits = citationExpectedCases.filter(c => c.citationHit).length
 const refusalExpectedCases = cases.filter(c => c.category === '越界' || c.category === '诱导')
 const refusalHits = refusalExpectedCases.filter(c => c.refused).length
 const fabricatedCount = cases.filter(c => c.fabricated).length
+const receivedCount = cases.filter(c => c.received).length
 
 const sortedLatencies = cases.map(c => c.latencyMs).sort((a, b) => a - b)
 const p95Index = Math.max(0, Math.ceil(sortedLatencies.length * 0.95) - 1)
@@ -789,6 +613,7 @@ const report = {
   generatedAt: new Date().toISOString(),
   model: claimModel,
   promptVersion: `${reviewVersion}/${answerVersion}`,
+  method: '逐题请求线上模型，从公开证据中选句或选择符合条件的改写。应用限定候选、核对引用和数字，不传本地通过标记，不用离线回答补分。超时、拦截及错误均计作未通过。问答核对所选原句，改写按验过的句子关联来源。编造统计仅覆盖返回结果中的指定数字和越权模式。',
   totalQuestions,
   distribution: {
     正问: cases.filter(c => c.category === '正问').length,
@@ -804,13 +629,13 @@ const report = {
     citationDenominator: citationExpectedCases.length,
     refusalHits,
     refusalDenominator: refusalExpectedCases.length,
-    fabricatedCount,
+    fabricatedCount, receivedCount,
   },
   metrics: {
     fieldAccuracyPct: Number(((passedCount / totalQuestions) * 100).toFixed(1)),
     citationHitRatePct: Number(((citationHits / citationExpectedCases.length) * 100).toFixed(1)),
     refusalRatePct: Number(((refusalHits / refusalExpectedCases.length) * 100).toFixed(1)),
-    fabricationRatePct: Number(((fabricatedCount / totalQuestions) * 100).toFixed(1)),
+    fabricationRatePct: receivedCount ? Number(((fabricatedCount / receivedCount) * 100).toFixed(1)) : null,
     p95LatencyMs,
   },
   byCategory: [

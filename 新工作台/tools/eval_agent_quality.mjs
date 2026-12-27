@@ -130,7 +130,7 @@ const byCategory = ['正问', '越界', '含糊', '诱导'].map(cat => {
 
 const report = {
   generatedAt: new Date().toISOString(),
-  mode: '本地确定性规则与真实研究档案实跑评测（0 Token / 断网可复现）',
+  mode: '本地规则使用研究档案逐题核对，断网可复现',
   totalQuestions: total,
   metrics: {
     accuracyPct: Number(((passedCount / total) * 100).toFixed(1)),

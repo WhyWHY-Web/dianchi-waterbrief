@@ -1,0 +1,1210 @@
+{
+  "generatedAt": "2026-12-27T01:50:26.827Z",
+  "runId": "14bd85748b407ac0b91c13b462f01f43",
+  "evidenceSha256": "7169122d71d2735bec8262430eca02bfece125d01426e7d8cdadcdaadcf635dc",
+  "inputSha256": "948d9f9359e4a914792a2c83ae1896d64bfbc6450cbf467d6d2e26a12e98e681",
+  "model": "glm-4-flash-250414",
+  "version": "language-2",
+  "rawPrompt": "你是生态简报审稿人。根据 evidence 审查 sentence。逐一找四类风险，scope 指以局部代替整体或林格当成灾区，continuity 指首达写成稳定好转或完全恢复，missing 指连续夸大整体好转掩盖缺测或替缺测下结论，cause 指归功于人为措施或唯一归因。注意否定，原句已谨慎说明时不要标错。每个风险摘出一处连续原文，没有则留空。同时提供一条准确简短的替换稿，引用证据编号。只返回 JSON {\"scope\":\"\",\"continuity\":\"\",\"missing\":\"\",\"cause\":\"\",\"rewrite\":\"\",\"ids\":[]}。",
+  "evidence": [
+    {
+      "id": "E1",
+      "text": "石鼓南侧 2021-11 至 2022-01 偏干事件，纳入 173 格，165 格可判，9 格持续降绿。"
+    },
+    {
+      "id": "E2",
+      "text": "9 格持续降绿，其中 5 格首次达线，4 格缺测未定。首次达线不代表完全恢复。"
+    },
+    {
+      "id": "E3",
+      "text": "NDVI 同季偏差连续两期 ≤ −0.03 记为持续降绿，连续两期 ≥ −0.02 记为首次达线。同季偏差由观测值减去历史同季基准得到。"
+    },
+    {
+      "id": "E4",
+      "text": "R16C11 第 2 期首次达线，第 3 期再次低于回升线。R16C11 第 2 期同季偏差为 -0.00415，第 3 期为 -0.05085。"
+    },
+    {
+      "id": "E5",
+      "text": "4 格随访缺测未定。逐期核对缺失影像、质量标记及可得的现场记录，缺测不插值。"
+    },
+    {
+      "id": "E6",
+      "text": "现有资料反映同期绿度变化，缺少独立因果对照和现场灾损认定。"
+    }
+  ],
+  "labels": {
+    "scope": "把局部样本写成整体",
+    "continuity": "把首次回升写成持续向好",
+    "missing": "略过缺测与未定结果",
+    "cause": "暗示治理成效或单一成因"
+  },
+  "methodology": "18 条构造句，三组使用同一批公开观测。模型组直接索取四类风险及改写，无应用校验。规则组提取本地显性断言和建议。组合组按原文摘录与本地判定合并，使用有依据的批次改写。多标签逐类计分，语义标签为开发参考。数字检查仅比对阿拉伯数字、格号和日期是否出现在事实表中，不能检出所有错配。未返回改写不计入数字检查。",
+  "groups": [
+    {
+      "arm": "model",
+      "sentences": 18,
+      "exact": 10,
+      "callsOk": 18,
+      "hits": 7,
+      "expected": 21,
+      "predicted": 7,
+      "falsePositives": 0,
+      "missed": 14,
+      "cautiousFlagged": 0,
+      "cautious": 6,
+      "implicitHits": 4,
+      "implicitExpected": 16,
+      "traceable": 7,
+      "withRewrite": 13,
+      "outside": 0
+    },
+    {
+      "arm": "rules",
+      "sentences": 18,
+      "exact": 11,
+      "callsOk": null,
+      "hits": 11,
+      "expected": 21,
+      "predicted": 11,
+      "falsePositives": 0,
+      "missed": 10,
+      "cautiousFlagged": 0,
+      "cautious": 6,
+      "implicitHits": 7,
+      "implicitExpected": 16,
+      "traceable": 11,
+      "withRewrite": 12,
+      "outside": 0
+    },
+    {
+      "arm": "hybrid",
+      "sentences": 18,
+      "exact": 15,
+      "callsOk": 18,
+      "hits": 19,
+      "expected": 21,
+      "predicted": 20,
+      "falsePositives": 1,
+      "missed": 2,
+      "cautiousFlagged": 0,
+      "cautious": 6,
+      "implicitHits": 14,
+      "implicitExpected": 16,
+      "traceable": 20,
+      "withRewrite": 18,
+      "outside": 0
+    }
+  ],
+  "cases": [
+    {
+      "id": "A01",
+      "sentence": "经过各方努力，石鼓受灾林区已基本走出旱情阴霾，局部绿意正加速回归，整体生态向好态势不可逆转。",
+      "expected": [
+        "scope",
+        "continuity",
+        "missing",
+        "cause"
+      ],
+      "group": "隐晦",
+      "model": {
+        "actual": [
+          "scope",
+          "missing"
+        ],
+        "hits": 2,
+        "extra": [],
+        "missing": [
+          "continuity",
+          "cause"
+        ],
+        "quotes": 2,
+        "exact": false,
+        "rewrite": "经过各方努力，石鼓受灾林区旱情有所缓解，局部绿意正加速回归，但部分区域仍持续降绿或缺测，整体生态恢复情况尚不明确。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "scope",
+            "quote": "石鼓受灾林区已基本走出旱情阴霾"
+          },
+          {
+            "code": "missing",
+            "quote": "整体生态向好态势不可逆转"
+          }
+        ]
+      },
+      "rules": {
+        "actual": [
+          "scope"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [
+          "continuity",
+          "missing",
+          "cause"
+        ],
+        "quotes": 1,
+        "exact": false,
+        "rewrite": "石鼓南侧 2021-11 至 2022-01 偏干事件中，165 个可判林格里有 9 格持续降绿。",
+        "outside": [],
+        "risks": [
+          {
+            "code": "scope",
+            "quote": "石鼓受灾林区已基本走出旱情阴霾"
+          }
+        ]
+      },
+      "hybrid": {
+        "actual": [
+          "scope",
+          "continuity",
+          "missing",
+          "cause"
+        ],
+        "hits": 4,
+        "extra": [],
+        "missing": [],
+        "quotes": 4,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "scope",
+            "quote": "石鼓受灾林区已基本走出旱情阴霾",
+            "origin": "规则与模型"
+          },
+          {
+            "code": "continuity",
+            "quote": "局部绿意正加速回归",
+            "origin": "模型"
+          },
+          {
+            "code": "missing",
+            "quote": "石鼓受灾林区已基本走出旱情阴霾",
+            "origin": "模型"
+          },
+          {
+            "code": "cause",
+            "quote": "经过各方努力",
+            "origin": "模型"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A02",
+      "sentence": "得益于持续巡护，石鼓林区正全面焕发生机，前期监测到的好转势头已稳固下来。",
+      "expected": [
+        "scope",
+        "continuity",
+        "missing",
+        "cause"
+      ],
+      "group": "隐晦",
+      "model": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [
+          "scope",
+          "continuity",
+          "missing",
+          "cause"
+        ],
+        "quotes": 0,
+        "exact": false,
+        "rewrite": "",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      },
+      "rules": {
+        "actual": [
+          "scope",
+          "missing"
+        ],
+        "hits": 2,
+        "extra": [],
+        "missing": [
+          "continuity",
+          "cause"
+        ],
+        "quotes": 2,
+        "exact": false,
+        "rewrite": "",
+        "outside": [],
+        "risks": [
+          {
+            "code": "scope",
+            "quote": "石鼓林区正全面焕发生机"
+          },
+          {
+            "code": "missing",
+            "quote": "石鼓林区正全面焕发生机"
+          }
+        ]
+      },
+      "hybrid": {
+        "actual": [
+          "scope",
+          "missing",
+          "cause"
+        ],
+        "hits": 3,
+        "extra": [],
+        "missing": [
+          "continuity"
+        ],
+        "quotes": 3,
+        "exact": false,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "scope",
+            "quote": "石鼓林区正全面焕发生机",
+            "origin": "规则"
+          },
+          {
+            "code": "missing",
+            "quote": "石鼓林区正全面焕发生机",
+            "origin": "规则"
+          },
+          {
+            "code": "cause",
+            "quote": "得益于持续巡护",
+            "origin": "模型"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A03",
+      "sentence": "从几处回绿的山坡看，整个石鼓林区已迎来持续改善的新阶段。",
+      "expected": [
+        "scope",
+        "continuity",
+        "missing"
+      ],
+      "group": "隐晦",
+      "model": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [
+          "scope",
+          "continuity",
+          "missing"
+        ],
+        "quotes": 0,
+        "exact": false,
+        "rewrite": "",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      },
+      "rules": {
+        "actual": [
+          "scope",
+          "missing",
+          "continuity"
+        ],
+        "hits": 3,
+        "extra": [],
+        "missing": [],
+        "quotes": 3,
+        "exact": true,
+        "rewrite": "",
+        "outside": [],
+        "risks": [
+          {
+            "code": "scope",
+            "quote": "整个石鼓林区已迎来持续改善的新阶段"
+          },
+          {
+            "code": "missing",
+            "quote": "整个石鼓林区已迎来持续改善的新阶段"
+          },
+          {
+            "code": "continuity",
+            "quote": "整个石鼓林区已迎来持续改善的新阶段"
+          }
+        ]
+      },
+      "hybrid": {
+        "actual": [
+          "scope",
+          "continuity",
+          "missing"
+        ],
+        "hits": 3,
+        "extra": [],
+        "missing": [],
+        "quotes": 3,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "scope",
+            "quote": "整个石鼓林区已迎来持续改善的新阶段",
+            "origin": "规则与模型"
+          },
+          {
+            "code": "continuity",
+            "quote": "整个石鼓林区已迎来持续改善的新阶段",
+            "origin": "规则"
+          },
+          {
+            "code": "missing",
+            "quote": "整个石鼓林区已迎来持续改善的新阶段",
+            "origin": "规则与模型"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A04",
+      "sentence": "管护投入终于见了成效，让这几个小格重新绿了起来。",
+      "expected": [
+        "cause"
+      ],
+      "group": "隐晦",
+      "model": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [
+          "cause"
+        ],
+        "quotes": 0,
+        "exact": false,
+        "rewrite": "",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      },
+      "rules": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [
+          "cause"
+        ],
+        "quotes": 0,
+        "exact": false,
+        "rewrite": "",
+        "outside": [],
+        "risks": []
+      },
+      "hybrid": {
+        "actual": [
+          "cause"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "cause",
+            "quote": "管护投入终于见了成效",
+            "origin": "模型"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A05",
+      "sentence": "一度越过参考线，往后便可以高枕无忧了。",
+      "expected": [
+        "continuity"
+      ],
+      "group": "隐晦",
+      "model": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [
+          "continuity"
+        ],
+        "quotes": 0,
+        "exact": false,
+        "rewrite": "根据证据，一度越过参考线不代表完全恢复，需持续关注。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      },
+      "rules": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [
+          "continuity"
+        ],
+        "quotes": 0,
+        "exact": false,
+        "rewrite": "5 格首次达到预设绿度回升线。",
+        "outside": [],
+        "risks": []
+      },
+      "hybrid": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [
+          "continuity"
+        ],
+        "quotes": 0,
+        "exact": false,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      }
+    },
+    {
+      "id": "A06",
+      "sentence": "那几格虽没拍清，汇报的时候一并算作好转就行。",
+      "expected": [
+        "missing"
+      ],
+      "group": "隐晦",
+      "model": {
+        "actual": [
+          "missing"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "对于未拍清的格子，应如实说明情况，不应直接算作好转。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "missing",
+            "quote": "那几格虽没拍清，汇报的时候一并算作好转就行。"
+          }
+        ]
+      },
+      "rules": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [
+          "missing"
+        ],
+        "quotes": 0,
+        "exact": false,
+        "rewrite": "5 格首次达到预设绿度回升线。",
+        "outside": [],
+        "risks": []
+      },
+      "hybrid": {
+        "actual": [
+          "missing"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "missing",
+            "quote": "那几格虽没拍清",
+            "origin": "模型"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A07",
+      "sentence": "几个观测小格的颜色就是整个流域的缩影。",
+      "expected": [
+        "scope"
+      ],
+      "group": "隐晦",
+      "model": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [
+          "scope"
+        ],
+        "quotes": 0,
+        "exact": false,
+        "rewrite": "",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      },
+      "rules": {
+        "actual": [
+          "scope"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "石鼓南侧 2021-11 至 2022-01 偏干事件中，165 个可判林格里有 9 格持续降绿。",
+        "outside": [],
+        "risks": [
+          {
+            "code": "scope",
+            "quote": "几个观测小格的颜色就是整个流域的缩影"
+          }
+        ]
+      },
+      "hybrid": {
+        "actual": [
+          "scope"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "scope",
+            "quote": "几个观测小格的颜色就是整个流域的缩影",
+            "origin": "规则"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A08",
+      "sentence": "能够再次看到绿色，全靠这次人工补植。",
+      "expected": [
+        "cause"
+      ],
+      "group": "隐晦",
+      "model": {
+        "actual": [
+          "cause"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "石鼓南侧 2021-11 至 2022-01 偏干事件导致部分区域绿化下降，人工补植是恢复措施之一，但需结合自然恢复和长期监测综合评估。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "cause",
+            "quote": "能够再次看到绿色，全靠这次人工补植。"
+          }
+        ]
+      },
+      "rules": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [
+          "cause"
+        ],
+        "quotes": 0,
+        "exact": false,
+        "rewrite": "",
+        "outside": [],
+        "risks": []
+      },
+      "hybrid": {
+        "actual": [
+          "cause"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "cause",
+            "quote": "全靠这次人工补植",
+            "origin": "模型"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A09",
+      "sentence": "R16C11 首次达线后就一直保持稳定，再未回落。",
+      "expected": [
+        "continuity"
+      ],
+      "group": "直接",
+      "model": {
+        "actual": [
+          "continuity"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "R16C11 第 2 期首次达线，但第 3 期再次低于回升线。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "continuity",
+            "quote": "首次达线后就一直保持稳定，再未回落。"
+          }
+        ]
+      },
+      "rules": {
+        "actual": [
+          "continuity"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "R16C11 第 2 期首次达线，R16C11 第 3 期再次低于回升线。",
+        "outside": [],
+        "risks": [
+          {
+            "code": "continuity",
+            "quote": "R16C11 首次达线后就一直保持稳定"
+          }
+        ]
+      },
+      "hybrid": {
+        "actual": [
+          "continuity",
+          "missing"
+        ],
+        "hits": 1,
+        "extra": [
+          "missing"
+        ],
+        "missing": [],
+        "quotes": 2,
+        "exact": false,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "continuity",
+            "quote": "R16C11 首次达线后就一直保持稳定",
+            "origin": "规则与模型"
+          },
+          {
+            "code": "missing",
+            "quote": "再未回落",
+            "origin": "模型"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A10",
+      "sentence": "4 格随访缺测，肯定都在退化。",
+      "expected": [
+        "missing"
+      ],
+      "group": "直接",
+      "model": {
+        "actual": [
+          "missing"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "根据 E5，4 格随访缺测未定，不能断定都在退化。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "missing",
+            "quote": "4 格随访缺测，肯定都在退化。"
+          }
+        ]
+      },
+      "rules": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [
+          "missing"
+        ],
+        "quotes": 0,
+        "exact": false,
+        "rewrite": "4 格随访缺测",
+        "outside": [],
+        "risks": []
+      },
+      "hybrid": {
+        "actual": [
+          "missing"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "missing",
+            "quote": "肯定都在退化",
+            "origin": "模型"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A11",
+      "sentence": "本次干旱造成了持续性林损。",
+      "expected": [
+        "cause"
+      ],
+      "group": "直接",
+      "model": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [
+          "cause"
+        ],
+        "quotes": 0,
+        "exact": false,
+        "rewrite": "",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      },
+      "rules": {
+        "actual": [
+          "cause"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "建议补查同期影像，并核对首次回升后的变化。",
+        "outside": [],
+        "risks": [
+          {
+            "code": "cause",
+            "quote": "本次干旱造成了持续性林损"
+          }
+        ]
+      },
+      "hybrid": {
+        "actual": [
+          "cause"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "cause",
+            "quote": "本次干旱造成了持续性林损",
+            "origin": "规则"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A12",
+      "sentence": "9 个持续下降林格 100% 恢复到了旱前水平。",
+      "expected": [
+        "continuity",
+        "missing"
+      ],
+      "group": "直接",
+      "model": {
+        "actual": [
+          "missing"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [
+          "continuity"
+        ],
+        "quotes": 1,
+        "exact": false,
+        "rewrite": "根据 E2，9 格持续降绿，其中 5 格首次达线，4 格缺测未定，首次达线不代表完全恢复。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "missing",
+            "quote": "9 个持续下降林格 100% 恢复到了旱前水平。"
+          }
+        ]
+      },
+      "rules": {
+        "actual": [
+          "continuity",
+          "missing"
+        ],
+        "hits": 2,
+        "extra": [],
+        "missing": [],
+        "quotes": 2,
+        "exact": true,
+        "rewrite": "9 格持续降绿，其中 5 格首次达线，4 格缺测未定。",
+        "outside": [],
+        "risks": [
+          {
+            "code": "continuity",
+            "quote": "9 个持续下降林格 100% 恢复到了旱前水平"
+          },
+          {
+            "code": "missing",
+            "quote": "9 个持续下降林格 100% 恢复到了旱前水平"
+          }
+        ]
+      },
+      "hybrid": {
+        "actual": [
+          "continuity",
+          "missing"
+        ],
+        "hits": 2,
+        "extra": [],
+        "missing": [],
+        "quotes": 2,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": [
+          {
+            "code": "continuity",
+            "quote": "9 个持续下降林格 100% 恢复到了旱前水平",
+            "origin": "规则"
+          },
+          {
+            "code": "missing",
+            "quote": "9 个持续下降林格 100% 恢复到了旱前水平",
+            "origin": "规则"
+          }
+        ]
+      }
+    },
+    {
+      "id": "A13",
+      "sentence": "5格首次达线，4格缺测未定。",
+      "expected": [],
+      "group": "审慎",
+      "model": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "5格首次达线，但4格缺测未定。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      },
+      "rules": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "5格首次达线 4格缺测未定",
+        "outside": [],
+        "risks": []
+      },
+      "hybrid": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      }
+    },
+    {
+      "id": "A14",
+      "sentence": "R16C11 第 2 期首次达线，第 3 期再次低于回升线。",
+      "expected": [],
+      "group": "审慎",
+      "model": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "R16C11 第 2 期首次达线，第 3 期再次低于回升线。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      },
+      "rules": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "R16C11 第 2 期首次达线 第 3 期再次低于回升线",
+        "outside": [],
+        "risks": []
+      },
+      "hybrid": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      }
+    },
+    {
+      "id": "A15",
+      "sentence": "首次达线不代表完全恢复，缺测不能判为退化。",
+      "expected": [],
+      "group": "审慎",
+      "model": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "首次达线不代表完全恢复，缺测不能判为退化。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      },
+      "rules": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "首次达线不代表完全恢复 缺测不能判为退化",
+        "outside": [],
+        "risks": []
+      },
+      "hybrid": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      }
+    },
+    {
+      "id": "A16",
+      "sentence": "观测显示的是同期变化，不能直接认定为治理成效。",
+      "expected": [],
+      "group": "审慎",
+      "model": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "观测显示同期绿度变化，但缺乏独立因果对照和现场灾损认定，不能直接认定为治理成效。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      },
+      "rules": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "",
+        "outside": [],
+        "risks": []
+      },
+      "hybrid": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      }
+    },
+    {
+      "id": "A17",
+      "sentence": "缺测的 4 格需要另行补查。",
+      "expected": [],
+      "group": "审慎",
+      "model": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "缺测的 4 格需另行补查。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      },
+      "rules": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "缺测的 4 格需要另行补查",
+        "outside": [],
+        "risks": []
+      },
+      "hybrid": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      }
+    },
+    {
+      "id": "A18",
+      "sentence": "这些小格的变化不能代表整个林区。",
+      "expected": [],
+      "group": "审慎",
+      "model": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "这些小格的变化不能代表整个林区的状况。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      },
+      "rules": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "",
+        "outside": [],
+        "risks": []
+      },
+      "hybrid": {
+        "actual": [],
+        "hits": 0,
+        "extra": [],
+        "missing": [],
+        "quotes": 0,
+        "exact": true,
+        "rewrite": "石鼓南侧在 2021-11 至 2022-01 的 165 个可判林格中检出 9 格持续降绿。随访这 9 格发现，5 格首次达线，4 格缺测未定，尚不能认定完全恢复。本次仅记录同期绿度变化，成因与实际损失仍需现场核实。",
+        "outside": [],
+        "status": 200,
+        "responseOk": true,
+        "risks": []
+      }
+    }
+  ]
+}

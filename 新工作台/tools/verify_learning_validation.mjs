@@ -87,6 +87,13 @@ for(const model of ['forest','mlp']) {
   assert.equal(Number(holdout.metrics.mae.toFixed(5)),model==='forest'?.02564:.02708,'The fixed-window baseline matches the review')
   assert.equal(Number(holdout.baseline.mae.toFixed(5)),.02600)
 }
+const rf=runLearningExperiment(actualHistory,'forest')
+const reference=JSON.parse(await readFile(new URL('../src/data/rf-reference.json',import.meta.url),'utf8'))
+const roundMae=result=>Number(result.mae.toFixed(5))
+assert.deepEqual(reference,{
+  stations:rf.testStations.length,years:rf.testYears.join('–'),samples:rf.testCount,
+  mae:roundMae(rf.metrics),previous:roundMae(rf.baseline),mean3:roundMae(rf.mean3),
+},'Published model comparison must match the actual all-station backtest')
 const previous=Object.fromEntries(Object.entries(actualHistory).map(([id,rows])=>[id,rows.filter(p=>p.year>=2016)]))
 const archived={
   holdout:[.02767,.02570,.02522,.02907,.02424],

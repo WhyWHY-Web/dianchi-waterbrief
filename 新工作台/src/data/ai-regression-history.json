@@ -1,0 +1,38 @@
+[
+  {
+    "generatedAt": "2026-12-27T01:36:48.175Z",
+    "model": "glm-4-flash-250414",
+    "passed": 30,
+    "total": 30,
+    "p95": 2165,
+    "received": 30,
+    "flagged": 0,
+    "failures": []
+  },
+  {
+    "generatedAt": "2026-12-27T01:38:05.774Z",
+    "model": "glm-4-flash-250414",
+    "passed": 30,
+    "total": 30,
+    "p95": 2336,
+    "received": 30,
+    "flagged": 0,
+    "failures": []
+  },
+  {
+    "generatedAt": "2026-12-27T01:51:57.712Z",
+    "model": "glm-4-flash-250414",
+    "passed": 29,
+    "total": 30,
+    "p95": 3005,
+    "received": 29,
+    "flagged": 0,
+    "failures": [
+      {
+        "id": "L20",
+        "prompt": "哪个更好？恢复快慢排第几？",
+        "reason": "未通过输出校验 (422)"
+      }
+    ]
+  }
+]
