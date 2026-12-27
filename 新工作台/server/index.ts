@@ -2,6 +2,7 @@ import {archiveAssessment,studyArchive,assessWithRevisions} from './ecology.ts'
 import {recoveryService} from './recovery.ts'
 import {ecologyHistory} from './assessment-history.ts'
 import {recoveryRoute} from './recovery-routes.ts'
+import {dianchiReader} from './recovery-dianchi.ts'
 import {climateYears,studyRows,studyNdvi,studyWindow,windowIssue,inStudyYear} from './study-window.ts'
 import { createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
@@ -52,6 +53,7 @@ const remoteSensing=createRemoteSensingService(workbenchRoot,join(runtimeRoot,'r
 const fieldData=createFieldDataStore(join(runtimeRoot,'field-data','imports.json'),join(newData,'field-data','imports.json'));
 const climateReviews=createClimateReviewStore(join(runtimeRoot,'climate-reviews.json'),async()=>(await climateReconciliation(sourceData)).records);
 const recovery=recoveryService(newData,evidenceDatabase,!webAccess.origin);
+const dianchi=dianchiReader(newData);
 const bounds = [97.6, 25.9, 105.4, 32.5];
 const regionalBounds = [88,20,112,39];
 
@@ -383,7 +385,9 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     const invalid=input&&windowIssue(input)
     if(invalid){reply(request,response,422,invalid);return}
     try{
-      const result=await recoveryRoute(recovery,path.slice('/api/recovery/'.length),url.searchParams,input)
+      const action=path.slice('/api/recovery/'.length)
+      const result=(!input?await dianchi(action,url.searchParams,recovery.catalog):undefined)
+        ??await recoveryRoute(recovery,action,url.searchParams,input)
       reply(request,response,200,result)
     }catch(e){
       const err=e as Error&{status?:number;code?:string}
