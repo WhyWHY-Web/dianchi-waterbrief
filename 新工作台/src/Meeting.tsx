@@ -155,6 +155,7 @@ export default function Meeting({cx,onUnsaved,delivery,onOpenData}:MeetingProps 
           <small>{values.length?'当月 FAI 由浅至深 '+min.toFixed(5)+' 至 '+max.toFixed(5):'当月均缺测'} · 斜纹为缺测</small>
           <div className="dc-row"><select aria-label="格网编号" value={current.id} onChange={e=>cx.choose(e.target.value)}>{visible.map(c=><option key={c.id}>{c.id}</option>)}</select>
           <strong>FAI {current.level[frame]?.toFixed(5)??'缺测'}</strong></div>
+          <p>{info.frames[frame].start.slice(0,7)} · 有效面积占比 {current.coverage?.[frame]!=null?(current.coverage[frame]*100).toFixed(1)+'%':'缺测'} · {current.level[frame]==null?'无有效读数，不能据此判定无水华':'仅用于相对光学变化分析'}</p>
           <div className="dc-strip">{info.frames.map((p,i)=><button key={p.start} title={p.start+' '+(current.level[i]?.toFixed(5)??'缺测')} aria-label={p.start} aria-pressed={i===frame} data-gap={current.level[i]==null} onClick={()=>cx.change({frame:i})}/>)}</div>
           <p>{info.event.start} 至 {info.event.end} · {(info as LakeInfo).sample?'联调样例，未校准水华阈值。':'研究性观测。'}FAI 不能判定水质类别。</p>
         </section>
