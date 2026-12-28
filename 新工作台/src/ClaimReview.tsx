@@ -455,7 +455,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
       <strong role="status">{headStatus}</strong>
       {!!rows.length&&lock&&<button type="button" className="claim-editions" onClick={()=>setStudio(true)}>一数三稿</button>}
       {showInlineRetry&&<button type="button" className="claim-inline-retry" onClick={()=>void run(true)} disabled={pending||dirty||revising}>重试</button>}
-      <small>第 {state.version} 版 · 锁定 {state.cells.length} 格 · {cx.info.name} · {cx.info.event.start} 至 {cx.info.event.end}</small>
+      <small>第 {state.version} 版 · 锁定 {state.cells.length} 格 · {cx.info.name} · <span className="dc-period">{cx.info.event.start} 至 {cx.info.event.end}</span></small>
     </div>
     {lock&&studio&&<BriefStudio key={JSON.stringify(lock.snapshot)} lock={lock} cloud={cloud} onClose={()=>setStudio(false)} locate={locate}/>}
     {lock&&rows.length>0&&(prosePattern.test(draft)||allowSemantic)&&<LanguageInsights key={JSON.stringify(lock.sources)+'-'+state.version+'-'+state.checkedAt}
