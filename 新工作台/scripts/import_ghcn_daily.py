@@ -100,17 +100,22 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=ROOT / "data" / "ghcn")
     parser.add_argument("--from-year", type=int, default=1980)
     parser.add_argument("--through-year", type=int, default=datetime.now(timezone.utc).year)
+    parser.add_argument("--kunming-cache",type=Path,help="Directory with original NOAA CHM00056778.dly")
     args = parser.parse_args()
     if args.through_year < args.from_year:
         parser.error("--through-year must be at or after --from-year")
 
     path = args.boundary or default_boundary()
-    stations = station_scope(download(BASE + "ghcnd-stations.txt").decode("ascii", errors="replace"), path)
+    index = ("CHM00056778  25.0170  102.6830 1892.0    KUNMING                                56778"
+             if args.kunming_cache else download(BASE + "ghcnd-stations.txt").decode("ascii", errors="replace"))
+    stations = station_scope(index, path)
     if not stations:
         raise ValueError("No NOAA stations inside the supplied boundary.")
 
     def fetch(station: dict):
         station_id = station["stationId"]
+        if args.kunming_cache:
+            return (args.kunming_cache/(station_id+".dly")).read_bytes()
         return download(BASE + "all/" + station_id + ".dly")
 
     args.output.mkdir(parents=True, exist_ok=True)
@@ -162,7 +167,7 @@ def main() -> None:
             "sizeBytes": staged_data.stat().st_size,
             "sha256": hashlib.sha256(staged_data.read_bytes()).hexdigest(),
             "columns": COLUMNS,
-            "description": "按项目金沙江流域边界选取站点，归档最高温、最低温、平均温、日降水及可用雪量。每行是单站、单日、单要素。保留 NOAA 测量与来源标志，剔除缺测和非空质量标志。记录时间以各站归档为准，年度和站点覆盖不完全一致。",
+            "description": "按指定流域边界选取站点，归档最高温、最低温、平均温、日降水及可用雪量。每行是单站、单日、单要素。保留 NOAA 测量与来源标志，剔除缺测和非空质量标志。记录时间以各站归档为准，年度和站点覆盖不完全一致。",
             "sourceUrl": PRODUCT,
             "licenseUrl": METADATA,
             "doi": "10.7289/V5D21VHZ",
@@ -174,7 +179,7 @@ def main() -> None:
             "stations": station_summaries,
             "sourceFiles": source_files,
             "spatialFilter": {
-                "geometry": "项目金沙江流域 GeoJSON 子流域边界合并",
+                "geometry": "指定流域 GeoJSON 子流域边界合并",
                 "crs": "WGS 84 / EPSG:4326",
                 "method": "点坐标位于合并后的多边形内或边界上",
                 "boundarySha256": hashlib.sha256(path.read_bytes()).hexdigest(),
