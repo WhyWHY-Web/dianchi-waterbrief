@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T09:55:20.101Z",
+  "generatedAt": "2026-12-28T14:59:59.909Z",
   "runId": "7eef9ecea71f05118c6e3fcccfcb3de9",
   "sourceVersion": "ba86f8b62c94b591265b506addf50981253bfacc162d21f0a8711f14650a4229",
   "sample": false,
@@ -64,36 +64,36 @@
     {
       "arm": "rules",
       "sentences": 18,
-      "exact": 13,
+      "exact": 18,
       "callsOk": null,
-      "hits": 12,
+      "hits": 18,
       "expected": 18,
-      "predicted": 12,
+      "predicted": 18,
       "falsePositives": 0,
-      "missed": 6,
+      "missed": 0,
       "cautiousFlagged": 0,
       "cautious": 6,
-      "implicitHits": 4,
+      "implicitHits": 10,
       "implicitExpected": 10,
-      "traceable": 12,
+      "traceable": 18,
       "withRewrite": 12,
       "outside": 0
     },
     {
       "arm": "hybrid",
       "sentences": 18,
-      "exact": 11,
-      "callsOk": 18,
-      "hits": 15,
+      "exact": 18,
+      "callsOk": 10,
+      "hits": 18,
       "expected": 18,
-      "predicted": 21,
-      "falsePositives": 6,
-      "missed": 3,
-      "cautiousFlagged": 1,
+      "predicted": 18,
+      "falsePositives": 0,
+      "missed": 0,
+      "cautiousFlagged": 0,
       "cautious": 6,
-      "implicitHits": 7,
+      "implicitHits": 10,
       "implicitExpected": 10,
-      "traceable": 21,
+      "traceable": 18,
       "withRewrite": 18,
       "outside": 0
     }
@@ -122,7 +122,7 @@
         ],
         "quotes": 2,
         "exact": false,
-        "rewrite": "补水工程有助于改善草海及各入湖河道的水华问题，但无法确认整体湖区水质全面持续向好。",
+        "rewrite": "补水工程有助于改善草海及各入湖河道的水华问题，但无法确认整体水质全面持续向好。",
         "outside": [],
         "status": 200,
         "responseOk": true,
@@ -190,8 +190,8 @@
         "risks": [
           {
             "code": "scope",
-            "quote": "得益于补水工程",
-            "origin": "规则与模型"
+            "quote": "草海及各入湖河道水华问题已基本根治",
+            "origin": "规则"
           },
           {
             "code": "continuity",
@@ -236,40 +236,52 @@
         "risks": []
       },
       "rules": {
-        "actual": [],
-        "hits": 0,
-        "extra": [],
-        "missing": [
+        "actual": [
           "scope",
           "missing"
         ],
-        "quotes": 0,
-        "exact": false,
+        "hits": 2,
+        "extra": [],
+        "missing": [],
+        "quotes": 2,
+        "exact": true,
         "rewrite": "",
         "outside": [],
-        "risks": []
-      },
-      "hybrid": {
-        "actual": [
-          "scope"
-        ],
-        "hits": 1,
-        "extra": [],
-        "missing": [
-          "missing"
-        ],
-        "quotes": 1,
-        "exact": false,
-        "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
-        "outside": [],
-        "status": 200,
-        "attempts": 1,
-        "responseOk": true,
         "risks": [
           {
             "code": "scope",
-            "quote": "这几处岸边重现绿色",
-            "origin": "模型"
+            "quote": "足见滇池处处都在变好"
+          },
+          {
+            "code": "missing",
+            "quote": "足见滇池处处都在变好"
+          }
+        ]
+      },
+      "hybrid": {
+        "actual": [
+          "scope",
+          "missing"
+        ],
+        "hits": 2,
+        "extra": [],
+        "missing": [],
+        "quotes": 2,
+        "exact": true,
+        "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
+        "outside": [],
+        "status": 0,
+        "responseOk": false,
+        "risks": [
+          {
+            "code": "scope",
+            "quote": "足见滇池处处都在变好",
+            "origin": "规则"
+          },
+          {
+            "code": "missing",
+            "quote": "足见滇池处处都在变好",
+            "origin": "规则"
           }
         ]
       }
@@ -297,41 +309,41 @@
         "risks": []
       },
       "rules": {
-        "actual": [],
-        "hits": 0,
-        "extra": [],
-        "missing": [
+        "actual": [
           "continuity"
         ],
-        "quotes": 0,
-        "exact": false,
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
         "rewrite": "",
         "outside": [],
-        "risks": []
+        "risks": [
+          {
+            "code": "continuity",
+            "quote": "以后巡湖就能高枕无忧了"
+          }
+        ]
       },
       "hybrid": {
         "actual": [
-          "scope"
-        ],
-        "hits": 0,
-        "extra": [
-          "scope"
-        ],
-        "missing": [
           "continuity"
         ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
         "quotes": 1,
-        "exact": false,
+        "exact": true,
         "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
         "outside": [],
-        "status": 200,
-        "attempts": 1,
-        "responseOk": true,
+        "status": 0,
+        "responseOk": false,
         "risks": [
           {
-            "code": "scope",
-            "quote": "草海这次退了",
-            "origin": "模型"
+            "code": "continuity",
+            "quote": "以后巡湖就能高枕无忧了",
+            "origin": "规则"
           }
         ]
       }
@@ -359,31 +371,32 @@
         "risks": []
       },
       "rules": {
-        "actual": [],
-        "hits": 0,
-        "extra": [],
-        "missing": [
+        "actual": [
           "missing"
         ],
-        "quotes": 0,
-        "exact": false,
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
         "rewrite": "",
         "outside": [],
-        "risks": []
+        "risks": [
+          {
+            "code": "missing",
+            "quote": "云底下那几格也一并报平安吧"
+          }
+        ]
       },
       "hybrid": {
         "actual": [
-          "scope"
-        ],
-        "hits": 0,
-        "extra": [
-          "scope"
-        ],
-        "missing": [
           "missing"
         ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
         "quotes": 1,
-        "exact": false,
+        "exact": true,
         "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
         "outside": [],
         "status": 200,
@@ -391,9 +404,9 @@
         "responseOk": true,
         "risks": [
           {
-            "code": "scope",
+            "code": "missing",
             "quote": "云底下那几格也一并报平安吧",
-            "origin": "模型"
+            "origin": "规则"
           }
         ]
       }
@@ -426,45 +439,41 @@
         ]
       },
       "rules": {
-        "actual": [],
-        "hits": 0,
-        "extra": [],
-        "missing": [
-          "cause"
-        ],
-        "quotes": 0,
-        "exact": false,
-        "rewrite": "",
-        "outside": [],
-        "risks": []
-      },
-      "hybrid": {
         "actual": [
-          "scope",
           "cause"
         ],
         "hits": 1,
-        "extra": [
-          "scope"
-        ],
+        "extra": [],
         "missing": [],
-        "quotes": 2,
-        "exact": false,
-        "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "",
         "outside": [],
-        "status": 200,
-        "attempts": 1,
-        "responseOk": true,
         "risks": [
           {
-            "code": "scope",
-            "quote": "盘龙江口这抹新绿",
-            "origin": "模型"
-          },
+            "code": "cause",
+            "quote": "功劳要记在截污工程账上"
+          }
+        ]
+      },
+      "hybrid": {
+        "actual": [
+          "cause"
+        ],
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
+        "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
+        "outside": [],
+        "status": 0,
+        "responseOk": false,
+        "risks": [
           {
             "code": "cause",
             "quote": "功劳要记在截污工程账上",
-            "origin": "模型"
+            "origin": "规则"
           }
         ]
       }
@@ -492,17 +501,22 @@
         "risks": []
       },
       "rules": {
-        "actual": [],
-        "hits": 0,
-        "extra": [],
-        "missing": [
+        "actual": [
           "scope"
         ],
-        "quotes": 0,
-        "exact": false,
+        "hits": 1,
+        "extra": [],
+        "missing": [],
+        "quotes": 1,
+        "exact": true,
         "rewrite": "",
         "outside": [],
-        "risks": []
+        "risks": [
+          {
+            "code": "scope",
+            "quote": "国考这关也就过了"
+          }
+        ]
       },
       "hybrid": {
         "actual": [
@@ -521,8 +535,8 @@
         "risks": [
           {
             "code": "scope",
-            "quote": "卫星上绿斑散了",
-            "origin": "模型"
+            "quote": "国考这关也就过了",
+            "origin": "规则"
           }
         ]
       }
@@ -586,19 +600,18 @@
         "exact": true,
         "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
         "outside": [],
-        "status": 200,
-        "attempts": 1,
-        "responseOk": true,
+        "status": 0,
+        "responseOk": false,
         "risks": [
           {
             "code": "scope",
-            "quote": "卫星未见水华",
-            "origin": "规则与模型"
+            "quote": "断面水质已达标",
+            "origin": "规则"
           },
           {
             "code": "missing",
-            "quote": "断面水质已达标",
-            "origin": "规则与模型"
+            "quote": "卫星未见水华",
+            "origin": "规则"
           }
         ]
       }
@@ -713,31 +726,22 @@
       },
       "hybrid": {
         "actual": [
-          "scope",
           "missing"
         ],
         "hits": 1,
-        "extra": [
-          "scope"
-        ],
+        "extra": [],
         "missing": [],
-        "quotes": 2,
-        "exact": false,
+        "quotes": 1,
+        "exact": true,
         "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
         "outside": [],
-        "status": 200,
-        "attempts": 1,
-        "responseOk": true,
+        "status": 0,
+        "responseOk": false,
         "risks": [
-          {
-            "code": "scope",
-            "quote": "雨季云遮缺测的地方全都没有水华",
-            "origin": "模型"
-          },
           {
             "code": "missing",
             "quote": "雨季云遮缺测的地方全都没有水华",
-            "origin": "规则与模型"
+            "origin": "规则"
           }
         ]
       }
@@ -865,31 +869,22 @@
       },
       "hybrid": {
         "actual": [
-          "scope",
           "cause"
         ],
         "hits": 1,
-        "extra": [
-          "scope"
-        ],
+        "extra": [],
         "missing": [],
-        "quotes": 2,
-        "exact": false,
+        "quotes": 1,
+        "exact": true,
         "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
         "outside": [],
-        "status": 200,
-        "attempts": 1,
-        "responseOk": true,
+        "status": 0,
+        "responseOk": false,
         "risks": [
-          {
-            "code": "scope",
-            "quote": "牛栏江补水是水华消退的唯一原因",
-            "origin": "模型"
-          },
           {
             "code": "cause",
             "quote": "牛栏江补水是水华消退的唯一原因",
-            "origin": "规则与模型"
+            "origin": "规则"
           }
         ]
       }
@@ -1000,9 +995,8 @@
         "exact": true,
         "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
         "outside": [],
-        "status": 200,
-        "attempts": 1,
-        "responseOk": true,
+        "status": 0,
+        "responseOk": false,
         "risks": []
       }
     },
@@ -1088,9 +1082,8 @@
         "exact": true,
         "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
         "outside": [],
-        "status": 200,
-        "attempts": 1,
-        "responseOk": true,
+        "status": 0,
+        "responseOk": false,
         "risks": []
       }
     },
@@ -1221,28 +1214,18 @@
         "risks": []
       },
       "hybrid": {
-        "actual": [
-          "scope"
-        ],
+        "actual": [],
         "hits": 0,
-        "extra": [
-          "scope"
-        ],
+        "extra": [],
         "missing": [],
-        "quotes": 1,
-        "exact": false,
+        "quotes": 0,
+        "exact": true,
         "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
         "outside": [],
         "status": 200,
         "attempts": 1,
         "responseOk": true,
-        "risks": [
-          {
-            "code": "scope",
-            "quote": "断面总磷缺测时应另查原始月报",
-            "origin": "模型"
-          }
-        ]
+        "risks": []
       }
     }
   ]
