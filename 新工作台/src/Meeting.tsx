@@ -104,7 +104,13 @@ export function LakeWorkspace({lake,delivery,onUnsaved,review}:{lake:ReturnType<
   const frame=Math.min(date??info.frames.length-1,info.frames.length-1)
   const cx:Context={info,catalog,rows,visible:rows,selected,frame,selection:info.runId+'?',totals:info.totals,
     view:{...meetingView(info.runId),filter:{},cell:selected.id,frame},choose:select,retry:lake.retry,switchRun:lake.retry,
-    change:patch=>{if(patch.cell)select(patch.cell);if(patch.frame!=null)seek(patch.frame)}}
+    change:patch=>{
+      if(patch.cell)select(patch.cell)
+      if(patch.frame!=null)seek(patch.frame)
+      if(patch.cell&&patch.frame!=null)requestAnimationFrame(()=>{
+        document.querySelector('.dc-grid')?.scrollIntoView({block:'start'})
+      })
+    }}
   return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} onOpenData={review}/>
 }
 

@@ -45,7 +45,12 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate}
   const start=issue?draft.indexOf(issue.quote):-1
   const next=boundedCorrection(lock)
   const details=riskDetails(lock)
-  const target=lock.sources.find(s=>s.title===(issue?.code==='missing'?'待补查林格':'首达后回落'))?.targets.at(-1)
+  const missing=issue?.code==='missing'
+  const target=lock.sources.find(s=>s.title===(missing?'巡湖补查':'格网结局'))?.targets.find(t=>{
+    const cell=lock.snapshot.cells.find(c=>c.id===t.cell)
+    if(!cell)return false
+    return missing?cell.level[t.frame]===null:'rebound' in cell&&cell.rebound===t.frame+1
+  })
   return <section className="brief-insights" aria-label="语义审读">
     <header>
       <h4>已核查 {rows.length} 句 · 语义提示 {issues.length} 项</h4>
@@ -61,7 +66,7 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate}
         <p>{start>=0?<>{draft.slice(0,start)}<mark>{issue.quote}</mark>{draft.slice(start+issue.quote.length)}</>:draft}</p>
         <p>{details[issue.code]}</p>
         {target&&(issue.code==='continuity'||issue.code==='missing')&&<button type="button" onClick={()=>locate(target.cell,target.frame)}>
-          查看 {target.cell} 第 {lock.snapshot.frames[target.frame].step} 期 <ArrowUpRight size={15}/>
+          查看 {target.cell} · {lock.snapshot.frames[target.frame].start.slice(0,7)} <ArrowUpRight size={15}/>
         </button>}
       </div>
     </div>:!pending&&<p>尚未定位到明确的风险片段，请结合下方逐句结果复核。</p>}
