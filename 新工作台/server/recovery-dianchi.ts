@@ -68,7 +68,14 @@ export async function loadDianchi(root:string,folder='dianchi'){
 }
 
 function summary(rows:DianchiCell[]){
-  const totals=summarize(rows)
+  // Preserve one-based observation positions in the response, use elapsed months for the curve.
+  const totals=summarize(rows.map(c=>{
+    if(c.decline===null)return c
+    const elapsed=c.confirm===null?null:c.confirm-c.decline
+    const missing=c.level.findIndex((v,i)=>i>=c.decline!+1&&v===null)
+    const possible=missing<0?elapsed:Math.min(missing+1-c.decline,elapsed??Infinity)
+    return {...c,confirm:elapsed,possible}
+  }))
   return {...totals,rain:0,declineRain:0,missingSoils:0,valid:rows.reduce((n,c)=>n+c.valid,0),missing:rows.reduce((n,c)=>n+c.missing,0)}
 }
 
