@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useState,useRef} from 'react'
 import {Download,ShieldCheck} from 'lucide-react'
 import {dependencies,version} from '../package.json'
 import {downloadText} from './assessment-export'
@@ -86,9 +86,12 @@ function LocalFile({kind,zip}:{kind:keyof typeof materials;zip:string}){
   </label>
 }
 
-export default function ComplianceCenter({onModels}:{
+export default function ComplianceCenter({onModels,showEvaluation}:{
+  showEvaluation?:boolean
   data?:Dashboard|null;report?:AssessmentReport|null;onModels:()=>void
 }){
+  const evaluation=useRef<HTMLHeadingElement>(null)
+  useEffect(()=>{if(showEvaluation)evaluation.current?.scrollIntoView({block:'start'})},[showEvaluation])
   const [work,setWork]=useState('')
   const [team,setTeam]=useState('')
   const [direction,setDirection]=useState('人工智能+公共应用')
@@ -117,7 +120,7 @@ export default function ComplianceCenter({onModels}:{
       </div>
     </article>
     <article className="sheet-card">
-      <h3>审稿对照与试用</h3>
+      <h3 ref={evaluation}>审稿对照与试用</h3>
       <p>{legacy?'金沙江历史对照，滇池尚待独立评测。':'构造样本，仅说明本批次结果。'}{editorial.cases.length} 句，按风险项计数。</p>
       <table><thead><tr><th>方法</th><th>命中 / 参考</th><th>漏报</th><th>误报</th></tr></thead>
         <tbody>{editorial.groups.map(row=><tr key={row.arm}><td>{row.arm==='model'?'模型':row.arm==='rules'?'规则':'组合'}</td><td>{row.hits} / {row.expected}</td><td>{row.missed}</td><td>{row.falsePositives}</td></tr>)}</tbody></table>

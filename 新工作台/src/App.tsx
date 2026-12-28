@@ -32,6 +32,7 @@ export default function App(){
   const [agent,toggle]=useState(()=>new URLSearchParams(location.search).get('assistant')==='1')
   const [demo,guide]=useState(()=>new URLSearchParams(location.search).get('demo')||'')
   const [pending,guard]=useState(''),[busy,wait]=useState(false),[cloud,authorize]=useState(false)
+  const [showEvaluation,evaluate]=useState(false)
   const [river,choose]=useState('panlongjiang')
   const [years,setYears]=useState({year:2025,base:2018})
   const content=useRef<HTMLElement>(null)
@@ -84,7 +85,10 @@ export default function App(){
     finally{wait(false)}
   }
   return <div className="dc-app">
-    {demo&&<Suspense fallback={null}><Guide compact={demo==='compact'} onClose={()=>{guide('');const url=new URL(location.href);url.searchParams.delete('demo');history.replaceState(null,'',url)}} onStep={step=>go(step==='overview'?1:step==='models'||step==='delivery'?3:0)}/></Suspense>}
+    {demo&&<Suspense fallback={null}><Guide compact={demo==='compact'} onClose={()=>{guide('');const url=new URL(location.href);url.searchParams.delete('demo');history.replaceState(null,'',url)}} onStep={step=>{
+      evaluate(step==='models')
+      go(step==='overview'?1:step==='models'||step==='delivery'?3:0)
+    }}/></Suspense>}
     <header className="dc-head">
       <h1><Waves/>滇池<span>河湖生态智能评估</span></h1>
       <nav aria-label="主导航">{tabs.map(([title,short,Icon],i)=><button key={title} aria-label={title} aria-current={page===i?'page':undefined} onClick={()=>go(i)}><Icon size={17}/><span>{title}</span><b>{short}</b></button>)}</nav>
@@ -104,7 +108,7 @@ export default function App(){
             {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} onUnsaved={guard} review={()=>go(0)}/>}
             {page===1&&<Years years={years} lake={lake} station={river} onStation={choose}/>}
             {page===2&&<Monitoring/>}
-            {page===3&&<Compliance onModels={()=>content.current?.scrollTo(0,0)}/>}
+            {page===3&&<Compliance showEvaluation={showEvaluation} onModels={()=>{evaluate(false);content.current?.scrollTo(0,0)}}/>}
           </Suspense>
         </div>
       </main>
