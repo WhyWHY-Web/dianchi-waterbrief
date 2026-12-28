@@ -1,0 +1,114 @@
+{
+  "source": "滇池断面登记及公开月报",
+  "sections": [
+    {
+      "id": "lake-01",
+      "name": "草海中心",
+      "area": "草海"
+    },
+    {
+      "id": "lake-02",
+      "name": "断桥",
+      "area": "草海"
+    },
+    {
+      "id": "lake-03",
+      "name": "灰湾中",
+      "area": "外海"
+    },
+    {
+      "id": "lake-04",
+      "name": "罗家营",
+      "area": "外海"
+    },
+    {
+      "id": "lake-05",
+      "name": "观音山东",
+      "area": "外海"
+    },
+    {
+      "id": "lake-06",
+      "name": "观音山中",
+      "area": "外海"
+    },
+    {
+      "id": "lake-07",
+      "name": "观音山西",
+      "area": "外海"
+    },
+    {
+      "id": "lake-08",
+      "name": "白鱼口",
+      "area": "外海"
+    },
+    {
+      "id": "lake-09",
+      "name": "海口西",
+      "area": "外海"
+    },
+    {
+      "id": "lake-10",
+      "name": "滇池南",
+      "area": "外海"
+    },
+    {
+      "id": "panlongjiang",
+      "name": "盘龙江",
+      "area": "入湖河道"
+    },
+    {
+      "id": "baoxianghe",
+      "name": "宝象河",
+      "area": "入湖河道"
+    },
+    {
+      "id": "laoyuhe",
+      "name": "捞鱼河",
+      "area": "入湖河道"
+    },
+    {
+      "id": "chuanfanghe",
+      "name": "船房河",
+      "area": "入湖河道"
+    },
+    {
+      "id": "xinyunlianghe",
+      "name": "新运粮河",
+      "area": "入湖河道"
+    }
+  ],
+  "rows": 0,
+  "records": [],
+  "sectionRegister": "https://www.mee.gov.cn/gkml/hbb/bwj/201204/W020140904493567225440.pdf",
+  "units": {
+    "TP": "mg/L",
+    "NH3_N": "mg/L",
+    "CODMn": "mg/L",
+    "Chl_a": "μg/L",
+    "TLI": "1"
+  },
+  "snapshots": [],
+  "lakeReports": [
+    {
+      "month": "2025-01",
+      "publishedAt": "2025-02-25",
+      "sourceUrl": "https://www.mee.gov.cn/hjzl/shj/dbsszyb/202502/W020250225574855032854.pdf",
+      "conditions": {
+        "草海": "良好",
+        "外海": "轻度污染",
+        "全湖": "轻度污染"
+      },
+      "trophic": "轻度富营养"
+    }
+  ],
+  "diversions": [
+    {
+      "name": "牛栏江补水",
+      "period": "投运五年累计",
+      "approximateM3": 2800000000,
+      "publishedAt": "2018-12-29",
+      "sourceUrl": "https://www.ynce.gov.cn/html/181229/8662.html"
+    }
+  ],
+  "interpretation": "缺测未补值。分湖汇总不分摊到具体断面，累计补水不拆分至各年，FAI 不代表水质类别。"
+}
