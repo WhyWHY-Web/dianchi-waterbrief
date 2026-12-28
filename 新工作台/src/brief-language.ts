@@ -4,13 +4,22 @@ import type {BriefLock} from './brief-editions.ts'
 
 export type RiskCode=keyof typeof riskLabels
 export type Insight=LanguageRisk&{origin:'规则'|'模型'|'规则与模型'}
-export const prosePattern=/整体|全面|局部|态势|走出|阴霾|成效|焕发|努力|得益|治理|好转|向好|大部分|稳固|加速|不可逆|缓过来|差不多|放心|改善|显效|功劳|基本|稳中|回暖|见效|明显/
+export const prosePattern=/水华|蓝藻|云遮|反弹|国考|达标|根治|全湖|整体|全面|局部|态势|走出|阴霾|成效|焕发|努力|得益|治理|好转|向好|大部分|稳固|加速|不可逆|缓过来|差不多|放心|改善|显效|功劳|基本|稳中|回暖|见效|明显/
 
 export function languageEvidence(lock:BriefLock){
   return lock.sources.map(s=>({id:s.id,text:s.source}))
 }
 
+function missingNote(lock:BriefLock){
+  return lock.sources.find(s=>s.title==='巡湖补查')?.source??'缺测应保留为空。'
+}
 export function riskDetails(lock:BriefLock){
+  if(lock.snapshot.schema==='dianchi-brief-1')return {
+    scope:'只说明已观测的湖湾或岸带，表层变化不能替代断面水质。',
+    continuity:lock.sources[1].source,
+    missing:missingNote(lock),
+    cause:'同期变化无法证明任何一项工程是唯一成因。',
+  }
   const {name,totals}=lock.snapshot
   return {
     scope:`${name}有 ${totals.judged} 个可判林格，只跟踪其中持续降绿的 ${totals.declined} 格，不能外推整片林区。`,
@@ -27,6 +36,10 @@ export function ruleSpans(rows:ClaimRow[],hasGaps:boolean):LanguageRisk[]{
     if(!hits.has(code)&&text.trim().length>=2)hits.set(code,text.slice(0,100))
   }
   for(const row of rows){
+    if(row.lakeRisks){
+      for(const risk of row.lakeRisks)mark(risk==='quality'?'scope':risk,row.text)
+      continue
+    }
     const {claim,negated}=row.understanding
     if(negated||row.verdict==='支持'||/不能|不可据|并非|不等于|不代表|不足以|不意味着|无法|不应|尚无|未必|没有证据|有待核实/.test(row.text))continue
     if(['extent_overclaim','unit_overclaim'].includes(claim))mark('scope',row.text)
@@ -47,7 +60,7 @@ export function combineSpans(rows:ClaimRow[],lock:BriefLock,result?:LanguageRevi
   const gaps=!!lock.checklist.length
   const rules=ruleSpans(rows,gaps)
   return (Object.keys(riskLabels) as RiskCode[]).flatMap<Insight>(code=>{
-    if(code==='missing'&&!gaps)return []
+    if(code==='missing'&&!gaps&&!rows.some(r=>r.lakeRisks?.includes('missing')))return []
     const r=rules.find(x=>x.code===code)
     const m=result?.risks.find(x=>x.code===code&&rows.some(row=>
       (x.quote.includes(row.text)||row.text.includes(x.quote)||x.quote.split(/[，。；]/).some(p=>p.length>=2&&row.text.includes(p)))&&
