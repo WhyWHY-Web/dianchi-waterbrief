@@ -71,6 +71,21 @@ assert.deepEqual(report.filter(r=>!r.passed),[])
 if(process.argv.includes('--report'))await writeFile(new URL('../src/data/ai-eval-report.json',import.meta.url),JSON.stringify({
   generatedAt:new Date().toISOString(),totalQuestions:40,method:'构造格网与空月报下的固定回归，不代表实地观测或独立盲测。',metrics,cases:report},null,2)+'\n')
 
+// A short follow-up can use a single selected forest cell, never an unscoped pronoun.
+const archived=recoveryService(fileURLToPath(new URL('../data/',import.meta.url)),()=>assert.fail('意外写入'),false)
+const shigu=(await archived.catalog()).primary.find(p=>p.area==='shigu'&&p.start==='2021-11'&&p.end==='2022-01')
+const historical=(prompt,cell,history=[])=>runEcologyAgent({
+  prompt,phase:'plan',history,study:{recovery:{page:'meeting',runId:shigu.runId,where:'status=drop',selection:shigu.runId+'?status=drop',frame:shigu.lastFrame,cell}}
+},{stations:[],recovery:async()=>archived})
+const older=await historical('R16C10 呢？','R16C11')
+const current=await historical('它呢？','R19C14',[{forest:older.forest.context,prompt:'R16C10 呢？'}])
+assert.match(current.answer,/R19C14/)
+assert.doesNotMatch(current.answer,/R16C10/)
+assert.equal((await answerFromEvidence('它呢？',current,true,new AbortController().signal)).answer,current.answer)
+assert.match((await historical('它呢？',undefined)).answer,/请补充/)
+assert.match((await ask('它呢？',{study:{recovery:{runId:lake.info.runId,cell:'R01C01'}}})).answer,/请补充/)
+console.log('历史林格切换与缺少指代的追问已核。')
+
 // The historical suite requires the separately maintained legacy source tree.
 if(process.argv.includes('--legacy')){
 const sourceData = fileURLToPath(new URL('../../系统/data/', import.meta.url))

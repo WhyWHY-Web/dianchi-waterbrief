@@ -356,6 +356,7 @@ export function selectedEvidence(reply:AgentReply):SelectedEvidence[]{
 
 export async function answerFromEvidence(question:string,reply:AgentReply,enabled:boolean,signal:AbortSignal):Promise<AgentReply>{
   const clarify=localQuestion(question,reply.forest?.traces[0]?.id)
+  if(clarify&&reply.forest?.traces.length===1&&/^它呢[？?。]?$/.test(question.trim()))return reply
   if(clarify)return {...clarify,mode:'local',evidence:[]}
   const fallback=(notice?:string):AgentReply=>({...reply,aiNotice:notice})
   if(!reply.evidence.length&&reply.answer.trim()&&!reply.results?.length&&!reply.forest)return fallback()
