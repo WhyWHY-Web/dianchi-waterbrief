@@ -84,7 +84,7 @@ export type LakeCell=ResultCell & {coverage?:number[];sector?:string;ndvi?:(numb
 export type LakeInfo=RunInfo & {sample?:boolean;ruleVersion?:string}
 export function useLake(area='dianchi'){
   const [rev,reload]=useState(0)
-  const catalog=useRecovery<Catalog>('/api/recovery/catalog?area='+area,undefined,rev)
+  const catalog=useRecovery<Catalog>('/api/recovery/catalog?area=dianchi',undefined,rev)
   const meta=catalog.value?.areas.find(a=>a.area===area)
   const id=meta?.defaultRun
   const info=useRecovery<LakeInfo>(id?root(id):null,id,rev)

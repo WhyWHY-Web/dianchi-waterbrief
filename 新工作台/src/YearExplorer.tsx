@@ -293,3 +293,71 @@ export default function YearExplorer(props:Props){
     return <Feedback error={{message:'站点或年度档案不完整，请重新读取。'}} retry={retry}/>
   return <Explorer {...props} history={value} mode={mode}/>
 }
+
+import {useLake} from './Meeting'
+import {ForecastPane} from './ForecastPane'
+const Basin=lazy(()=>import('./TerrainMap').then(m=>({default:m.LakeTerrain})))
+const rivers=[['panlongjiang','盘龙江'],['baoxianghe','宝象河'],['laoyuhe','捞鱼河'],['chuanfanghe','船房河'],['xinyunlianghe','新运粮河']]
+const dates=Array.from({length:11},(_,i)=>2015+i)
+type Monthly={month:string;sectionId:string;TP:number|null;sourceUrl?:string;waterClass?:string}
+function mean(values:(number|null|undefined)[]){
+  const valid=values.filter((v):v is number=>typeof v==='number'&&Number.isFinite(v))
+  return valid.length?valid.reduce((sum,x)=>sum+x,0)/valid.length:null
+}
+export function LakeYears({lake,station,onStation}:{lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void}){
+  const shore=useLake('shore')
+  const water=useRecovery<{records?:Monthly[]}>('/api/water-quality')
+  const rain=useRecovery<{snapshot?:{stations:{name:string;recent:{date:string;element:string;value:number}[]}[]}}>('/api/live/observations')
+  const [year,setYear]=useState(2025)
+  const [base,setBase]=useState(2018)
+  const series=water.value?.records??[]
+  const sites=Array.from(new Set(series.map(r=>r.sectionId)))
+  const records=series.filter(r=>r.sectionId===station)
+  const bank=shore.rows?.filter(c=>c.sector===station)??[]
+  const calendar=shore.info?.frames.map(p=>p.start.slice(0,7))??[]
+  const pair=(a:number,b:number)=>bank.flatMap(c=>calendar.flatMap((date,i)=>{
+    if(+date.slice(0,4)!==a)return []
+    const j=calendar.indexOf(b+date.slice(4))
+    const left=c.ndvi?.[i],right=c.ndvi?.[j]
+    return left!=null&&right!=null?[[left,right]]:[]
+  }))
+  const common=pair(base,year)
+  const stationRain=rain.value?.snapshot?.stations.find(s=>/昆明|KUNMING/i.test(s.name))?.recent??[]
+  const charts=[
+    {name:'水华频次',unit:'%',digits:1,values:dates.map(()=>null),empty:'缺少校准的水华阈值，FAI 相对高值不能当作水华次数。'},
+    {name:'岸带 NDVI',unit:'',digits:5,values:dates.map(y=>mean(bank.flatMap(c=>calendar.map((d,i)=>d.startsWith(String(y))?c.ndvi?.[i]:null)))),empty:'所选区域缺少岸带有效读数。'},
+    {name:'总磷月报均值',unit:'mg/L',digits:3,values:dates.map(y=>mean(records.filter(r=>r.month.startsWith(String(y))).map(r=>r.TP))),empty:'尚无对应断面的总磷月报。'},
+    {name:'昆明站年降雨',unit:'mm',digits:1,values:dates.map(y=>{
+      const obs=stationRain.filter(r=>r.element==='PRCP'&&r.date.startsWith(String(y)))
+      return new Set(obs.map(r=>r.date)).size===(y%4===0?366:365)&&obs.every(r=>Number.isFinite(r.value))?obs.reduce((s,r)=>s+r.value,0):null
+    }),empty:'尚无完整逐日降雨，未计算年累计。'},
+  ]
+  return <>
+    <div className="dc-row"><select aria-label="入湖河道或断面" value={station} onChange={e=>onStation(e.target.value)}>
+      {rivers.map(([id,name])=><option value={id} key={id}>{name}</option>)}
+      {sites.filter(id=>!rivers.some(r=>r[0]===id)).map(id=><option key={id}>{id}</option>)}</select>
+      <label>对照年 <select value={base} onChange={e=>setBase(+e.target.value)}>{dates.map(y=><option key={y}>{y}</option>)}</select></label>
+      <label>查看年 <select value={year} onChange={e=>setYear(+e.target.value)}>{dates.map(y=><option key={y}>{y}</option>)}</select></label>
+    </div>
+    <p>{base} 与 {year} 年岸带同格同月对比 · {common.length?common.length+' 对，NDVI 均值 '+mean(common.map(r=>r[0]))?.toFixed(5)+' → '+mean(common.map(r=>r[1]))?.toFixed(5):'缺少共同有效观测。'}</p>
+    <div className="dc-trends">{charts.map(({name,unit,digits,values,empty})=>{
+      const nums=values.filter((n):n is number=>n!==null)
+      const lo=Math.min(0,...nums),hi=Math.max(0,...nums)
+      const y=(v:number)=>104-86*(v-lo)/(hi-lo||1)
+      return <section className="dc-paper" key={name}>
+        <div className="dc-row"><h3>{name}</h3><strong>{year} · {values[year-2015]?.toFixed(digits)??'缺测'} {unit}</strong></div>
+        {!nums.length?<p>{empty}</p>:<svg viewBox="0 0 356 137" aria-label={name}>
+          <path d={'M23 '+y(0)+' H335'} stroke="#9badab"/>
+          {values.map((v,i)=><g key={i} transform={'translate('+(28+30*i)+' 0)'} onClick={()=>setYear(2015+i)}>
+            <rect x="-14" width="28" height="112" fill={year===2015+i?'#dff1e9':'transparent'}/>
+            {v!=null&&<><title>{2015+i} · {v.toFixed(digits)} {unit}</title><line x1="0" x2="0" y1={y(0)} y2={y(v)} stroke="#177c73" strokeWidth="9"/><circle cy={y(v)} r="3" fill="#135c50"/></>}
+            {i%2===0&&<text textAnchor="middle" y="128" fontSize="12" fill="#365759">{2015+i}</text>}</g>)}</svg>}
+      </section>
+    })}</div>
+    <details className="dc-paper"><summary>查看 {year} 年断面月报与来源</summary>{Array.from({length:12},(_,i)=>{
+      const month=year+'-'+String(i+1).padStart(2,'0'),r=records.find(r=>r.month===month)
+      return <p key={month}>{month}　总磷 {r?.TP?.toFixed(3)??'缺测'} mg/L　水质 {r?.waterClass??'缺测'}　{r?.sourceUrl?.startsWith('https://')&&<a href={r.sourceUrl} target="_blank" rel="noreferrer">月报原件</a>}</p>
+    })}</details>
+    <Suspense fallback={<p>正在准备地形…</p>}><Basin/></Suspense><ForecastPane/>
+  </>
+}
