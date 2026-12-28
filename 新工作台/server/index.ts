@@ -15,7 +15,6 @@ import { dirname, extname, join, resolve } from "node:path";
 import { archiveCatalog, readArchive } from "./archives.ts";
 import { readFloodReplay, readFloodSeries } from "./flood.ts";
 import { getEngineeringCatalog } from "./operations.ts";
-import { sections as waterSections, snapshots as waterSnapshots } from "../data/water-quality/reports.ts";
 import { EcologyInputError, climateReconciliation, ledgerSeries, ecologyOptions, ecologyRsei, ecologyRseiSeries, ecologyRseiLayer, ecologyRseiPair } from "./ecology.ts";
 import { createWorkflow, readJsonBody, WorkflowError } from "./workflow.ts";
 import { researchClimate } from "./workflow-core.ts";
@@ -41,6 +40,7 @@ const sourceRoot = process.env.JINSHA_WORKBENCH_SOURCE || fileURLToPath(new URL(
 const sourceData = join(sourceRoot, "data");
 const frontDist = join(workbenchRoot, "dist");
 const newData = join(workbenchRoot, "data");
+const readWaterQuality = async () => JSON.parse(await readFile(join(newData,"dianchi-water-quality.json"),"utf8"));
 const port = Number(process.env.JINSHA_WORKBENCH_PORT || 8732);
 const webAccess = createWebAccess(process.env,port);
 const host = webAccess.host;
@@ -587,13 +587,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     return;
   }
   if (path === "/api/water-quality") {
-    reply(request, response, 200, {
-      source:"四川省生态环境厅 · 国考断面水质统计表",
-      sections:waterSections,
-      snapshots:waterSnapshots,
-      rows:waterSections.length * waterSnapshots.length,
-      interpretation:"按报告期发布的断面类别",
-    });
+    reply(request, response, 200, await readWaterQuality());
     return;
   }
   if (path === "/api/flood/replay") {
@@ -761,8 +755,8 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
   const archive = await getJson<ExpandedRiverArchive>(join(newData, "rivers.source.json")).catch(() => null);
   const floodArchive = await readFloodReplay(newData).catch(() => null);
   const catalog = [...dataCatalog(data, ndvi, archive), ...await archiveCatalog(newData)];
-  catalog.push({ id:"water-quality", label:"国考断面水质类别", rows:waterSections.length * waterSnapshots.length,
-    unit:"条", startYear:2022, endYear:2024, source:"四川省生态环境厅", kind:"公开监测报告" });
+  catalog.push({ id:"water-quality", label:"国考断面水质类别", rows:(await readWaterQuality()).rows,
+    unit:"条", startYear:2015, endYear:2025, source:"滇池断面登记及公开月报", kind:"公开监测报告" });
   if (floodArchive) {
     catalog.push({ id:"daily-discharge", label:"历史日流量", rows:floodArchive.rows, unit:"条",
       startYear:Number(floodArchive.start.slice(0,4)), endYear:Number(floodArchive.end.slice(0,4)),
