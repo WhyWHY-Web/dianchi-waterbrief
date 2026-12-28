@@ -180,7 +180,7 @@ const map = {
   terrainSource: "Terrarium 高程瓦片",
   imagerySource: "本地卫星影像档案",
   riverSource: "本地水系档案 · DEM D8 与站点约束",
-  basinSource: "原始流域边界档案",
+  basinSource: "HydroBASINS 模型分水岭",
 };
 
 function dataCatalog(
@@ -287,8 +287,8 @@ async function sendFile(
 }
 
 const sourceAssets: Record<string, string> = {
-  ...Object.fromEntries(['manifest.json',...['shigu','gangtuo','xiluodu'].flatMap(id=>[id+'-imagery.webp',id+'-elevation.png'])]
-    .map(file=>['/nearby/v1/'+file,join(frontDist,'nearby','v1',file)])),
+  ...Object.fromEntries(['manifest.json',...['caohai','haigeng','laoyuhe'].flatMap(id=>[id+'-imagery.webp',id+'-elevation.png'])]
+    .map(file=>['/nearby/v1/'+file,join(workbenchRoot,'public','nearby','v1',file)])),
   ...Object.fromEntries([...trialTemplateFiles,recomputeFile].map(file=>['/trial/'+encodeURIComponent(file),join(frontDist,'trial',file)])),
   "/assets/source/satellite-3d.jpg": join(newData, "source-assets", "satellite-3d.jpg"),
   "/assets/source/satellite-3d-hd.jpg": join(newData, "source-assets", "satellite-3d-hd.jpg"),
@@ -315,42 +315,12 @@ function sourceTile(path: string) {
 
 async function layers(request: IncomingMessage, response: ServerResponse, url: URL) {
   const path = url.pathname;
-  if (path === "/api/layers/basin") {
-    if (!(await sendFile(request, response, join(sourceData, "basin", "jinsha_basin.geojson"), 300))) {
-      reply(request, response, 404, { error: "原始流域边界暂不可用" });
-    }
-    return true;
-  }
-  if (path === "/api/layers/expanded-rivers") {
-    const detail = url.searchParams.get("detail") || "all";
-    if (detail !== "all" && detail !== "major") {
-      reply(request, response, 400, { error: "河网范围须为 all 或 major" });
-      return true;
-    }
-    const filename = detail === "major" ? "rivers-major.geojson" : "rivers.geojson";
-    const delivered = await sendFile(request, response, join(newData, filename), 300);
-    if (!delivered) reply(request, response, 404, { error: "扩展河网数据尚未导入" });
-    return true;
-  }
-  if (path === "/api/layers/river-network") {
-    const [{ rivers }, mainstem] = await Promise.all([
-      getJson<{ rivers: RiverLine[] }>(join(sourceData, "hydro.json")),
-      getJson<{ features: RiverReach[] }>(join(newData, "river-mainstem.geojson")).catch(() => null),
-    ]);
-    const mainReaches = (mainstem?.features ?? []).map(reach => ({
-      ...reach,
-      id: "hyriv-" + reach.properties.id,
-      properties: { ...reach.properties, name: "金沙江", level: reach.properties.order, role: "main", source: "HydroRIVERS v1.0" },
-    }));
-    reply(request, response, 200, {
-      type: "FeatureCollection",
-      features: [...mainReaches, ...rivers.flatMap((river, index) => river.p.length < 2 || (mainReaches.length && index === 0) ? [] : [{
-        type: "Feature", id: index + 1,
-        properties: { id: index + 1, name: river.nm, level: river.lvl, role: index === 0 ? "main" : "tributary" },
-        geometry: { type: "LineString", coordinates: river.p },
-      }])],
-    }, contentTypes[".geojson"]);
-    return true;
+  const file = path==="/api/layers/basin" ? "dianchi-basin.geojson"
+    : path==="/api/layers/river-network" ? "dianchi-named.geojson"
+    : path==="/api/layers/expanded-rivers" ? "dianchi-rivers.geojson" : null
+  if(file){
+    if(!await sendFile(request,response,join(newData,file),300))reply(request,response,404,{error:"滇池图层尚未导入"})
+    return true
   }
   return false;
 }
