@@ -1,12 +1,12 @@
 {
-  "version": "jinsha-nearby-v1",
-  "preparedAt": "2026-12-03T10:38:34.713221+00:00",
+  "version": "dianchi-nearby-v1",
+  "preparedAt": "2026-12-28T04:44:22.721670+00:00",
   "crs": "EPSG:3857; bounds and cameras in EPSG:4326",
   "imageryYear": 2024,
   "imageryResolution": "10 m source sampling; horizontal accuracy not independently verified",
   "elevationResolution": "SRTM and other Mapzen open data; z12 delivery grid, not a new measurement",
   "heightDatum": "Mapzen Terrarium source datum; not independently surveyed",
-  "cameraNote": "Registry station coordinates, not surveyed photographic camera positions",
+  "cameraNote": "Approximate AOI centres, not surveyed photographic camera positions",
   "imageryAttribution": "EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)",
   "license": "CC BY-NC-SA 4.0",
   "licenseUrl": "https://cloudless.eox.at/license-non-commercial",
@@ -15,427 +15,397 @@
   "elevationLicenseUrl": "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
   "packages": [
     {
-      "id": "gangtuo",
-      "name": "岗拖",
+      "id": "caohai",
+      "name": "草海",
       "center": [
-        98.6,
-        31.8
+        102.65,
+        24.99
       ],
       "imagery": {
-        "file": "gangtuo-imagery.webp",
+        "file": "caohai-imagery.webp",
         "zoom": 14,
-        "x": 12678,
-        "y": 6663,
-        "count": 4,
+        "x": 12862,
+        "y": 7015,
+        "count": 3,
         "bounds": [
-          98.5693359375,
-          31.746854162921395,
-          98.6572265625,
-          31.82156451492074
+          102.6123046875,
+          24.96614015991296,
+          102.67822265625,
+          25.02588406324482
         ],
-        "sha256": "f245879988871fd47d53baf9900b4889bdba7044fd6f65b2b44b94b31e1d95c1",
-        "bytes": 136826,
+        "sha256": "7a5ffd533e60042c734b14ca4c7544cfd5628e71d878b9ca49224746a5f58a30",
+        "bytes": 138744,
         "sources": [
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6663/12678.jpg",
-            "sha256": "6b5c304c1f7fb74434765d464c726a75d1663a8e46703fc763f11d67943ab5d0",
-            "bytes": 14240
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7015/12862.jpg",
+            "sha256": "8bd440ab1273c5917f376de24b7dd5afd0eca2427a3c80c8caa91a44915cb084",
+            "bytes": 18425
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6664/12678.jpg",
-            "sha256": "856bfd4fef735d87202285dbf2179043936c4ba630348eb89324ae432c9d4ddf",
-            "bytes": 9168
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7016/12862.jpg",
+            "sha256": "b58c1570a1dac9d980200a87f05b2e9d84643748ab1a85685aca0cd7ec80edf4",
+            "bytes": 16847
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6665/12678.jpg",
-            "sha256": "77ac2cce0526e4a5ac97bbd4d4b61e33e20669286cfc88c4a2aedde1ff483d94",
-            "bytes": 8424
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7017/12862.jpg",
+            "sha256": "9e6e7959851d3d34f954221b13cf17ca2c73c39a56bd07168b2279ead9a4fd9f",
+            "bytes": 11874
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6666/12678.jpg",
-            "sha256": "f8c97b8bcb5693b17f0f547178b1758cbd60db1d1326b76ed2f7d076fee20fb4",
-            "bytes": 8629
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7015/12863.jpg",
+            "sha256": "9a61b8160d5ee2e4165bd0586ae002923c69733dfb25b680d8db2e0a58535768",
+            "bytes": 13586
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6663/12679.jpg",
-            "sha256": "46163423b5610be68b348c25e9146e34215683a8d3fcfc9d7eaa21ce72eb1623",
-            "bytes": 10439
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7016/12863.jpg",
+            "sha256": "0603dbe9dcba167d3c3871c21cb7c59d5c6b3f4ab917a96a4af45e4fdd4695f9",
+            "bytes": 9503
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6664/12679.jpg",
-            "sha256": "52ae1e33dc8bb9ce02c567d9edf59987e70c91fcf6e256491bbdaefa60e8a72c",
-            "bytes": 9305
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7017/12863.jpg",
+            "sha256": "5e2bd4efc4b0174d691e39601130dc2b0762034dbaf69a6c52010ba5ea3dd6b8",
+            "bytes": 10159
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6665/12679.jpg",
-            "sha256": "b601ca3c3827e35aa24c0a71c7d6820c988167ccf505211ff9609e2985e19101",
-            "bytes": 7829
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7015/12864.jpg",
+            "sha256": "bdff92e2fc05e4599f81a7e806ea90662101e2869c10ea8f570512b2e5dff4d0",
+            "bytes": 17761
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6666/12679.jpg",
-            "sha256": "a98cd9d4dc89e53156c3d2d7b80fc5c0251781543323cc4049a7868f3c704a16",
-            "bytes": 8173
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7016/12864.jpg",
+            "sha256": "deae6fb2c98eb2bc6e55fe4cac53173f3d73c753afe4f2f931bbdbb3258dacf1",
+            "bytes": 21031
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6663/12680.jpg",
-            "sha256": "ab25021bb50f9fb96dfeaf3d1731ea54bcd4b58255a0cc2912d4e10a93a671e8",
-            "bytes": 8471
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6664/12680.jpg",
-            "sha256": "348a493ed9b965832c2801e18e739714ab1d9dd315042cc3a0778c15686bd26d",
-            "bytes": 11398
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6665/12680.jpg",
-            "sha256": "418bf604b7fcaeeff3d9c2293c7028ca9e6dd5844dd68a97111e13faf00a981b",
-            "bytes": 11064
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6666/12680.jpg",
-            "sha256": "b70521929f36a7531836898a10aa03aee5ebf1b9718bec5692f390121d71eb9a",
-            "bytes": 10641
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6663/12681.jpg",
-            "sha256": "2a425151765230b21d765a6912f0bb31a859984b2f94b368a45fed2ab53d7afa",
-            "bytes": 9480
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6664/12681.jpg",
-            "sha256": "9addcab43d001185356d5cc55c7588a82f4a5048c21fc41b57deac54e9ae9052",
-            "bytes": 11977
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6665/12681.jpg",
-            "sha256": "a984872d7a5da3a240eef6fe50a863edc2948ca13442cdd22d5a7f6c9438db45",
-            "bytes": 15296
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6666/12681.jpg",
-            "sha256": "814cceb230ee230c00f8109a8bf24715726e0b934414737b06ff446867e34aa5",
-            "bytes": 9565
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7017/12864.jpg",
+            "sha256": "f7b185ad3541c8d47a82686a960aeb0c5934c76c19a56dc85acb260ca9dc5afd",
+            "bytes": 20065
           }
         ]
       },
       "elevation": {
-        "file": "gangtuo-elevation.png",
+        "file": "caohai-elevation.png",
         "zoom": 12,
-        "x": 3169,
-        "y": 1666,
-        "count": 2,
+        "x": 3214,
+        "y": 1753,
+        "count": 3,
         "bounds": [
-          98.525390625,
-          31.653381399663985,
-          98.701171875,
-          31.80289258670676
+          102.48046875,
+          24.84656534821974,
+          102.744140625,
+          25.08559889706476
         ],
-        "sha256": "4b62c601b474e442fe04468a677e985d48f29af98df28fbcf6fa2bd12c217928",
-        "bytes": 218192,
+        "sha256": "11b4f5c36ab44daee1b9949490e69762b4d0b051e12a30d5f6cf2232298cdccc",
+        "bytes": 338779,
         "sources": [
           {
-            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3169/1666.png",
-            "sha256": "1272e7a383507a6cf82eeaa9d3c21badf24ce8a0f95684d04a106ed4e2d093ae",
-            "bytes": 56512
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3214/1753.png",
+            "sha256": "d5f70e82274c24e5ff81d84661c292958fe07fed65d9067f56e1ca91d696d014",
+            "bytes": 47283
           },
           {
-            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3169/1667.png",
-            "sha256": "0001c49e8a1fb2238432730f01514c7df981bc654fc0ad1a93ba070dbea2f1c1",
-            "bytes": 61645
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3214/1754.png",
+            "sha256": "ac42e6de8dfdcade30be263bf133409e6a480b0674c59f159ea38324cc5750d0",
+            "bytes": 47959
           },
           {
-            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3170/1666.png",
-            "sha256": "3552ff05b436d95e263d8b73110f8958bef99bac414833e3a60e135ecb828aaa",
-            "bytes": 51387
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3214/1755.png",
+            "sha256": "22f2c1da27dd19b0e0f1e2fdcffb735807ec7473c66159c4b8f75611526bcbb2",
+            "bytes": 39058
           },
           {
-            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3170/1667.png",
-            "sha256": "75497a92d8030116d3f3d41fa46e71beeab7504d812bec50b915ed81c7c3fac8",
-            "bytes": 58028
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3215/1753.png",
+            "sha256": "034de84b524210cd0d233b0593f835eb8001ca36405bc65d9d0e3d70de7a81a9",
+            "bytes": 48300
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3215/1754.png",
+            "sha256": "4877ab15d8fa33f5797658713bc2e4fed0ffd8e03863dddced4d611fb1dbf08d",
+            "bytes": 47938
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3215/1755.png",
+            "sha256": "d2e2e136400c656187ede8343a51aac5b0f887fdddf9203cc8ee7a22670a0ab6",
+            "bytes": 46950
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3216/1753.png",
+            "sha256": "c8def499925155973eec6a970e99530d24e094be17397f8be863fa02d0b1217c",
+            "bytes": 35074
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3216/1754.png",
+            "sha256": "75c38d8ed1f8509c02570dd36b7f09172248d1e0923154a19ff14bb2b189e892",
+            "bytes": 29347
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3216/1755.png",
+            "sha256": "5573c6b6a1b7efdb1d86757535363b3ed207e691188c3293fc2f32a512102e71",
+            "bytes": 12600
           }
         ]
       }
     },
     {
-      "id": "shigu",
-      "name": "石鼓",
+      "id": "haigeng",
+      "name": "海埂北岸",
       "center": [
-        99.98,
-        26.88
+        102.66,
+        24.958
       ],
       "imagery": {
-        "file": "shigu-imagery.webp",
+        "file": "haigeng-imagery.webp",
         "zoom": 14,
-        "x": 12741,
-        "y": 6920,
-        "count": 4,
+        "x": 12863,
+        "y": 7017,
+        "count": 3,
         "bounds": [
-          99.95361328125,
-          26.82407078047018,
-          100.04150390625,
-          26.902476886279814
+          102.63427734375,
+          24.92629476639559,
+          102.7001953125,
+          24.986058021167594
         ],
-        "sha256": "b38471bb27f7f22079a5ab189bb23454226ca782889c3c75ad16e5f5d2cc728b",
-        "bytes": 197892,
+        "sha256": "f21f5520260745b0bf41211187aa6053e0c4318f19f05039b980cbf0b89269d1",
+        "bytes": 99110,
         "sources": [
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6920/12741.jpg",
-            "sha256": "3b449d8d4537e14129015f4e6c64c2452e3a9002bac029e884597cee4b3d5dbb",
-            "bytes": 15232
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7017/12863.jpg",
+            "sha256": "5e2bd4efc4b0174d691e39601130dc2b0762034dbaf69a6c52010ba5ea3dd6b8",
+            "bytes": 10159
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6921/12741.jpg",
-            "sha256": "567fa77188cdbc626c3b93f4e9a4eaa2f99015920636534c674d885b3b4631f6",
-            "bytes": 15929
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7018/12863.jpg",
+            "sha256": "28f8e7e833f6368b169bf874d7f4718ca2ee873de915f9e1d75a82b5601acd63",
+            "bytes": 7961
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6922/12741.jpg",
-            "sha256": "f7ba5f30898706e3476b3a7170875556c2b98edc2ecbfe10a8bcc4dab3ba8532",
-            "bytes": 13299
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7019/12863.jpg",
+            "sha256": "f4a54dbcb5a0f53afe6a86aa1405aaf757875cb331ea8ff116026bfb2f93c864",
+            "bytes": 7563
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6923/12741.jpg",
-            "sha256": "82c8043b066a9e795b17e8d20bea65fe0206e117ad91c6d5a71a7ddb4b7398bc",
-            "bytes": 12180
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7017/12864.jpg",
+            "sha256": "f7b185ad3541c8d47a82686a960aeb0c5934c76c19a56dc85acb260ca9dc5afd",
+            "bytes": 20065
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6920/12742.jpg",
-            "sha256": "d717771a1f815737d1daa842b197383eabd0e78998bf80e7b0b77e8da7817dbd",
-            "bytes": 13098
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7018/12864.jpg",
+            "sha256": "e6ed1cabaf007533e5a54e1fbff47fa40e529c1d9f1900cae9b3af5d7d62ce62",
+            "bytes": 6987
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6921/12742.jpg",
-            "sha256": "917c5df6b76d97fa12f8da8185b0e2ec7509f7ce54c43f6b6a7843bbbe181466",
-            "bytes": 13183
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7019/12864.jpg",
+            "sha256": "2dc7aa47396ccb8b9fb954d6dbeb67db975a787318a7a3c779b22a27b656eabf",
+            "bytes": 3040
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6922/12742.jpg",
-            "sha256": "648047f2586f0e19e3361fb72ff3158f3e6c78d0a9177e33131d2c18f9b80356",
-            "bytes": 10431
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7017/12865.jpg",
+            "sha256": "81c3c9f43e90b4646e84b66ab755afbf8842c754c4257fbea16a34800d99e76a",
+            "bytes": 20305
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6923/12742.jpg",
-            "sha256": "6d29ff8cd228871c10a34a12474e87786f742d060f614704444adba59114d0bc",
-            "bytes": 10906
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7018/12865.jpg",
+            "sha256": "0a4c1853db1098846930eda74a702f25d6d1247e6e0d8aaa1d46ecd88797cae4",
+            "bytes": 16365
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6920/12743.jpg",
-            "sha256": "33c80add07ad33ff96b15cdced39ced2e429f6f111cd51642efca1a8e3acf292",
-            "bytes": 14878
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6921/12743.jpg",
-            "sha256": "89a8db2740e6b747db44d9d32f0097cfb543360da853e159022c185ee464a7f6",
-            "bytes": 14113
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6922/12743.jpg",
-            "sha256": "3b21a3865e371a139f42082e3744749426e42df7e15bad57c3f944c5bfe2d403",
-            "bytes": 14251
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6923/12743.jpg",
-            "sha256": "c115b3f64e8251c4a4160f1afa336937c7669ba5d16e12dc79f230230b983603",
-            "bytes": 15263
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6920/12744.jpg",
-            "sha256": "72e4c4be4c67907ae88ef55c27b9767db2a9ed34a40187f277d45a9a4625deaf",
-            "bytes": 15033
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6921/12744.jpg",
-            "sha256": "503b561cc57f49ce657a30bc74c19e16efd36bc440ac876d29e5f174bf473a5c",
-            "bytes": 15612
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6922/12744.jpg",
-            "sha256": "3c6c071cdcb6be104f0c39dd347b229beb9349fa95df8589ccaf351c054fd5db",
-            "bytes": 11378
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6923/12744.jpg",
-            "sha256": "ff635c29e587669afd4def68361588e9265e9eec94c9f5d155d159a2e1e1f23e",
-            "bytes": 8473
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7019/12865.jpg",
+            "sha256": "a8a3c9213f6b3efb8d423b9aeb390db9effe71d70c45b8b66647b1b47e6f12fa",
+            "bytes": 14477
           }
         ]
       },
       "elevation": {
-        "file": "shigu-elevation.png",
+        "file": "haigeng-elevation.png",
         "zoom": 12,
-        "x": 3185,
-        "y": 1730,
-        "count": 2,
+        "x": 3215,
+        "y": 1753,
+        "count": 3,
         "bounds": [
-          99.931640625,
-          26.745610382199015,
-          100.107421875,
-          26.902476886279814
+          102.568359375,
+          24.84656534821974,
+          102.83203125,
+          25.08559889706476
         ],
-        "sha256": "48f210be58c5df48ea86984412d127c04193b9229a593e1da8d2b2f326c419df",
-        "bytes": 189557,
+        "sha256": "2838a00ae5bc70646df5e8bd4aede0fa6816bd0595187769bd9c1cf96a64d6b5",
+        "bytes": 305463,
         "sources": [
           {
-            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3185/1730.png",
-            "sha256": "c5c067be911f397154d10c51f771f7c0bd912fa56df7b4ea5bd6f41ce1f1ebee",
-            "bytes": 57592
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3215/1753.png",
+            "sha256": "034de84b524210cd0d233b0593f835eb8001ca36405bc65d9d0e3d70de7a81a9",
+            "bytes": 48300
           },
           {
-            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3185/1731.png",
-            "sha256": "14dce7ba569e241dcfec509ad722125661dad831ba78a9f25788d3daaacc587e",
-            "bytes": 51757
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3215/1754.png",
+            "sha256": "4877ab15d8fa33f5797658713bc2e4fed0ffd8e03863dddced4d611fb1dbf08d",
+            "bytes": 47938
           },
           {
-            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3186/1730.png",
-            "sha256": "139524fe72bd23d262f1b10cc407635170582ad79c8d1e288f853e403bc6c850",
-            "bytes": 47486
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3215/1755.png",
+            "sha256": "d2e2e136400c656187ede8343a51aac5b0f887fdddf9203cc8ee7a22670a0ab6",
+            "bytes": 46950
           },
           {
-            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3186/1731.png",
-            "sha256": "48b8fa7ee7c019e1fdf196b2ab6315e39d699ea7b612c1fc60567f4bbec551e9",
-            "bytes": 40837
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3216/1753.png",
+            "sha256": "c8def499925155973eec6a970e99530d24e094be17397f8be863fa02d0b1217c",
+            "bytes": 35074
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3216/1754.png",
+            "sha256": "75c38d8ed1f8509c02570dd36b7f09172248d1e0923154a19ff14bb2b189e892",
+            "bytes": 29347
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3216/1755.png",
+            "sha256": "5573c6b6a1b7efdb1d86757535363b3ed207e691188c3293fc2f32a512102e71",
+            "bytes": 12600
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3217/1753.png",
+            "sha256": "5f60787156f8a7d06a181208b750c395f113fb15463ab38ec496f66060f4de2b",
+            "bytes": 41048
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3217/1754.png",
+            "sha256": "33ca1e6aa8b0967ab861606e7fad5368700dc9930514f385e1e165aee29771e9",
+            "bytes": 32257
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3217/1755.png",
+            "sha256": "17f12406a9e063aaa7b604796b525f132e54f984a180b0d2711521b9411ea8b3",
+            "bytes": 29087
           }
         ]
       }
     },
     {
-      "id": "xiluodu",
-      "name": "溪洛渡",
+      "id": "laoyuhe",
+      "name": "捞鱼河口",
       "center": [
-        103.66,
-        28.24
+        102.77,
+        24.819
       ],
       "imagery": {
-        "file": "xiluodu-imagery.webp",
+        "file": "laoyuhe-imagery.webp",
         "zoom": 14,
-        "x": 12908,
-        "y": 6850,
-        "count": 4,
+        "x": 12868,
+        "y": 7024,
+        "count": 3,
         "bounds": [
-          103.623046875,
-          28.188243641850306,
-          103.7109375,
-          28.265682390146473
+          102.744140625,
+          24.786734541988885,
+          102.81005859375,
+          24.84656534821974
         ],
-        "sha256": "20d30a400b450d95cb47d71e400386ad986525bcc0a56f76f2b81e76cd84237c",
-        "bytes": 223484,
+        "sha256": "16f4afd5894849226aa0e94f53a591d98dabb2bfe0d5432aaa0f42b5f4437751",
+        "bytes": 111256,
         "sources": [
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6850/12908.jpg",
-            "sha256": "01385d4991bd4ebeb4cbe440615c13fc8fa0758211b637ff8766a3abe846ba30",
-            "bytes": 13364
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7024/12868.jpg",
+            "sha256": "9da9676b6dd0fd60fa9841c145d8b62de621ea9409bd4d2f2505dda9c2674b92",
+            "bytes": 1811
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6851/12908.jpg",
-            "sha256": "76be591e57799208e8a8d7e7155ec4efab9f318231b4e2a7d874b5a0f9c9c172",
-            "bytes": 20514
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7025/12868.jpg",
+            "sha256": "ba1257ed98f1f5599eea1e7e21a7c00aa0c854839d6649bf6449266229d04d2c",
+            "bytes": 2970
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6852/12908.jpg",
-            "sha256": "ff683e5d95c29c7de7a6db15f5869cabd884204514b47ffb03688c86c86013c7",
-            "bytes": 16485
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7026/12868.jpg",
+            "sha256": "1c4c7b402432a3dc874d4d3f6e722e5d65aadc7e18b5ed20a2a7a94282a132c8",
+            "bytes": 7732
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6853/12908.jpg",
-            "sha256": "e491ed03ab3451e4d9791a719771a16895c3b93d9b0f806132334d7ab98ccdef",
-            "bytes": 15108
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7024/12869.jpg",
+            "sha256": "9b20140842599dc592ce02e7310176bb98baec94cf431ce43c026044f4af46f6",
+            "bytes": 14317
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6850/12909.jpg",
-            "sha256": "46c8134e4c2af407844581c28dfef8e6a1fbc469c9329deb4cb1e17c18be7692",
-            "bytes": 13726
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7025/12869.jpg",
+            "sha256": "649056f0c5125ffd6ef96dff17bcc9e800c8971729ce8dabca4277105f751ae3",
+            "bytes": 18637
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6851/12909.jpg",
-            "sha256": "423b48098a51ff62fdd69b3fad9b2b179fcf77c78ad3398023a14c595d906b2c",
-            "bytes": 13575
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7026/12869.jpg",
+            "sha256": "e712db781c2d0e31c857695a6fd4bf9543def047c8e97720f28387cc5e6246f7",
+            "bytes": 17618
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6852/12909.jpg",
-            "sha256": "45fce5e02ac96b3233991559d708c441290c845b5f6c5eb6d9127bc5d998d511",
-            "bytes": 13913
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7024/12870.jpg",
+            "sha256": "fb0b5436943d259d75b1f758700576e7afacab60077df97d5b036337763e5641",
+            "bytes": 19038
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6853/12909.jpg",
-            "sha256": "6d407f08bf1e6f33854008e26774efbe246a2351a6084b913d946bc761e1a6f3",
-            "bytes": 14368
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7025/12870.jpg",
+            "sha256": "1ad735b764884173e78d0ba38d00750fdf9d7cb058dadc4f9759bdf17bd3a936",
+            "bytes": 17921
           },
           {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6850/12910.jpg",
-            "sha256": "26f9118e0fbc0380dc30953dac92879924a903cbf36e2ec89b82df44e70aa60c",
-            "bytes": 15164
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6851/12910.jpg",
-            "sha256": "4702cbe7e78105f280d76644cfb6108e86d721c7293f7ddabb911d33a2932c3a",
-            "bytes": 13866
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6852/12910.jpg",
-            "sha256": "6da5008ebfaab627de49cd9198b1455d51a42315beab4a1ae05404a3b951f3b0",
-            "bytes": 14173
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6853/12910.jpg",
-            "sha256": "ef3223808f2ada1b2ebd981aae469109112924e3fd999974214d2944bdda4b3a",
-            "bytes": 15014
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6850/12911.jpg",
-            "sha256": "22654e334c85b2ea813c601c86898cc0bd43f12426bf2dc679b699244675f196",
-            "bytes": 14240
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6851/12911.jpg",
-            "sha256": "5eaf78d7fdadbc63e69f3f1597d496fe483deb8e22e7c8595f361032b7d1733d",
-            "bytes": 14492
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6852/12911.jpg",
-            "sha256": "6023d2008958996c60f79c58bd659e409218c542a46ebfbd564e79f8819f9c23",
-            "bytes": 13319
-          },
-          {
-            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/6853/12911.jpg",
-            "sha256": "f87ae3f15541d290f5be66f935c93701336b2501bb4175560377e58fba4e8242",
-            "bytes": 13068
+            "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/14/7026/12870.jpg",
+            "sha256": "168a478972472770f5bf0888c6142feff15f911afc18e00a308be433b20c67cb",
+            "bytes": 18331
           }
         ]
       },
       "elevation": {
-        "file": "xiluodu-elevation.png",
+        "file": "laoyuhe-elevation.png",
         "zoom": 12,
-        "x": 3227,
-        "y": 1712,
-        "count": 2,
+        "x": 3216,
+        "y": 1755,
+        "count": 3,
         "bounds": [
-          103.623046875,
-          28.149503211544573,
-          103.798828125,
-          28.304380682962773
+          102.65625,
+          24.68695241199915,
+          102.919921875,
+          24.92629476639559
         ],
-        "sha256": "14a6a921e4eda7ccb9f0d4a90a52e5b0dde2b1f0ae67503560a5eb3a642acc12",
-        "bytes": 229829,
+        "sha256": "e396908b315ee1e691567244e9c284aa0ab1867af5f54f235377e90f9927a488",
+        "bytes": 291651,
         "sources": [
           {
-            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3227/1712.png",
-            "sha256": "d3c12af13fa10691bdbd88aed59396f65108aa0c82518f434265fdad65deefbf",
-            "bytes": 59504
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3216/1755.png",
+            "sha256": "5573c6b6a1b7efdb1d86757535363b3ed207e691188c3293fc2f32a512102e71",
+            "bytes": 12600
           },
           {
-            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3227/1713.png",
-            "sha256": "dbe0baff405ca5fc0dc553fc77bb01e7a7b9a8fc884d2190ce2c4adcfa1a9686",
-            "bytes": 57817
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3216/1756.png",
+            "sha256": "0b0d4cd8cda29dfea3fefd77a3867672da67f49d4f8280afe72e1f971393ef32",
+            "bytes": 9874
           },
           {
-            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3228/1712.png",
-            "sha256": "85e89bc3856f2e108b8e755788b49f53a064a02ba4c6f8c6ee135b83f5376028",
-            "bytes": 59248
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3216/1757.png",
+            "sha256": "7c20e156766481df78e68a2c55d61f384a05c03656a8474a70533900413b0a03",
+            "bytes": 28221
           },
           {
-            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3228/1713.png",
-            "sha256": "8d87e7ce7ada46f1932b8e25ea386c15646d84aa88c2426ff94effee5c7d4395",
-            "bytes": 62607
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3217/1755.png",
+            "sha256": "17f12406a9e063aaa7b604796b525f132e54f984a180b0d2711521b9411ea8b3",
+            "bytes": 29087
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3217/1756.png",
+            "sha256": "2a4fc8120de785b386e4007b9860ca50a5ad92b0e881419d554fbf60455ed0c4",
+            "bytes": 37036
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3217/1757.png",
+            "sha256": "08ae146514093277743bb56d868b22670ee31b9798769acb921bf5d13ab6e331",
+            "bytes": 41006
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3218/1755.png",
+            "sha256": "affac35cb0da338159da5d88a3848989c1f3fdc7b9e2e034221b6af8310415a4",
+            "bytes": 45855
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3218/1756.png",
+            "sha256": "05fa018ca16d723e682ae6bf9979617129212dd1be97d95bb4e9e6e9651aa4d3",
+            "bytes": 48147
+          },
+          {
+            "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/3218/1757.png",
+            "sha256": "5d2b09575d238372fad5dbc67a79ad4d5468b1bd313dc5a525b192b9fe45aed8",
+            "bytes": 51903
           }
         ]
       }
