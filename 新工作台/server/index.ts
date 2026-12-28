@@ -489,7 +489,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
           const station=(await workflow.sources()).stations.find(station=>station.id===stationId)
           if(!station && !bounds)throw new WorkflowError('请选择已登记站点或有效区域')
           const dy=.045,dx=station?dy/Math.cos(station.lat*Math.PI/180):0
-          return remoteSensing.submit({index:body.index,name:station?station.name+'周边':'自定义 AOI',bbox:bounds ?? [station!.lon-dx,station!.lat-dy,station!.lon+dx,station!.lat+dy],automatic:true})
+          return remoteSensing.submit({name:station?station.name+'周边':'自定义 AOI',bbox:bounds ?? [station!.lon-dx,station!.lat-dy,station!.lon+dx,station!.lat+dy],automatic:true})
         },
       });
       if(!controller.signal.aborted)reply(request,response,200,result);
