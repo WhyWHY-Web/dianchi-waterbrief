@@ -5,6 +5,10 @@ import {lakeLimits,lakeTopic,lakeRisks} from './claim-analysis.ts'
 import {localQuestion} from './editorial.ts'
 
 export function answerFacts(evidence:EvidenceText[]){
+  if(evidence.some(e=>lakeTopic.test(e.text))){
+    return evidence.flatMap(({id,text})=>text.length<300&&/\p{Script=Han}/u.test(text)
+      ?[{key:id+'.1',id,text:text.replace(/。?$/,'。')}]:[])
+  }
   return evidence.flatMap(row=>row.text.split(/[。！？；;\n]/).map(t=>t.trim()).filter(Boolean)
     .flatMap((text,index)=>text.length<300&&/\p{Script=Han}/u.test(text)
       ?[{key:row.id+'.'+(index+1),id:row.id,text:text+'。'}]:[]))
@@ -152,8 +156,15 @@ export function outputProblem(input:AIRequest,value:unknown):string{
       return '改写必须是一个完整句子，内部用逗号，句末只用一个句号。'
     return '改写要简短，按原文使用一个句子。只用证据中的原始数字和格号，不能编造、照抄问题或加入百分比。'
   }
-  if(input.task==='assistant-answer'&&input.protocol===3&&withheld(input.question)&&
-    (value as {parts:unknown[]}).parts.length)return '指代不明确，不得猜测。只返回空选择。'
+  if(input.task==='assistant-answer'&&input.protocol===3){
+    const {parts}=value as {parts:EvidenceText[]}
+    if(withheld(input.question)&&parts.length)return '指代不明确，不得猜测。只返回空选择。'
+    if(lakeTopic.test(input.question)||input.evidence.some(e=>lakeTopic.test(e.text))){
+      const facts=answerFacts(input.evidence)
+      if(new Set(parts.map(p=>p.id+'\n'+p.text)).size!==parts.length||
+        parts.some(p=>!facts.some(f=>p.id===f.id&&p.text===f.text)))return '请保留完整的观测范围、反弹和缺测说明，每条事实只选一次。'
+    }
+  }
   if(input.task!=='review-sentence'||input.protocol!==3)return ''
   const {sentence,evidence}=input
   const noIssue=exact(value,['issue'])||exact(value,['issue','claims'])

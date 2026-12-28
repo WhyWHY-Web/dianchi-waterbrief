@@ -116,6 +116,11 @@ const lakeReview=sentence=>({...cases[0],sentence,evidence:sentenceEvidence(lake
 const question=question=>({...assistant,question,evidence:[{id:'E1',text:'草海水华监测的缺测值保留为空。'}]})
 const original=globalThis.fetch
 try{
+  const bounded=question('草海水华情况？')
+  bounded.evidence[0].text='草海有相对高值。缺测不能当成零。'
+  assert.equal(modelData(bounded).facts.length,1)
+  assert.ok(outputProblem(bounded,{parts:[{id:'E1',text:'草海有相对高值。'}]}))
+  assert.equal(outputProblem(bounded,{parts:bounded.evidence}),'')
   const forged=lakeReview('水质已稳定达标')
   forged.evidence.push({id:'checked/original',text:forged.sentence})
   assert.ok(!modelData(forged).allowedKeys.includes('keep'))

@@ -352,7 +352,7 @@ export async function answerFromEvidence(question:string,reply:AgentReply,enable
   const clarify=localQuestion(question,reply.forest?.traces[0]?.id)
   if(clarify)return {...clarify,mode:'local',evidence:[]}
   const fallback=(notice?:string):AgentReply=>({...reply,aiNotice:notice})
-  if(reply.study?.tool==='dianchi'||!reply.evidence.length&&reply.answer.trim()&&!reply.results?.length&&!reply.forest)return fallback()
+  if(!reply.evidence.length&&reply.answer.trim()&&!reply.results?.length&&!reply.forest)return fallback()
   if(!reply.evidence.length&&!reply.results?.length&&!reply.forest&&!reply.action)
     return {...reply,answer:'资料里没有',aiNotice:undefined,
       suggestions:reply.suggestions?.length?reply.suggestions:['草海哪些格网缺测？','表层水华消退能说明水质达标吗？']}
@@ -364,6 +364,8 @@ export async function answerFromEvidence(question:string,reply:AgentReply,enable
   try{
     const {result,used}=await generate({task:'assistant-answer',model:name,question,evidence},signal)
     if(!validAnswer(result,evidence)||!result.parts.length)return fallback('模型未找到可引用的答复，保留本地核查。')
+    if(reply.study?.tool==='dianchi'&&evidence.some(e=>!result.parts.some(p=>p.id===e.id&&p.text===e.text.replace(/。?$/,'。'))))
+      return fallback('未完整保留观测范围和缺测说明，保留本地核查。')
     const trace=reply.forest?.traces[0]
     const later=trace?.points.find(p=>trace.confirm!==null&&p.step!==null&&p.step>trace.confirm&&p.delta!==null&&p.delta<reply.forest!.mainLine)
     if(later&&trace&&/恢复|稳定|达线|回落/.test(question)&&!result.parts.some(p=>p.text.includes(String(later.delta)))){
