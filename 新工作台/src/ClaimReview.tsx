@@ -55,25 +55,19 @@ function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:b
   return <section aria-label="审稿证据">
     <h4>{revised?'修订依据 · '+row.verdict:'逐期证据'} · {row.refs.length} 条</h4>
     {revised?<p>{row.text}</p>:<>
-      <p>事件纳入 {totals.included} 个林格（约 463 m 森林小格），{totals.judged} 格可判（{totals.included-totals.judged} 格缺测排除）。本次持续下降批 {cells.size} 格涉及 {new Set(cx.visible.map(c=>c.rainId)).size} 个 5 km 降水网格。</p>
-      <p>{spec.index} 同季偏差连续两期 ≤ −{spec.drop} 为持续下降批，连续两期 ≥ −{spec.tolerance} 为首达线（回升线）。后续观测单列。</p>
+      <p>核对 {cells.size} 个 250 m 格网的 {spec.index} 观测。云遮缺测不推断为无水华，断面水质另查月报。</p>
     </>}
     {counts&&<p>整批 {counts.total} 格 · 第 {counts.step} 期新增 {counts.new} 格，累计 {counts.cumulative} 格首次达线，当期 {counts.valid}/{counts.total} 格有效。</p>}
     {!row.refs.length?<p>没有可用引用，请先核对范围。</p>:<>
-      <small>选择一条记录可定位到对应林格和日期。</small>
+      <small>选择一条记录可定位到对应格网和日期。</small>
       <div className="claim-refs">
         {row.refs.map(ref=>{
           const frame=frames[ref.frame],cell=cells.get(ref.cell)!
-          const delta=cell.delta[ref.frame]
-          const role=frame.step!==null?
-            delta===null?'缺测，需补证':
-            cell.confirm!==null&&frame.step>cell.confirm&&delta< -spec.tolerance?'首达后再次低于线':
-            cell.confirm!==null&&[cell.confirm-1,cell.confirm].includes(frame.step)?'首达判据所用读数':'随访读数':'事件期读数'
+          if(!cell||!frame)return <p key={ref.id}>无法定位引用，请核对批次。</p>
           return <button type="button" key={ref.id} aria-pressed={focus===ref.id} title={ref.id}
             onClick={()=>{setFocus(ref.id);cx.change({cell:ref.cell,frame:ref.frame})}}>
-            <span><b>{ref.cell}</b> · 降水网格 #{cell.rainId} · {statusNames[cell.status]}</span>
-            <span>{frame.step?'随访第 '+frame.step+' 期':'事件期'} · {frame.start} 至 {frame.end}</span>
-            <span>偏差 <strong>{delta??'缺测'}</strong> · 有效子格 {ref.valid}/4 · {role}</span>
+            <span><b>{ref.cell}</b> · {frame.start} 至 {frame.end}</span>
+            <span>{spec.index} <strong>{cell.level[ref.frame]?.toFixed(5)??'缺测'}</strong></span>
           </button>
         })}
       </div>
@@ -115,7 +109,7 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
     edit()
     if(canAdopt&&!row.suggestion)chooseAI(true)
     setDecision('接受建议')
-    if(!reason.trim())setReason('已核对逐期林格读数与缺测记录，按证据口径采纳改写建议。')
+    if(!reason.trim())setReason('已核对逐期格网读数与缺测记录，按证据口径采纳改写建议。')
     setRulingOpen(true)
   }
   return <form onChange={edit} onSubmit={e=>{
@@ -479,10 +473,11 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           <button type="button" onClick={()=>void revise()} disabled={revisionLocked||pending||dirty||revising}>归档并另起审稿修订</button></>:
           <><small>每次一段，最多 600 字。修改后请重新核查。</small>
           <div className="claim-samples" role="group" aria-label="公开构造测试样句">
-            {examples.basic.map(s=><button type="button" key={s.label} disabled={pending||dirty||revising} onClick={()=>edit(s.text)}>{s.label}</button>)}
+            <button type="button" disabled={pending||dirty||revising} onClick={()=>edit('草海水华暂时消退说明滇池水质已稳定达标。云遮缺测说明没有水华。斗南湿地复绿证明全流域都改善了。水华减少完全是补水工程的功劳。')}>四处失实 · 构造简报</button>
+            {examples.basic.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={pending||dirty||revising} onClick={()=>edit(s.text)}>{s.label}</button>)}
           </div>
           <details className="claim-more-examples"><summary>政务与口语示例</summary>
-            {examples.prose.map(s=><button type="button" key={s.label} disabled={pending||dirty||revising} onClick={()=>edit(s.text)}>{s.label}</button>)}
+            {examples.prose.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={pending||dirty||revising} onClick={()=>edit(s.text)}>{s.label}</button>)}
           </details></>}
         <div className="claim-check-bar">
           <button type="button" className="claim-action" onClick={()=>void run()} disabled={pending||dirty||hasRuling||revising}>逐句核查</button>
@@ -524,7 +519,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           discard={dirty?()=>{setDirty(false);reset(v=>v+1)}:undefined}/></fieldset></>
         :<section className="claim-facts">
           <h4>核查范围</h4>
-          <p>在 {cx.info.totals.judged} 个事件可判林格中，本次复核 {cx.visible.length} 格。其中 {outcomeText(cx.visible)}。</p>
+          <p>本次锁定 {cx.visible.length} 格、{cx.info.frames.length} 期。点选左侧格网可查当月原值。</p>
           <p>核查后，选择原文片段查看对应期次和改写建议。逐条填写裁决理由，存在补证项时只能交出待审稿。</p>
         </section>}
     </div>

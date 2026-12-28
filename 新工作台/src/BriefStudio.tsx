@@ -121,7 +121,7 @@ export function BriefStudio({lock,cloud,onClose,locate}:{lock:BriefLock;cloud:bo
   }
   return <dialog ref={modal} className="brief-studio" aria-label="一数三稿" onCancel={e=>{e.preventDefault();onClose()}}>
     <header className="brief-title">
-      <Files aria-hidden="true" size={22}/>
+      <span className="dc-ai">部分 AI 生成</span>
       <div><h3>一数三稿</h3><small>{snapshot.name} · {snapshot.cells.length} 格共用一份证据 · 待审草稿</small></div>
       <button type="button" aria-label="关闭一数三稿" onClick={onClose}><X size={20}/></button>
     </header>
@@ -134,7 +134,7 @@ export function BriefStudio({lock,cloud,onClose,locate}:{lock:BriefLock;cloud:bo
       </div>
       <div className="brief-columns">
         <article>
-          <h4>{snapshot.name} · {audience==='office'?'绿度变化与补查意见':audience==='science'?'偏干事件随访记录':'山林的绿色回来了吗？'}</h4>
+          <h4>{snapshot.name} · {audience==='office'?'河湖会审与补查意见':audience==='science'?'格网观测与缺测记录':'怎样看懂湖面的变化？'}</h4>
           {citations.map(s=><p key={s.id}>{s.text}
             <button type="button" className="brief-cite" aria-label={'查看依据 '+s.id} aria-pressed={s.id===source} onClick={()=>cite(s.id)}>[{s.id}]</button>
           </p>)}
