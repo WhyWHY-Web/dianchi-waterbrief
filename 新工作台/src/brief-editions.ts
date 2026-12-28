@@ -20,13 +20,22 @@ function lockLakeBrief(cx:Batch){
   const position=(cell:string,frame:number)=>({cell,frame,label:cell+' · '+frames[frame].start})
   const sources:RecordLine[]=[]
   const add=(title:string,source:string,targets:Position[],office:string,science:string,plain:string)=>{
-    const pair=(text:string):[string,string]=>[text+'。','就'+title+'而言，'+text+'。']
+    const pair=(text:string):[string,string]=>{
+      const alternative=text.replace(' 至 ',' 到 ').replace('格首达后反弹','格在首达后反弹')
+        .replace('现有资料仅能','当前记录只能').replace('个观测位置中有','个观测位置里有')
+        .replace('未绑定同期断面月报','未关联同期断面月报').replace('月报原表读数','月报所列读数')
+        .replace('格有缺测，共','格存在缺测，合计').replace('风能吹散','风可以吹散')
+        .replace('不以表层变化认定','不能根据表层变化判定').replace('分别核查','分开核查')
+      return [text+'。',alternative+'。']
+    }
     sources.push({id:'E'+(sources.length+1),title,source:source+'。',targets,versions:{office:pair(office),science:pair(science),public:pair(plain)}})
   }
   const slots=cells.length*frames.length
   const gaps=checklist.reduce((n,c)=>n+c.missing.length,0)
   const scope=`${name} ${event.start} 至 ${event.end}，${cells.length} 格、${frames.length} 期`
-  const outcome=measured?lakeOutcome(cells,spec.index):'现有资料仅能核对读数和缺测，无法判定水华消退或反弹'
+  const relative='ruleVersion' in info&&info.ruleVersion==='dianchi-relative-v1'
+  const outcome=relative?'仅按 FAI 相对高值筛查，'+lakeOutcome(cells,spec.index)+'，不能确认水华发生或消失':
+    measured?lakeOutcome(cells,spec.index):'现有资料仅能核对读数和缺测，无法判定水华消退或反弹'
   const targets=cells.flatMap(c=>frames.flatMap((_,i)=>{
     const step=lakeStep(info,i)
     return step!==null&&(step===c.confirm||step===c.rebound)?[position(c.id,i)]:[]
@@ -34,9 +43,11 @@ function lockLakeBrief(cx:Batch){
   add('观测范围',scope,cells.map(c=>position(c.id,0)),scope,scope+'，仅限锁定格网',scope+'，只说明这片区域')
   add('格网结局',outcome,targets.length?targets:[position(cells[0].id,0)],outcome,outcome+(measured?'，首次达线和反弹不能相加':''),outcome+'，一次变化不能代表以后都一样')
   const thresholds='thresholds' in info?info.thresholds:null
-  const rule=measured&&thresholds?JSON.stringify(thresholds).slice(0,280):'无已校准的水华判定阈值'
+  const rule=relative?'2016–2020 和 2021–2025 年各至少 12 个有效月，逐格参考期 P80 高于 P50，监测期连续两自然月达到 P80 后首次回落至 P50 或以下为首达，再达 P80 为反弹':
+    spec.area==='shore'?'NDVI 与 MNDWI 只比较同格共同有效月份，不设水华阈值':
+    measured&&thresholds?JSON.stringify(thresholds).slice(0,280):'无已校准的水华判定阈值'
   const coverage=`${slots} 个观测位置中有 ${slots-gaps} 个有效（${((slots-gaps)/slots*100).toFixed(2)}%）`
-  const method=spec.index+'，'+rule+'，SCL 筛选后'+coverage
+  const method=spec.index+'，'+rule+'，SCL 筛选后 '+coverage
   add('遥感判据',method,[position(cells[0].id,0)],'按有效影像核查，'+coverage,method+'，有效位置占比不等于云量',coverage+'，云遮时不能把空值当成零')
   const records=(cx.waterRecords??[]).filter(r=>r.month>=event.start.slice(0,7)&&r.month<=event.end.slice(0,7)&&
     /^https:\/\//.test(r.sourceUrl)&&Number.isFinite(Date.parse(r.publishedAt))&&/^[\w-]{1,44}$/.test(r.sectionId)&&
@@ -54,8 +65,8 @@ function lockLakeBrief(cx:Batch){
   const snapshot=structuredClone({schema:'dianchi-brief-1',runId,algorithm,selection,name,spec,event:{start:event.start,end:event.end},
     totals:{included:totals.included,judged:totals.judged,declined:totals.declined},frames,thresholds,records,
     ruleVersion:'ruleVersion' in info?info.ruleVersion:null,sample:'sample' in info?info.sample:null,
-    cells:cells.map(({id,rainId,status,sector,confirm,decline,rebound,delta,level,base,validity,coverage,gaps,ndvi,mndwi})=>
-      ({id,rainId,status,sector,confirm,decline,rebound,delta,level,base,validity,coverage,gaps,ndvi,mndwi}))})
+    cells:cells.map(({id,rainId,status,sector,confirm,decline,rebound,high,low,delta,level,base,validity,coverage,gaps,ndvi,mndwi})=>
+      ({id,rainId,status,sector,confirm,decline,rebound,high,low,delta,level,base,validity,coverage,gaps,ndvi,mndwi}))})
   return {snapshot,sources,checklist}
 }
 

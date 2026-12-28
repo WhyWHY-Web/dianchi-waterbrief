@@ -29,12 +29,13 @@ export function lakeOutcome(cells:ResultCell[],index:string){
 }
 export function lakeSummary(info:LakeInfo,visible:ResultCell[]){
   if(!hasLakeOutcomes(info,visible))return '本批 '+visible.length+' 格资料不足，不能判定水华消退或反弹。'
-  return '本批 '+visible.length+' 格中，'+lakeOutcome(visible,info.spec.index)+'。'
+  const prefix='ruleVersion' in info&&info.ruleVersion==='dianchi-relative-v1'?'仅按 FAI 相对高值筛查，不能确认水华发生或消失。':''
+  return prefix+'本批 '+visible.length+' 格中，'+lakeOutcome(visible,info.spec.index)+'。'
 }
 export function hasLakeOutcomes(info:LakeInfo,cells:ResultCell[]){
   return !('sample' in info&&info.sample===true)&&cells.some(c=>c.status!=='insufficient')
 }
-export type LakeCell=ResultCell&{rebound?:number|null;sector?:string;coverage?:(number|null)[];gaps?:(string|null)[];ndvi?:(number|null)[];mndwi?:(number|null)[]}
+export type LakeCell=ResultCell&{high?:number|null;low?:number|null;rebound?:number|null;sector?:string;coverage?:(number|null)[];gaps?:(string|null)[];ndvi?:(number|null)[];mndwi?:(number|null)[]}
 export function lakeStep(info:LakeInfo&{frames:Frame[]},i:number){
   const f=info.frames[i]
   if(!f)return null
