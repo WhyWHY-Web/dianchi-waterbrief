@@ -314,15 +314,54 @@ def publish(data, dest):
     print(json.dumps(manifest, ensure_ascii=False))
 
 
+def remote_samples(cache):
+    import uuid
+    from process_sentinel import summarize_scene, publish_scene
+    from rasterio.warp import transform_bounds
+    root=ROOT/"public/remote-sensing"
+    areas=[]
+    item=catalog(cache,2025,False)["2025-12"][0]
+    for name,index,x,y,extent in [("草海","FAI",262800,2765900,EXT),
+                                 ("海埂北岸","NDVI",263740,2762340,EXT),
+                                 ("捞鱼河口","MNDWI",274600,2746740,EAST_BANK)]:
+        left,top=x-1000,y+1000
+        r,c=(extent[3]-top)//20,(left-extent[0])//20
+        arrays,hashes={},{}
+        for key in (*INDEX_BANDS[index],"scl"):
+            a,meta=band(cache,item,key,False,extent)
+            f=1 if key in ("scl","swir16") else 2
+            arrays[key]=a[r*f:(r+100)*f,c*f:(c+100)*f]
+            hashes[key]=meta["sha256"]
+        data=summarize_scene(index,item,arrays,np.ones((100,100),bool),CRS,from_origin(left,top,20,20))
+        bbox=list(transform_bounds(CRS,4326,left,y-1000,x+1000,top))
+        area=digest(json.dumps([index,bbox],separators=(",",":")).encode())[:16]
+        fingerprint=digest(json.dumps(hashes,sort_keys=True).encode())
+        job=str(uuid.uuid5(uuid.NAMESPACE_URL,area+fingerprint))
+        folder=root/job
+        folder.mkdir(parents=True,exist_ok=True)
+        candidate=dict(itemId=item["id"],observedAt=item["properties"]["datetime"],coverage=data["statistics"]["coverage"])
+        result=publish_scene(index,job,folder,bbox,item,data,[candidate],fingerprint)["result"]
+        print(name,index,result["statistics"]["coverage"],job)
+        if result["quality"]!="valid":
+            raise ValueError("Insufficient AOI coverage")
+        areas.append(dict(id=area,name=name,index=index,bbox=bbox,automatic=False,nextCheckAt=result["processedAt"],result=result))
+    save(root/"manifest.json",json.dumps(dict(areas=areas,jobs=[],automaticUpdates=False,
+         processor=dict(available=False,detail="随包历史样区"),license="Contains modified Copernicus Sentinel data 2025"),
+         ensure_ascii=False,indent=2).encode())
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--cache", type=Path, required=True)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--remote", action="store_true")
     mode.add_argument("--full", action="store_true")
     mode.add_argument("--shore", action="store_true")
     args = cli.parse_args()
     cache = check_cache(args.cache)
-    if args.full:
+    if args.remote:
+        remote_samples(cache)
+    elif args.full:
         publish(full_lake(cache), TARGET.parent/"dianchi-full")
     elif args.shore:
         publish(shore(cache), TARGET.parent/"shore")
