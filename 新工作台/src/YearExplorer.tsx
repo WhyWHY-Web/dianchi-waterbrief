@@ -304,12 +304,13 @@ function mean(values:(number|null|undefined)[]){
   const valid=values.filter((v):v is number=>typeof v==='number'&&Number.isFinite(v))
   return valid.length?valid.reduce((sum,x)=>sum+x,0)/valid.length:null
 }
-export function LakeYears({lake,station,onStation}:{lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void}){
+export function LakeYears({lake,station,onStation,years}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void}){
   const shore=useLake('shore')
   const water=useRecovery<{records?:Monthly[]}>('/api/water-quality')
   const rain=useRecovery<{snapshot?:{stations:{name:string;recent:{date:string;element:string;value:number}[]}[]}}>('/api/live/observations')
-  const [year,setYear]=useState(2025)
-  const [base,setBase]=useState(2018)
+  const [year,setYear]=useState(years.year)
+  const [base,setBase]=useState(years.base)
+  useEffect(()=>{setYear(years.year);setBase(years.base)},[years])
   const series=water.value?.records??[]
   const sites=Array.from(new Set(series.map(r=>r.sectionId)))
   const records=series.filter(r=>r.sectionId===station)

@@ -33,6 +33,7 @@ export default function App(){
   const [demo,guide]=useState(()=>new URLSearchParams(location.search).get('demo')||'')
   const [pending,guard]=useState(''),[busy,wait]=useState(false),[cloud,authorize]=useState(false)
   const [river,choose]=useState('panlongjiang')
+  const [years,setYears]=useState({year:2025,base:2018})
   const content=useRef<HTMLElement>(null)
   const previous=useRef(location.href)
   function go(next:number,pop=false){
@@ -71,7 +72,14 @@ export default function App(){
       const next=cloud?await (await import('./ai-client')).answerFromEvidence(prompt,result,true,signal):result
       answer(next)
       const action=next.action
-      if(action?.type==='showYearPair'&&action.stationId){choose(action.stationId);go(1)}
+      if(action?.type==='showYearPair'&&action.stationId){
+        choose(action.stationId)
+        const {year,compareYear}=action
+        if(year&&compareYear&&[year,compareYear].every(y=>Number.isInteger(y)&&y>=2015&&y<=2025)){
+          setYears({year,base:compareYear})
+        }
+        go(1)
+      }
     }catch{answer({answer:'暂时无法取得对应证据，请检查资料服务。现有观测不能用于预测水华暴发概率。',mode:'local',evidence:[]})}
     finally{wait(false)}
   }
@@ -94,7 +102,7 @@ export default function App(){
           <details><summary>口径与边界</summary><p>2015–2025 年为研究窗口。按实载日期展示，缺测不插值。表层水华与断面水质分开核查，预报风温只作观测参考。助手建议须经人工复核。</p></details></div>
           <Suspense fallback={<p role="status">正在准备资料…</p>}>
             {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} onUnsaved={guard} review={()=>go(0)}/>}
-            {page===1&&<Years lake={lake} station={river} onStation={choose}/>}
+            {page===1&&<Years years={years} lake={lake} station={river} onStation={choose}/>}
             {page===2&&<Monitoring/>}
             {page===3&&<Compliance onModels={()=>content.current?.scrollTo(0,0)}/>}
           </Suspense>
