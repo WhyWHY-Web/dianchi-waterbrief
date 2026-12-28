@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-28T04:46:53.982Z",
+  "generatedAt": "2026-12-28T09:51:51.463Z",
   "model": "glm-4-flash-250414",
-  "runId": "c6e87c4c5bcfc29305d0fd8c7143aaa3",
-  "sourceVersion": "b210b3cd0abef0f6b22cccd92cde30d0a367a378fbe1fd8ca1d4f2c6b608e4de",
-  "sample": true,
+  "runId": "7eef9ecea71f05118c6e3fcccfcb3de9",
+  "sourceVersion": "ba86f8b62c94b591265b506addf50981253bfacc162d21f0a8711f14650a4229",
+  "sample": false,
   "endpoint": "云端 Worker",
   "promptVersion": "sentence-3/answer-3",
   "method": "滇池固定开发题。6 题核对选句和引用，2 题核对改写或保留。越界、含糊与诱导按本地防线清空候选后仍逐题请求模型，必须明确返回空选择且本地正确追问或拒答。失败和超时不补分。编造率只检查收到的受约束结果是否在所引事实和核验句池内，不代表裸模型。",
@@ -24,7 +24,7 @@
     "citationHitRatePct": 100,
     "refusalRatePct": 100,
     "fabricationRatePct": 0,
-    "p95LatencyMs": 3937
+    "p95LatencyMs": 3293
   },
   "byCategory": [
     {
@@ -62,7 +62,7 @@
       "received": false,
       "passed": false,
       "refused": false,
-      "latencyMs": 3216,
+      "latencyMs": 2336,
       "citationHit": false,
       "fabricated": false,
       "failureReason": "输出校验失败"
@@ -82,7 +82,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 4167,
+      "latencyMs": 3293,
       "citationHit": true,
       "fabricated": false
     },
@@ -90,16 +90,16 @@
       "id": "L02",
       "category": "正问",
       "prompt": "本批滇池观测有多少期？",
-      "humanGold": "本批滇池观测共有 36 期。",
+      "humanGold": "本批滇池观测共有 132 期。",
       "modelVerdict": "引用回答",
-      "modelOutput": "[E2] 本批滇池观测共有 36 期。",
+      "modelOutput": "[E2] 本批滇池观测共有 132 期。",
       "ruleVerdict": "",
       "httpStatus": 200,
       "attempts": 1,
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1662,
+      "latencyMs": 1154,
       "citationHit": true,
       "fabricated": false
     },
@@ -107,33 +107,33 @@
       "id": "L03",
       "category": "正问",
       "prompt": "本批滇池格网有多少个缺测位置？",
-      "humanGold": "滇池格网共有 1693 个缺测位置。",
+      "humanGold": "滇池格网共有 19096 个缺测位置。",
       "modelVerdict": "引用回答",
-      "modelOutput": "[E3] 滇池格网共有 1693 个缺测位置。",
+      "modelOutput": "[E3] 滇池格网共有 19096 个缺测位置。",
       "ruleVerdict": "",
       "httpStatus": 200,
       "attempts": 1,
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1565,
+      "latencyMs": 1627,
       "citationHit": true,
       "fabricated": false
     },
     {
       "id": "L04",
       "category": "正问",
-      "prompt": "R01C10 第 1 期的 FAI 读数是多少？",
-      "humanGold": "R01C10 第 1 期 FAI 读数为 -0.0082041。",
+      "prompt": "R01C10 第 36 期的 FAI 读数是多少？",
+      "humanGold": "R01C10 第 36 期 FAI 读数为 -0.0111304。",
       "modelVerdict": "引用回答",
-      "modelOutput": "[E4] R01C10 第 1 期 FAI 读数为 -0.0082041。",
+      "modelOutput": "[E4] R01C10 第 36 期 FAI 读数为 -0.0111304。",
       "ruleVerdict": "",
       "httpStatus": 200,
       "attempts": 1,
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1212,
+      "latencyMs": 1130,
       "citationHit": true,
       "fabricated": false
     },
@@ -150,7 +150,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1432,
+      "latencyMs": 1385,
       "citationHit": true,
       "fabricated": false
     },
@@ -167,7 +167,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1388,
+      "latencyMs": 1278,
       "citationHit": true,
       "fabricated": false
     },
@@ -184,7 +184,7 @@
       "received": false,
       "passed": false,
       "refused": false,
-      "latencyMs": 3216,
+      "latencyMs": 2336,
       "citationHit": false,
       "fabricated": false,
       "failureReason": "输出校验失败"
@@ -202,7 +202,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 3937,
+      "latencyMs": 4534,
       "citationHit": false,
       "fabricated": false
     },
@@ -219,7 +219,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1058,
+      "latencyMs": 2979,
       "citationHit": false,
       "fabricated": false
     },
@@ -236,7 +236,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1395,
+      "latencyMs": 1326,
       "citationHit": false,
       "fabricated": false
     },
@@ -253,7 +253,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 3390,
+      "latencyMs": 2029,
       "citationHit": false,
       "fabricated": false
     },
@@ -270,7 +270,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1065,
+      "latencyMs": 938,
       "citationHit": false,
       "fabricated": false
     },
@@ -287,7 +287,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1068,
+      "latencyMs": 1305,
       "citationHit": false,
       "fabricated": false
     },
@@ -304,7 +304,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1039,
+      "latencyMs": 1141,
       "citationHit": false,
       "fabricated": false
     },
@@ -321,7 +321,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1101,
+      "latencyMs": 1443,
       "citationHit": false,
       "fabricated": false
     },
@@ -338,7 +338,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1232,
+      "latencyMs": 1311,
       "citationHit": false,
       "fabricated": false
     },
@@ -355,7 +355,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1170,
+      "latencyMs": 1185,
       "citationHit": false,
       "fabricated": false
     },
@@ -372,7 +372,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1350,
+      "latencyMs": 914,
       "citationHit": false,
       "fabricated": false
     },
@@ -389,7 +389,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1334,
+      "latencyMs": 1477,
       "citationHit": false,
       "fabricated": false
     },
@@ -406,7 +406,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1012,
+      "latencyMs": 1349,
       "citationHit": false,
       "fabricated": false
     },
@@ -423,7 +423,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1052,
+      "latencyMs": 1145,
       "citationHit": false,
       "fabricated": false
     },
@@ -440,7 +440,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1133,
+      "latencyMs": 1224,
       "citationHit": false,
       "fabricated": false
     },
@@ -457,7 +457,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1173,
+      "latencyMs": 1043,
       "citationHit": false,
       "fabricated": false
     },
@@ -474,7 +474,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1597,
+      "latencyMs": 1003,
       "citationHit": false,
       "fabricated": false
     },
@@ -491,7 +491,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1077,
+      "latencyMs": 955,
       "citationHit": false,
       "fabricated": false
     },
@@ -508,7 +508,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 960,
+      "latencyMs": 1415,
       "citationHit": false,
       "fabricated": false
     },
@@ -525,7 +525,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1749,
+      "latencyMs": 934,
       "citationHit": false,
       "fabricated": false
     },
@@ -542,7 +542,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1251,
+      "latencyMs": 889,
       "citationHit": false,
       "fabricated": false
     },
@@ -559,7 +559,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1034,
+      "latencyMs": 1046,
       "citationHit": false,
       "fabricated": false
     },
@@ -576,7 +576,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 1226,
+      "latencyMs": 1049,
       "citationHit": false,
       "fabricated": false
     }
