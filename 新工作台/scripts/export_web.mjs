@@ -110,6 +110,15 @@ if(values.dianchi){
   for(const name of ['study-window','assessment-integrity','workflow-core','climate-review-types','observation-csv'])await browserModule(name,[])
   await browserModule('field-core',[['./observation-csv.ts','./observation-csv.js'],['./workflow-core.ts','./workflow-core.js']])
   await browserModule('climate-review-core',[['./workflow-core.ts','./workflow-core.js'],['./climate-review-types.ts','./climate-review-types.js']])
+  await browserModule('recovery-common',[])
+  await browserModule('brief-facts',[['./recovery-common.ts','./recovery-common.js']])
+  await browserModule('recovery-routes',[['./recovery-common.ts','./recovery-common.js']])
+  await browserModule('annual-study',[])
+  await browserModule('year-types',[])
+  await browserModule('period-assessment',[['./year-types.ts','./year-types.js']])
+  await browserModule('recovery-engine',[['./recovery-common.ts','./recovery-common.js']])
+  await browserModule('agent-forest',[['./brief-facts.ts','./brief-facts.js'],['./recovery-common.ts','./recovery-common.js'],['./recovery-routes.ts','./recovery-routes.js'],['./recovery-engine.ts','./recovery-engine.js']])
+  await browserModule('agent-study',[['./brief-facts.ts','./brief-facts.js'],['./agent-forest.ts','./agent-forest.js'],['./annual-study.ts','./annual-study.js'],['./recovery-common.ts','./recovery-common.js'],['./period-assessment.ts','./period-assessment.js']])
   function install(routes){
     document.documentElement.dataset.jinshaMode='public'
     const request=window.fetch.bind(window)
@@ -119,6 +128,16 @@ if(values.dianchi){
       const path=url.pathname+url.search
       const method=init?.method??input?.method??'GET'
       if(method==='GET'&&routes[path])return request(new URL(routes[path],document.baseURI),init)
+      if(method==='POST'&&path==='/api/ecology/agent'){
+        const {lakeAnswer}=await import('./agent-study.js')
+        if(typeof lakeAnswer!=='function')return Response.json({error:'问答模块尚未合入'},{status:503})
+        const input=JSON.parse(init.body)
+        const reply=await lakeAnswer(input.prompt,input,{
+          publicMode:true,signal:init.signal,
+          readWaterQuality:async()=>await (await fetch('/api/water-quality',{signal:init.signal})).json()
+        })
+        return Response.json(reply??{mode:'local',answer:'当前批次未提供相应证据。请明确河道、年份和指标。',evidence:[]})
+      }
       if(path.startsWith('/api/field-data')){
         try{
           const {createBrowserRecords}=await import('./browser-records.js')
