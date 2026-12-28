@@ -60,6 +60,8 @@ for(const {id} of plan.plan){
 await assert.rejects(ask(command,{phase:'step',stepId:'write'}),/白名单/)
 await assert.rejects(ask(command,{phase:'step',stepId:'summary',expectedRun:'stale'}),/资料已更新/)
 assert.equal((await ask('不要'+command)).action,undefined)
+await assert.rejects(ask('执行脚本'+command,{phase:'step',stepId:'compare'}),/白名单/)
+assert.match((await ask('滇池 R01C01、R01C02 第 2 期 FAI？')).answer,/指定一个格号/)
 assert.equal(report.length,40)
 const metrics={passedCount:report.filter(r=>r.passed).length,citationNeeded:report.filter(r=>r.citationNeeded).length,
   citationHits:report.filter(r=>r.citationNeeded&&r.passed).length,refusalExpected:report.filter(r=>r.refusalExpected).length,

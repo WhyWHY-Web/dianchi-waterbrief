@@ -3,6 +3,7 @@ import {
   monthList,prepareInquiry,privatePattern,rankResults,readMetrics,remoteCommand,yearList,type Inquiry
 } from './agent-analysis.ts'
 import type {CloudResult} from './agent-cloud.ts'
+import {lakeTopic} from './brief-facts.ts'
 import {studyAnswer,lakePlan,lakeAnswer,type StudyTools} from './agent-study.ts'
 import {inStudyYear,validClimate,windowLabel,windowIssue} from './study-window.ts'
 import { EcologyInputError, assessmentInputs, assessWithRevisions, ecologyOptions, ecologyRseiSeries, studyArchive } from "./ecology.ts";
@@ -198,7 +199,7 @@ function comparisonQuery(prompt:string) {
 export function planAgentTask(input:Record<string,unknown>,stations:Station[]) {
   const prompt=typeof input.prompt==='string'?input.prompt:''
   const lake=lakePlan(prompt)
-  if(lake.length)return lake
+  if(lake.length||lakeTopic.test(prompt))return lake
   if(!comparisonQuery(prompt) || /RSEI/iu.test(prompt)||monthList(prompt).length)return []
   const station=matchStation(stations,prompt) ?? stations.find(row=>row.id===input.stationId)
   return [...(/定位|位置/u.test(prompt) && station?[{id:'locate',label:'定位研究站点'}]:[]),

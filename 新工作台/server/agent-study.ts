@@ -160,25 +160,27 @@ export function lakePlan(prompt:string){
     {id:'evidence',label:'查验断面月报与缺口'},{id:'summary',label:'整理河湖核查摘要'}]
 }
 
-async function localRead(tools:StudyTools,path:string,q:URLSearchParams){
-  if(tools.readDianchi)return tools.readDianchi(path,q)
-  if(typeof window!=='undefined'){
-    const response=await fetch('/api/recovery/'+path+'?'+q,{signal:tools.signal})
-    if(!response.ok)return
-    return response.json()
+async function lakeReader(tools:StudyTools):Promise<StudyTools['readDianchi']>{
+  if(tools.readDianchi)return tools.readDianchi
+  if(typeof window!=='undefined')return async(path,q)=>{
+    const response=await fetch('/api/recovery/'+path+(q.size?'?'+q:''),{signal:tools.signal})
+    if(response.ok)return response.json()
   }
   if(!tools.newData)return
-  // A owns the validated package reader. A fixed lazy import keeps Node IO out of Pages.
+  // A owns the package reader. Reuse one validated snapshot for the whole query.
   const modulePath='./recovery-dianchi.ts'
   const {dianchiReader}=await import(modulePath)
-  return dianchiReader(tools.newData)(path,q,async()=>{throw Error('缺少滇池目录')})
+  const read=dianchiReader(tools.newData)
+  return (path,q)=>read(path,q,async()=>{throw Error('缺少滇池目录')})
 }
 type LakeRun={info:import('./recovery-types.ts').RunInfo;cells:LakeCell[]}
 async function lakeRun(tools:StudyTools,area:string):Promise<LakeRun|undefined>{
-  const catalog=record(await localRead(tools,'catalog',new URLSearchParams({area:'dianchi'})))
+  const read=await lakeReader(tools)
+  if(!read)return
+  const catalog=record(await read('catalog',new URLSearchParams({area:'dianchi'})))
   const item=Array.isArray(catalog.areas)?catalog.areas.find(a=>a.area===area):undefined
   if(!item||!/^[a-f0-9]{32}$/.test(item.defaultRun))return
-  const run=await localRead(tools,'runs/'+item.defaultRun+'/export',new URLSearchParams()) as LakeRun
+  const run=await read('runs/'+item.defaultRun+'/export',new URLSearchParams()) as LakeRun
   if(run?.info?.runId!==item.defaultRun||run.info.spec.area!==area||run.info.spec.version!==item.version||
     !Array.isArray(run.cells)||run.info.totals.included!==run.cells.length)return
   return run
@@ -234,7 +236,8 @@ export async function lakeAnswer(prompt:string,input:Record<string,unknown>,tool
   const local=localQuestion(prompt)
   const query=record(record(input.study).recovery??input.recovery)
   const requested=String(query.runId??input.runId??'')
-  const cellId=prompt.match(/R\d+C\d+/i)?.[0].toUpperCase()
+  const cellsAsked=new Set(prompt.toUpperCase().match(/R\d+C\d+/g)??[])
+  const cellId=[...cellsAsked][0]
   if(local)return {...answer(local.answer),suggestions:local.suggestions}
   if(!lakeTopic.test(prompt)&&!locations(prompt).length&&!(requested&&(cellId||/格网|缺测|首达|反弹/.test(prompt))))return
   const refuse=(message:string)=>answer(message,[],{tool:'dianchi'})
@@ -245,6 +248,7 @@ export async function lakeAnswer(prompt:string,input:Record<string,unknown>,tool
   const targets=locations(prompt)
   if(targets.length>1||years.length>2)return refuse('请指定一条河道和最多两个年份。')
   const [id,name]=targets[0]??['','']
+  if(cellsAsked.size>1||prompt.includes('草海')&&prompt.includes('外海'))return refuse('请指定一个格号或一个湖区后再核对。')
   const plan=lakePlan(prompt)
   if(input.phase==='step'&&!plan.some(s=>s.id===input.stepId))return refuse('只能核对本次计划列出的步骤。')
   if(input.phase==='plan'&&plan.length)return {...answer('将按所选河道逐步核对。'),plan}
