@@ -160,6 +160,9 @@ async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpR
 
 export function matchEvidenceIds(rewrite:string,evidence:EvidenceText[]):string[]{
   const ids:string[]=[]
+  if(evidence.some(e=>e.id==='criteria'&&/水华/.test(e.text))){
+    return evidence.filter(e=>e.text.replaceAll('。','，').includes(rewrite.replaceAll('。','，'))).map(e=>e.id).slice(0,8)
+  }
   const add=(id:string)=>{if(!ids.includes(id)&&evidence.some(e=>e.id===id))ids.push(id)}
   const cells=[...new Set(rewrite.toUpperCase().match(/R\d+C\d+/g)??[])]
   for(const cell of cells){
@@ -349,9 +352,10 @@ export async function answerFromEvidence(question:string,reply:AgentReply,enable
   const clarify=localQuestion(question,reply.forest?.traces[0]?.id)
   if(clarify)return {...clarify,mode:'local',evidence:[]}
   const fallback=(notice?:string):AgentReply=>({...reply,aiNotice:notice})
+  if(reply.study?.tool==='dianchi'||!reply.evidence.length&&reply.answer.trim()&&!reply.results?.length&&!reply.forest)return fallback()
   if(!reply.evidence.length&&!reply.results?.length&&!reply.forest&&!reply.action)
     return {...reply,answer:'资料里没有',aiNotice:undefined,
-      suggestions:reply.suggestions?.length?reply.suggestions:['这次干旱对森林影响大吗？','哪几个林格现在还让人担心？','攀枝花这十年植被变好了吗？']}
+      suggestions:reply.suggestions?.length?reply.suggestions:['草海哪些格网缺测？','表层水华消退能说明水质达标吗？']}
   if(!enabled||reply.action)return fallback()
   const selected=selectedEvidence(reply)
   if(!selected.length)return fallback()

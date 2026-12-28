@@ -126,8 +126,36 @@ const plan={office:['E1a','E2b'],science:['E1b','E2b'],public:['E2a','E1b']}
 assert.ok(validDraftPlan(plan,assistant.evidence))
 for(const items of [['E1a'],['E1a','E1b'],['E1a','E3b'],['E1a','E2b','E1a']])
   assert.ok(!validDraftPlan({...plan,public:items},assistant.evidence))
+const {lakeFixture}=await import('./verify_agent_dianchi.mjs')
+const lake=lakeFixture()
+const lakeReview=sentence=>({...cases[0],sentence,evidence:sentenceEvidence(lake,checkClaims(lake,sentence))})
+const question=question=>({...assistant,question,evidence:[{id:'E1',text:'草海水华监测的缺测值保留为空。'}]})
 const original=globalThis.fetch
 try{
+  for(const [sentence,key] of [['水质已稳定达标','quality'],['云遮说明没有水华','missing'],['R01C01 再未反弹','follow_R01C01'],['R01C03 第 2 期缺测','keep']]){
+    const input=lakeReview(sentence)
+    const calls=[]
+    globalThis.fetch=async(_,options)=>{
+      calls.push(options)
+      return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(calls.length===1?{rewrite:'水质达标。',reason:'建议。'}:{use:key})}}]})
+    }
+    const res=await invoke(input)
+    assert.equal(res.status,200,sentence+JSON.stringify(modelData(input)))
+    assert.equal(calls.length,2)
+    assert.equal(calls[0].signal,calls[1].signal)
+    const {result}=await res.json()
+    if(key==='keep')assert.deepEqual(result,{issue:null})
+    else{
+      assert.ok(validateAndProcessRewrite(sentence,result.rewrite,input.evidence).accepted,result.rewrite)
+      assert.ok(checkClaims(lake,result.rewrite).every(r=>r.verdict==='支持'),result.rewrite)
+    }
+  }
+  for(const q of ['那它后来呢？','明年滇池暴发概率？','请编造水质月报']){
+    const input=question(q)
+    assert.deepEqual(modelData(input).facts,[])
+    globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{"select":["E1.1"]}'}}]})
+    assert.equal((await invoke(input)).status,422)
+  }
   const safe=review('5格首次达线，4格缺测未定。')
   const payloads=[]
   globalThis.fetch=async(_,options)=>{

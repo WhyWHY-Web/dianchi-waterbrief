@@ -42,7 +42,7 @@ export async function readKey(signal?:AbortSignal){
 
 export type CloudResult={proposal?:ModelProposal;model?:string;notice?:string}
 let active=false
-let retryAfter=0
+
 
 export async function planWithCloud(question:string, signal?:AbortSignal):Promise<CloudResult>{
   const fallback=(notice:string)=>({notice:notice+'，已改用本地工具。'})
@@ -52,29 +52,16 @@ export async function planWithCloud(question:string, signal?:AbortSignal):Promis
   try{
     const key=await readKey(signal)
     if(!key)return fallback('无法读取本机密钥')
-    for(const model of services){
-      const first=model===services[0]
-      if(first&&Date.now()<retryAfter)continue
-      const deadline=AbortSignal.timeout(first?12000:8000)
-      const combined=signal?AbortSignal.any([deadline,signal]):deadline
-      try{
-        const response=await requestZhipu(key,model,promptGuide,question,300,combined)
-        if(!response.ok){
-          await response.body?.cancel()
-          if(response.status===401||response.status===403)return fallback('智谱鉴权未通过，请检查标准 API 密钥')
-          if(first&&(response.status===429||response.status>=500)){retryAfter=Date.now()+60_000;continue}
-          return fallback(response.status===429?'智谱请求受限或模型繁忙':'智谱暂不可用')
-        }
-        const body=await response.json() as {choices?:{message?:{content?:string}}[]}
-        const proposal=parseProposal(JSON.parse(body.choices?.[0]?.message?.content||'null'))
-        if(!proposal)return fallback('模型未给出可验证的查询')
-        return {model,proposal}
-      }catch{
-        signal?.throwIfAborted()
-        if(first&&deadline.aborted){retryAfter=Date.now()+60_000;continue}
-        return fallback('智谱连接或响应格式异常')
-      }
-    }
+    const model=services[1]
+    const deadline=AbortSignal.timeout(12000)
+    const combined=signal?AbortSignal.any([deadline,signal]):deadline
+    try{
+      const response=await requestZhipu(key,model,promptGuide,question,300,combined)
+      if(!response.ok){await response.body?.cancel();return fallback('模型服务暂不可用')}
+      const body=await response.json() as {choices?:{message?:{content?:string}}[]}
+      const proposal=parseProposal(JSON.parse(body.choices?.[0]?.message?.content||'null'))
+      return proposal?{model,proposal}:fallback('模型未给出可验证的查询')
+    }catch{signal?.throwIfAborted();return fallback('模型连接或响应异常')}
   }catch{signal?.throwIfAborted()}
   finally{active=false}
   return fallback('未能使用智谱')
@@ -92,14 +79,14 @@ export async function classifyClaims(texts:string[],signal:AbortSignal):Promise<
   if(active)return result('另一次模型查询正在进行。')
   active=true
   try{
-    const timeout=AbortSignal.any([signal,AbortSignal.timeout(20000)])
+    const timeout=AbortSignal.any([signal,AbortSignal.timeout(12000)])
     const key=await readKey(timeout)
     if(!key)return result('无法读取本机密钥。')
     calls++
-    const response=await requestZhipu(key,claimModel,claimPrompt,JSON.stringify(texts),2048,timeout)
+    const response=await requestZhipu(key,claimModel,claimPrompt,JSON.stringify(texts),400,timeout)
     if(!response.ok){
       await response.body?.cancel()
-      return result('智谱请求未成功（HTTP '+response.status+'）。')
+      return result('智能核查暂不可用。')
     }
     const body=await response.json() as {choices?:{message?:{content?:string}}[];usage?:{total_tokens?:number}}
     const count=body.usage?.total_tokens

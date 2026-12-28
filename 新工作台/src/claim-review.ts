@@ -887,7 +887,7 @@ function validOverrides(overrides:unknown,partCount:number){
     if(patch.claim!==undefined&&(typeof patch.claim!=='string'||!structuredClaims.includes(patch.claim as StructuredClaimType)))return false
     if(patch.scope!==undefined&&(typeof patch.scope!=='string'||!structuredScopes.includes(patch.scope as StructuredScope)))return false
     if(patch.count!==undefined&&patch.count!==null&&(!Number.isSafeInteger(patch.count)||Number(patch.count)<0||Number(patch.count)>100000))return false
-    if(patch.period!==undefined&&patch.period!==null&&(!Number.isSafeInteger(patch.period)||Number(patch.period)<1||Number(patch.period)>12))return false
+    if(patch.period!==undefined&&patch.period!==null&&(!Number.isSafeInteger(patch.period)||Number(patch.period)<1||Number(patch.period)>132))return false
     if(patch.negated!==undefined&&typeof patch.negated!=='boolean')return false
   }
   return true
