@@ -17,6 +17,73 @@ import { verifySaved } from '../server/evidence.ts'
 
 const require=createRequire(import.meta.url)
 const {chromium}=require(process.env.JINSHA_PLAYWRIGHT_MODULE || 'playwright-core')
+if(process.env.DIANCHI_SITE){
+  const dir=resolve(process.env.DIANCHI_SITE)
+  const release=JSON.parse(await readFile(join(dir,'RELEASE.json'),'utf8'))
+  assert.match(release.gitCommit,/^[a-f0-9]{40}$/)
+  const mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.webp':'image/webp','.png':'image/png'}
+  const host=createServer(async(req,res)=>{
+    const path=new URL(req.url,'http://localhost').pathname
+    let file=resolve(dir,'.'+path)
+    if(!file.startsWith(dir+sep)&&file!==dir)return res.writeHead(403).end()
+    if(!(await stat(file).catch(()=>null))?.isFile()){
+      if(extname(file))return res.writeHead(404).end()
+      file=join(dir,'index.html')
+    }
+    res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream')
+    createReadStream(file).pipe(res)
+  }).listen(0,'127.0.0.1')
+  await once(host,'listening')
+  const origin='http://127.0.0.1:'+host.address().port
+  const errors=[]
+  try{
+    const browser=await chromium.launch({channel:'chrome'})
+    try{
+      for(const [width,height] of [[390,844],[1366,768],[1920,1080]]){
+        const page=await browser.newPage({viewport:{width,height}})
+        page.setDefaultTimeout(15000)
+        page.on('pageerror',e=>errors.push(e.message))
+        page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+        await page.route(/^https?:/,r=>new URL(r.request().url()).origin===origin?r.continue():r.abort())
+        for(const query of ['','?scene=overview','?pane=years','?scene=methods']){
+          await page.goto(origin+'/deep/read'+query)
+          if(!query){
+            const grid=page.getByLabel('格网编号')
+            await grid.waitFor()
+            assert.equal(await grid.locator('option').count(),release.batches.find(b=>b.area==='dianchi').cells)
+            await page.getByText('助手',{exact:true}).first().click()
+            const input=page.getByLabel('向助手提问')
+            await input.fill('明年夏天滇池水华暴发概率是多少？')
+            await input.press('Enter')
+            assert.equal(await input.inputValue(),'')
+            await page.getByLabel('关闭助手').click()
+          }else if(query.includes('overview')){
+            const picker=page.locator('main select').first()
+            await picker.waitFor()
+            for(const [index,label] of ['FAI','NDVI','MNDWI'].entries()){
+              await picker.selectOption({index})
+              await page.waitForFunction(alt=>Array.from(document.images).some(i=>i.alt===alt&&i.naturalWidth>0),label+' 遥感预览')
+            }
+          }else if(query.includes('years')){
+            await page.locator('canvas.maplibregl-canvas').waitFor()
+            const toggle=page.getByRole('button',{name:/切换 [23]D/})
+            for(let i=0;i<6;i++)await toggle.click()
+            await page.waitForTimeout(900)
+            assert.equal(await page.getByRole('alert').count(),0)
+          }else await page.getByText('下载待审稿交接包',{exact:true}).waitFor()
+          assert.equal(await page.evaluate(()=>document.body.scrollWidth),width)
+          assert.doesNotMatch(await page.locator('body').innerText(),/实付|账单|计费|HTTP [0-9]|ResizeObserver/)
+        }
+        await page.close()
+        console.log(width+'×'+height+' · 会审、发送清空、三处预览、地形切换、交接入口')
+      }
+      assert.deepEqual(errors,[])
+      console.log('外域已阻断 · 页面与控制台错误 0 · '+release.gitCommit)
+    } finally {await browser.close()}
+  } finally {host.close()}
+  process.exit(0)
+}
+
 const root=fileURLToPath(new URL('../',import.meta.url))
 const scratch=await mkdtemp(join(tmpdir(),'jinsha-public-browser-'))
 const output=resolve(process.env.JINSHA_BROWSER_OUTPUT || join(scratch,'evidence'))
