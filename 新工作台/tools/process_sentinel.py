@@ -22,7 +22,7 @@ from rasterio.transform import from_bounds, from_origin
 from rasterio.vrt import WarpedVRT
 from rasterio.warp import reproject, transform_bounds, transform_geom
 
-METHOD = "sentinel2-c1-ndvi-scl-v1"
+METHOD = "sentinel2-c1-scl46-v2"
 INDEX_BANDS = {"FAI": ("red", "nir", "swir16"), "MNDWI": ("green", "swir16"), "NDVI": ("red", "nir")}
 FAI_SLOPE = (833 - 665) / (1614 - 665)
 STAC = "https://earth-search.aws.element84.com/v1"
@@ -118,11 +118,11 @@ def scale(asset_info):
     return values
 
 
-def read_scene(item, bbox):
-    assets = {key: asset(item, key) for key in ["red", "nir", "scl"]}
+def read_scene(item, bbox, index="NDVI"):
+    assets = {key: asset(item, key) for key in (*INDEX_BANDS[index], "scl")}
     polygon = {"type": "Polygon", "coordinates": [[[bbox[0],bbox[1]],[bbox[2],bbox[1]],[bbox[2],bbox[3]],[bbox[0],bbox[3]],[bbox[0],bbox[1]]]]}
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif", GDAL_HTTP_TIMEOUT="40", GDAL_HTTP_MAX_RETRY="2", GDAL_HTTP_RETRY_DELAY="1"):
-        with rasterio.open(assets["red"]["href"]) as source:
+        with rasterio.open(assets["scl"]["href"]) as source:
             crs = source.crs
         if not crs or not crs.is_projected:
             raise ValueError("影像空间参考不符合本处理器要求")
@@ -133,17 +133,23 @@ def read_scene(item, bbox):
         transform = from_origin(w, n, 20, 20)
         inside = geometry_mask([transform_geom("EPSG:4326", crs, polygon)], (height,width), transform, invert=True)
         arrays = {}
-        for key in ["red", "nir", "scl"]:
+        for key in (*INDEX_BANDS[index], "scl"):
             progress("读取 " + key + " 区域波段 · " + item["id"])
             with rasterio.open(assets[key]["href"]) as source:
-                with WarpedVRT(source, crs=crs, transform=transform, width=width, height=height, resampling=Resampling.nearest, nodata=0) as vrt:
+                factor = 1 if key in ("scl","swir16") else 2
+                with WarpedVRT(source, crs=crs, transform=transform*transform.scale(1/factor), width=width*factor, height=height*factor, resampling=Resampling.nearest, nodata=0) as vrt:
                     arrays[key] = vrt.read(1)
-    ndvi, valid = calculate_ndvi(arrays["red"], arrays["nir"], arrays["scl"], inside, scale(assets["red"]), scale(assets["nir"]))
+    return summarize_scene(index, item, arrays, inside, crs, transform)
+
+
+def summarize_scene(index, item, arrays, inside, crs, transform):
+    assets = {k:asset(item,k) for k in arrays}
+    raster, valid = calculate_index(index,arrays,{k:scale(assets[k]) for k in INDEX_BANDS[index]},inside)
     total, count = int(inside.sum()), int(valid.sum())
     if not total:
         raise ValueError("指定范围没有 AOI 像元")
-    values = ndvi[valid]
-    return {"ndvi":ndvi,"valid":valid,"crs":crs,"transform":transform,"assets":assets,
+    values = raster[valid]
+    return {"raster":raster,"valid":valid,"crs":crs,"transform":transform,"assets":assets,
             "statistics":{"mean":float(values.mean()) if count else None,"minimum":float(values.min()) if count else None,
                 "maximum":float(values.max()) if count else None,"validPixels":count,"aoiPixels":total,"coverage":count/total,
                 "validAreaKm2":count*400/1e6,"aoiAreaKm2":total*400/1e6,
@@ -153,6 +159,9 @@ def read_scene(item, bbox):
 
 def process(request):
     configure_tls_bundle()
+    index = request.get("index","NDVI")
+    if index not in INDEX_BANDS:
+        raise ValueError("Unsupported index")
     bbox = validate_bbox(request["bbox"])
     output = Path(request["output"])
     output.mkdir(parents=True, exist_ok=True)
@@ -167,14 +176,14 @@ def process(request):
         raise ValueError("最近 60 天没有覆盖指定 AOI 的 Sentinel-2 影像")
     fingerprint = hashlib.sha256(json.dumps([{ "id":item["id"],"assets":{
         key:{field:asset(item,key).get(field) for field in ["href","file:checksum","raster:bands"]}
-        for key in ["red","nir","scl"]}} for item in items[:3]],sort_keys=True).encode()).hexdigest()
+        for key in (*INDEX_BANDS[index],"scl")}} for item in items[:3]],sort_keys=True).encode()).hexdigest()
     previous = request.get("previous")
-    if previous and previous.get("sourceFingerprint")==fingerprint and previous.get("method")==METHOD and previous.get("bbox")==bbox:
+    if previous and previous.get("index")==index and previous.get("sourceFingerprint")==fingerprint and previous.get("method")==METHOD and previous.get("bbox")==bbox:
         return {"unchanged":True,"result":previous}
     selected = None
     candidates = []
     for item in items[:3]:
-        result = read_scene(item, bbox)
+        result = read_scene(item, bbox, index)
         candidates.append({"itemId":item["id"],"observedAt":item["properties"]["datetime"],"coverage":result["statistics"]["coverage"]})
         if selected is None or result["statistics"]["coverage"] > selected[1]["statistics"]["coverage"]:
             selected = item, result
@@ -182,35 +191,39 @@ def process(request):
             selected = item, result
             break
     item, data = selected
-    progress("云 / 阴影 / 雪掩膜与反射率校正完成，发布真实 NDVI")
-    ndvi = data["ndvi"]
-    raster_path = output/"ndvi.tif"
-    with rasterio.open(raster_path,"w",driver="GTiff",width=ndvi.shape[1],height=ndvi.shape[0],count=1,dtype="float32",
+    progress("云 / 阴影 / 雪掩膜与反射率校正完成，发布 " + index)
+    return publish_scene(index,request["jobId"],output,bbox,item,data,candidates,fingerprint)
+
+
+def publish_scene(index,job_id,output,bbox,item,data,candidates,fingerprint):
+    raster = data["raster"]
+    raster_path = output/(index.lower()+".tif")
+    with rasterio.open(raster_path,"w",driver="GTiff",width=raster.shape[1],height=raster.shape[0],count=1,dtype="float32",
                        crs=data["crs"],transform=data["transform"],nodata=NODATA,compress="deflate") as dst:
-        dst.write(ndvi,1)
-        dst.update_tags(observedAt=item["properties"]["datetime"],sourceItem=item["id"],method=METHOD)
+        dst.write(raster,1)
+        dst.update_tags(observedAt=item["properties"]["datetime"],sourceItem=item["id"],method=METHOD,index=index)
     preview = np.full((512,512),NODATA,dtype="float32")
-    reproject(ndvi,preview,src_transform=data["transform"],src_crs=data["crs"],src_nodata=NODATA,
+    reproject(raster,preview,src_transform=data["transform"],src_crs=data["crs"],src_nodata=NODATA,
               dst_transform=from_bounds(*bbox,512,512),dst_crs="EPSG:4326",dst_nodata=NODATA,resampling=Resampling.nearest)
     ramp = np.array([[143,105,81],[210,178,101],[168,198,107],[77,169,103],[28,119,83]],dtype="float32")
-    positions = np.clip((preview+0.2)/1.2,0,1)*4
+    positions = np.clip((preview+.05)/.1 if index=="FAI" else (preview+1)/2,0,1)*4
     rgba = np.zeros((512,512,4),dtype="uint8")
     for channel in range(3):
         rgba[:,:,channel] = np.interp(positions,np.arange(5),ramp[:,channel]).astype("uint8")
     rgba[:,:,3] = np.where(preview!=NODATA,230,0).astype("uint8")
     Image.fromarray(rgba).save(output/"preview.png")
     (output/"item.json").write_text(json.dumps(item,ensure_ascii=False),encoding="utf-8")
-    result = {"artifactId":request["jobId"],"itemId":item["id"],"collection":item["collection"],"observedAt":item["properties"]["datetime"],
+    result = {"artifactId":job_id,"index":index,"itemId":item["id"],"collection":item["collection"],"observedAt":item["properties"]["datetime"],
         "processedAt":datetime.now(timezone.utc).isoformat(),"bbox":bbox,"method":METHOD,"sourceFingerprint":fingerprint,"source":"Sentinel-2 L2A · Element 84 Earth Search",
-        "sourceUrl":STAC+"/collections/sentinel-2-c1-l2a/items/"+item["id"],"resolutionM":20,"sourceBandResolutionM":10,
+        "sourceUrl":STAC+"/collections/sentinel-2-c1-l2a/items/"+item["id"],"resolutionM":20,"sourceBandResolutionM":{k:20 if k in ("scl","swir16") else 10 for k in data["assets"]},
         "crs":str(data["crs"]),"statistics":data["statistics"],"candidates":candidates,
         "quality":"valid" if data["statistics"]["coverage"]>=.05 else "insufficient_coverage",
-        "mask":{"acceptedScl":[4,5,6],"excludedScl":[0,1,2,3,7,8,9,10,11],"note":"仅保留植被、非植被和水体；云、阴影、雪及未分类均排除；无效像元不补零。"},
+        "mask":{"acceptedScl":[4,6],"excludedScl":[0,1,2,3,5,7,8,9,10,11],"note":"仅保留植被和水体；云、阴影、雪及未分类均排除；无效像元不补零。"},
         "assets":{key:{"href":value["href"],"upstreamChecksum":value.get("file:checksum"),"calibration":value.get("raster:bands"),
                        "checksumScope":"源端声明的整文件校验和；本任务仅按区域读取，未声称完成整文件校验"} for key,value in data["assets"].items()},
-        "files":{name:{"sha256":hashlib.sha256((output/name).read_bytes()).hexdigest(),"bytes":(output/name).stat().st_size} for name in ["ndvi.tif","preview.png","item.json"]},
-        "notes":["20 m 为本次处理网格，B04/B08 原始采样 10 m；最近有效影像不是实时画面。",
-                 "NDVI 为独立遥感证据，不自动改变年度 EEI；跨 MODIS 年度产品不可直接作同口径变化。",
+        "files":{name:{"sha256":hashlib.sha256((output/name).read_bytes()).hexdigest(),"bytes":(output/name).stat().st_size} for name in [raster_path.name,"preview.png","item.json"]},
+        "notes":["20 m 为本次处理网格，B03/B04/B08 原始采样 10 m，B11 为 20 m；最近有效影像不是实时画面。",
+                 index+" 为独立遥感证据，不自动改变年度 EEI；跨 MODIS 年度产品不可直接作同口径变化。",
                  "仅核验指定 AOI；不能据此宣称全流域无云覆盖。"]}
     (output/"result.json").write_text(json.dumps(result,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     return {"unchanged":False,"result":result}
