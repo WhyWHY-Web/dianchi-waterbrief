@@ -77,6 +77,10 @@ const shigu=(await archived.catalog()).primary.find(p=>p.area==='shigu'&&p.start
 const historical=(prompt,cell,history=[])=>runEcologyAgent({
   prompt,phase:'plan',history,study:{recovery:{page:'meeting',runId:shigu.runId,where:'status=drop',selection:shigu.runId+'?status=drop',frame:shigu.lastFrame,cell}}
 },{stations:[],recovery:async()=>archived})
+const pairReply=await historical('R16C11 和 R16C10 到底差在哪？','R16C11')
+assert.deepEqual(pairReply.forest.traces.map(row=>row.id),['R16C11','R16C10'])
+assert.match((await historical('比较R16C11和R16C10和R18C12','R16C11')).answer,/两个不同/)
+assert.match((await historical('R16C11和R16C11','R16C11')).answer,/两个不同/)
 const older=await historical('R16C10 呢？','R16C11')
 const current=await historical('它呢？','R19C14',[{forest:older.forest.context,prompt:'R16C10 呢？'}])
 assert.match(current.answer,/R19C14/)

@@ -2,7 +2,7 @@ import {studyWindow,inStudyYear,windowLabel} from './study-window.ts'
 import {forestAnswer,forestIntent} from './agent-forest.ts'
 import type {Catalog,Filter} from './recovery-types.ts'
 import {compareSupport,eventSetNames,eventSets,eventSummary,faces,filterQuery,limitations,parseFilter,selectCells,subset,summarize} from './recovery-common.ts'
-import {briefStatusNames as statusNames,lakeTopic,localQuestion,lakeSummary,type LakeCell} from './brief-facts.ts'
+import {briefStatusNames as statusNames,lakeTopic,localQuestion,lakeRefusal,lakeSummary,type LakeCell} from './brief-facts.ts'
 import {plans,screenStations,shortlist} from './annual-study.ts'
 import type {Plan,StudyClimate} from './annual-study.ts'
 import type {RecoveryReader} from './recovery-routes.ts'
@@ -238,11 +238,16 @@ export async function lakeAnswer(prompt:string,input:Record<string,unknown>,tool
   const requested=String(query.runId??input.runId??'')
   const cellsAsked=new Set(prompt.toUpperCase().match(/R\d+C\d+/g)??[])
   const cellId=[...cellsAsked][0]
-  // Let the forest reader validate the active selection and version before
-  // resolving a short follow-up. The lake UI has no selected forest context.
-  if(local&&/^它呢[？?。]?$/.test(prompt)&&tools.recovery&&query.page==='meeting'&&
-    /^[a-f0-9]{32}$/.test(requested)&&typeof query.selection==='string'&&query.selection.startsWith(requested+'?')&&
-    typeof query.cell==='string'&&/^R\d\dC\d\d$/.test(query.cell)&&forestIntent(prompt,query,input.history)?.ids.length===1)return
+  // Lake and forest cells share the RxxCxx format. Defer to the forest
+  // reader only for an identified run, not for a grid-like string alone.
+  if(tools.recovery&&/^[a-f0-9]{32}$/.test(requested)&&!lakeTopic.test(prompt)&&!locations(prompt).length){
+    const intent=forestIntent(prompt,query,input.history)
+    const anchored=!!query.cell&&!!intent?.ids.length&&!lakeRefusal(prompt)
+    if(intent&&(!local||anchored)){
+      const catalog=await tools.recovery().then(reader=>reader.catalog()).catch(()=>undefined)
+      if(catalog?.areas.some(area=>area.choices.some(c=>c.runId===requested)))return
+    }
+  }
   if(local)return {...answer(local.answer),suggestions:local.suggestions}
   if(!lakeTopic.test(prompt)&&!locations(prompt).length&&!(requested&&(cellId||/格网|缺测|首达|反弹/.test(prompt))))return
   const refuse=(message:string)=>answer(message,[],{tool:'dianchi'})
