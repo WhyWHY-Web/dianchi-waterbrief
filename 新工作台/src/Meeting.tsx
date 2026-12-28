@@ -129,9 +129,8 @@ export default function Meeting({cx,onUnsaved,delivery,onOpenData}:MeetingProps 
     if(!cx||!state)return
     wait(true);note('')
     try{
-      const {downloadMeetingPdf}=await import('./meeting-pdf')
-      const {reviewedText}=await import('./claim-review')
-      await downloadMeetingPdf(cx,{...state,text:reviewedText(state.claims)})
+      const {exportLake}=await import('./meeting-pdf')
+      await exportLake(cx,state)
       note('已下载一页会审简报。')
     }catch{note('简报未能导出，请检查字体与资料包。')}finally{wait(false)}
   }

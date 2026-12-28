@@ -691,3 +691,84 @@ export function buildMeetingPrintHtml(cx: Context, args: Brief): string {
   const data = buildMeetingPrintBriefData(cx, args)
   return renderPrintBriefHtml(data, './fonts')
 }
+
+import {assessmentDigest} from '../server/assessment-integrity.ts'
+import {handoff,type MeetingState} from './meeting-state.ts'
+import {reviewedText} from './claim-review.ts'
+import type {Filter} from '../server/recovery-types.ts'
+
+export function sourceDigest(cx:Context){
+  return assessmentDigest({runId:cx.info.runId,frames:cx.info.frames,cells:cx.visible})
+}
+
+async function lakeBrief(cx:Context,state:MeetingState,digest:string){
+  const [{jsPDF},font]=await Promise.all([import('jspdf'),loadNotoSansScRegularBase64()])
+  const doc=new jsPDF({unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true})
+  doc.addFileToVFS('Noto.ttf',font)
+  doc.addFont('Noto.ttf','Noto','normal')
+  doc.setFont('Noto','normal')
+  const {info,visible}=cx
+  const valid=visible.reduce((n,c)=>n+c.level.filter(Number.isFinite).length,0)
+  const total=visible.length*info.frames.length
+  function block(text:string,y:number,size:number,maxLines:number,width=174){
+    doc.setFontSize(size)
+    const lines=doc.splitTextToSize(text,width)
+    if(lines.length>maxLines)throw Error('内容超出一页，请精简简报或签发信息后再导出。')
+    doc.text(lines,18,y,{lineHeightFactor:1.36})
+  }
+  doc.setTextColor(12,83,74)
+  block('滇池流域  /  河湖生态会审',22,16,1)
+  const tag=document.createElement('canvas')
+  tag.width=400;tag.height=68
+  const pen=tag.getContext('2d')!
+  pen.fillStyle='#0c534a'
+  pen.font='48px SimSun, "宋体", serif'
+  pen.fillText('部分 AI 生成',4,51)
+  doc.addImage(tag.toDataURL(),'PNG',155,15,42,7)
+  doc.setDrawColor(12,83,74).line(18,28,192,28)
+  block((state.issued?'签发版':'待审稿')+'  V'+state.revision+'     '+info.name,39,13,2)
+  doc.setTextColor(32,51,58)
+  block(visible.length+' 格 · '+info.frames.length+' 期     有效 '+valid+' 格期     缺测 '+(total-valid)+' 格期',56,11,1)
+  block('FAI 为表层光学指标。缺测不能推定无水华，遥感读数不能判定水质类别。',65,10,2)
+  block('人工裁决后的简报',85,13,1)
+  block(reviewedText(state.claims)||'暂无已采纳的语句，请完成逐句核查。',96,11,22)
+  block('负责人 '+(state.signer||'待填')+'    接收人 '+(state.recipient||'待填')+'    '+(state.issued||'尚未签发'),222,10,4)
+  doc.line(18,247,192,247)
+  block('批次 '+info.runId,256,9,1)
+  block('SHA-256  '+digest,264,9,1)
+  block('签发记录仅供流程追溯，未经身份认证。原值和审稿依据见同版交接包。',274,9,1)
+  return new Uint8Array(doc.output('arraybuffer'))
+}
+
+export async function exportLake(cx:Context,state:MeetingState,zip=false,filter?:Filter,historical=false){
+  const digest=await sourceDigest(cx)
+  const pdf=await lakeBrief(cx,state,digest)
+  let bytes:Uint8Array=pdf
+  if(zip){
+    const [{strToU8,zipSync},{reviewTemplate},{trialCsv}]=await Promise.all([import('fflate'),import('./ReviewBatch'),import('./meeting-trial.ts')])
+    const json=(v:unknown)=>strToU8(JSON.stringify(v))
+    const files:Record<string,Uint8Array>={
+      'meeting.json':json(await handoff(cx,state,digest,historical,filter)),
+      '简报.pdf':pdf,
+      '逐格观测.json':json({runId:cx.info.runId,frames:cx.info.frames,cells:cx.visible}),
+      '判据与来源.json':json(cx.info),
+      '审稿记录.json':json(state.claims.rows),
+      '核查台账.json':json(state.ledger),
+      '回填模板.csv':strToU8(reviewTemplate(cx,[])),
+      '试用记录空表.csv':strToU8(trialCsv()),
+      '审定文本.txt':strToU8(reviewedText(state.claims)),
+    }
+    const hashes=['请核对各文件 SHA-256，在同一批次导入 meeting.json。未签发的文本仅用于复核。']
+    for(const [name,file] of Object.entries(files)){
+      const hash=await crypto.subtle.digest('SHA-256',new Uint8Array(file))
+      hashes.push(Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')+'  '+name)
+    }
+    files['交接说明.txt']=strToU8(hashes.join('\n'))
+    bytes=zipSync(files)
+  }
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:zip?'application/zip':'application/pdf'}))
+  a.download='滇池会审-V'+state.revision+(state.issued?'-签发版':'-待审稿')+(zip?'.zip':'.pdf')
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
