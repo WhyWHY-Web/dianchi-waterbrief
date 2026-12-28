@@ -1,0 +1,25 @@
+{
+  "file": "dianchi.json.gz",
+  "sha256": "ba86f8b62c94b591265b506addf50981253bfacc162d21f0a8711f14650a4229",
+  "bytes": 326617,
+  "area": "dianchi",
+  "index": "FAI",
+  "sample": false,
+  "coverageWindow": {
+    "from": 2015,
+    "to": 2025
+  },
+  "periods": 132,
+  "cells": 281,
+  "valid": 17996,
+  "missing": 19096,
+  "statuses": {
+    "recurrent": 120,
+    "unknown": 50,
+    "confirmed": 111
+  },
+  "sectors": {
+    "caohai": 107,
+    "waihai": 174
+  }
+}

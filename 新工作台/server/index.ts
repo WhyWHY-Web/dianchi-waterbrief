@@ -2,6 +2,7 @@ import {archiveAssessment,studyArchive,assessWithRevisions} from './ecology.ts'
 import {recoveryService} from './recovery.ts'
 import {ecologyHistory} from './assessment-history.ts'
 import {recoveryRoute} from './recovery-routes.ts'
+import {dianchiReader} from './recovery-dianchi.ts'
 import {climateYears,studyRows,studyNdvi,studyWindow,windowIssue,inStudyYear} from './study-window.ts'
 import { createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
@@ -14,7 +15,6 @@ import { dirname, extname, join, resolve } from "node:path";
 import { archiveCatalog, readArchive } from "./archives.ts";
 import { readFloodReplay, readFloodSeries } from "./flood.ts";
 import { getEngineeringCatalog } from "./operations.ts";
-import { sections as waterSections, snapshots as waterSnapshots } from "../data/water-quality/reports.ts";
 import { EcologyInputError, climateReconciliation, ledgerSeries, ecologyOptions, ecologyRsei, ecologyRseiSeries, ecologyRseiLayer, ecologyRseiPair } from "./ecology.ts";
 import { createWorkflow, readJsonBody, WorkflowError } from "./workflow.ts";
 import { researchClimate } from "./workflow-core.ts";
@@ -26,7 +26,7 @@ import { readScientificSummary } from "./scientific.ts";
 import { fileURLToPath } from "node:url";
 import { createLiveService } from "./live.ts";
 import { forecastUsable } from "./forecast-model.ts";
-import { createRemoteSensingService,validateRemoteBounds } from "./remote-sensing.ts";
+import { createRemoteSensingService,remoteIndex,validateRemoteBounds } from "./remote-sensing.ts";
 import { createFieldDataStore } from './field-data.ts';
 import { createClimateReviewStore } from './climate-review.ts';
 import { serveModelTerrain,createTerrainReader } from './model-terrain.ts';
@@ -40,6 +40,7 @@ const sourceRoot = process.env.JINSHA_WORKBENCH_SOURCE || fileURLToPath(new URL(
 const sourceData = join(sourceRoot, "data");
 const frontDist = join(workbenchRoot, "dist");
 const newData = join(workbenchRoot, "data");
+const readWaterQuality = async () => JSON.parse(await readFile(join(newData,"dianchi-water-quality.json"),"utf8"));
 const port = Number(process.env.JINSHA_WORKBENCH_PORT || 8732);
 const webAccess = createWebAccess(process.env,port);
 const host = webAccess.host;
@@ -48,10 +49,11 @@ const runtimeRoot = process.env.JINSHA_WORKBENCH_RUNTIME || join(dirname(statePa
 const readTerrain=createTerrainReader(join(runtimeRoot,'terrain-cache'));
 const workflow = createWorkflow(sourceData, statePath);
 const live = createLiveService(newData,sourceData,runtimeRoot);
-const remoteSensing=createRemoteSensingService(workbenchRoot,join(runtimeRoot,'remote-sensing'),join(newData,'remote-sensing'));
+const remoteSensing=createRemoteSensingService(workbenchRoot,join(runtimeRoot,'dianchi-remote'));
 const fieldData=createFieldDataStore(join(runtimeRoot,'field-data','imports.json'),join(newData,'field-data','imports.json'));
 const climateReviews=createClimateReviewStore(join(runtimeRoot,'climate-reviews.json'),async()=>(await climateReconciliation(sourceData)).records);
 const recovery=recoveryService(newData,evidenceDatabase,!webAccess.origin);
+const dianchi=dianchiReader(newData);
 const bounds = [97.6, 25.9, 105.4, 32.5];
 const regionalBounds = [88,20,112,39];
 
@@ -178,7 +180,7 @@ const map = {
   terrainSource: "Terrarium 高程瓦片",
   imagerySource: "本地卫星影像档案",
   riverSource: "本地水系档案 · DEM D8 与站点约束",
-  basinSource: "原始流域边界档案",
+  basinSource: "HydroBASINS 模型分水岭",
 };
 
 function dataCatalog(
@@ -285,8 +287,8 @@ async function sendFile(
 }
 
 const sourceAssets: Record<string, string> = {
-  ...Object.fromEntries(['manifest.json',...['shigu','gangtuo','xiluodu'].flatMap(id=>[id+'-imagery.webp',id+'-elevation.png'])]
-    .map(file=>['/nearby/v1/'+file,join(frontDist,'nearby','v1',file)])),
+  ...Object.fromEntries(['manifest.json',...['caohai','haigeng','laoyuhe'].flatMap(id=>[id+'-imagery.webp',id+'-elevation.png'])]
+    .map(file=>['/nearby/v1/'+file,join(workbenchRoot,'public','nearby','v1',file)])),
   ...Object.fromEntries([...trialTemplateFiles,recomputeFile].map(file=>['/trial/'+encodeURIComponent(file),join(frontDist,'trial',file)])),
   "/assets/source/satellite-3d.jpg": join(newData, "source-assets", "satellite-3d.jpg"),
   "/assets/source/satellite-3d-hd.jpg": join(newData, "source-assets", "satellite-3d-hd.jpg"),
@@ -313,42 +315,12 @@ function sourceTile(path: string) {
 
 async function layers(request: IncomingMessage, response: ServerResponse, url: URL) {
   const path = url.pathname;
-  if (path === "/api/layers/basin") {
-    if (!(await sendFile(request, response, join(sourceData, "basin", "jinsha_basin.geojson"), 300))) {
-      reply(request, response, 404, { error: "原始流域边界暂不可用" });
-    }
-    return true;
-  }
-  if (path === "/api/layers/expanded-rivers") {
-    const detail = url.searchParams.get("detail") || "all";
-    if (detail !== "all" && detail !== "major") {
-      reply(request, response, 400, { error: "河网范围须为 all 或 major" });
-      return true;
-    }
-    const filename = detail === "major" ? "rivers-major.geojson" : "rivers.geojson";
-    const delivered = await sendFile(request, response, join(newData, filename), 300);
-    if (!delivered) reply(request, response, 404, { error: "扩展河网数据尚未导入" });
-    return true;
-  }
-  if (path === "/api/layers/river-network") {
-    const [{ rivers }, mainstem] = await Promise.all([
-      getJson<{ rivers: RiverLine[] }>(join(sourceData, "hydro.json")),
-      getJson<{ features: RiverReach[] }>(join(newData, "river-mainstem.geojson")).catch(() => null),
-    ]);
-    const mainReaches = (mainstem?.features ?? []).map(reach => ({
-      ...reach,
-      id: "hyriv-" + reach.properties.id,
-      properties: { ...reach.properties, name: "金沙江", level: reach.properties.order, role: "main", source: "HydroRIVERS v1.0" },
-    }));
-    reply(request, response, 200, {
-      type: "FeatureCollection",
-      features: [...mainReaches, ...rivers.flatMap((river, index) => river.p.length < 2 || (mainReaches.length && index === 0) ? [] : [{
-        type: "Feature", id: index + 1,
-        properties: { id: index + 1, name: river.nm, level: river.lvl, role: index === 0 ? "main" : "tributary" },
-        geometry: { type: "LineString", coordinates: river.p },
-      }])],
-    }, contentTypes[".geojson"]);
-    return true;
+  const file = path==="/api/layers/basin" ? "dianchi-basin.geojson"
+    : path==="/api/layers/river-network" ? "dianchi-named.geojson"
+    : path==="/api/layers/expanded-rivers" ? "dianchi-rivers.geojson" : null
+  if(file){
+    if(!await sendFile(request,response,join(newData,file),300))reply(request,response,404,{error:"滇池图层尚未导入"})
+    return true
   }
   return false;
 }
@@ -383,7 +355,9 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     const invalid=input&&windowIssue(input)
     if(invalid){reply(request,response,422,invalid);return}
     try{
-      const result=await recoveryRoute(recovery,path.slice('/api/recovery/'.length),url.searchParams,input)
+      const action=path.slice('/api/recovery/'.length)
+      const result=(!input?await dianchi(action,url.searchParams,recovery.catalog):undefined)
+        ??await recoveryRoute(recovery,action,url.searchParams,input)
       reply(request,response,200,result)
     }catch(e){
       const err=e as Error&{status?:number;code?:string}
@@ -435,7 +409,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
       if(!station && !body.bbox)throw new WorkflowError('请选择已有项目站或指定小范围 AOI')
       const radius=.045,dx=station?radius/Math.cos(station.lat*Math.PI/180):0
       const bbox=validateRemoteBounds(body.bbox ?? [station!.lon-dx,station!.lat-radius,station!.lon+dx,station!.lat+radius])
-      const job=await remoteSensing.submit({name:station?station.name+'周边':typeof body.name==='string'?body.name:'自定义 AOI',bbox,automatic:body.automatic!==false})
+      const job=await remoteSensing.submit({index:body.index,name:station?station.name+'周边':typeof body.name==='string'?body.name:'自定义 AOI',bbox,automatic:body.automatic!==false})
       reply(request,response,202,{job});return;
     }
     if(path==='/api/field-data/preview' || path==='/api/field-data/imports') {
@@ -469,6 +443,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
       response.once('close',disconnect);
       try {
       const result=await runEcologyAgent(body,{
+        ...{readWaterQuality},
         signal:controller.signal,recovery:async()=>recovery,planWithCloud,
         readHistory:()=>ecologyHistory(sourceData,new URLSearchParams(),workflow.revision(),workflow.overrides),
         readAnnual:async(query,ledger)=>{
@@ -515,7 +490,12 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     if(allowedOrigin && request.headers.origin===allowedOrigin)response.setHeader('Access-Control-Allow-Origin',allowedOrigin)
     reply(request,response,200,{dataVersion,generatedAt:new Date().toISOString(),...payload});return;
   }
-  if(path==='/api/remote-sensing') {reply(request,response,200,await remoteSensing.status());return;}
+  if(path==='/api/remote-sensing') {
+    const status=await remoteSensing.status()
+    const index=url.searchParams.has('index')?remoteIndex(url.searchParams.get('index')):null
+    reply(request,response,200,index?{...status,areas:status.areas.filter(a=>a.index===index),jobs:status.jobs.filter(j=>j.index===index)}:status)
+    return
+  }
   const remoteJob=/^\/api\/remote-sensing\/jobs\/([a-f0-9-]{36})$/.exec(path)
   if(remoteJob) {
     const job=(await remoteSensing.status()).jobs.find(job=>job.id===remoteJob[1])
@@ -583,13 +563,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     return;
   }
   if (path === "/api/water-quality") {
-    reply(request, response, 200, {
-      source:"四川省生态环境厅 · 国考断面水质统计表",
-      sections:waterSections,
-      snapshots:waterSnapshots,
-      rows:waterSections.length * waterSnapshots.length,
-      interpretation:"按报告期发布的断面类别",
-    });
+    reply(request, response, 200, await readWaterQuality());
     return;
   }
   if (path === "/api/flood/replay") {
@@ -757,8 +731,8 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
   const archive = await getJson<ExpandedRiverArchive>(join(newData, "rivers.source.json")).catch(() => null);
   const floodArchive = await readFloodReplay(newData).catch(() => null);
   const catalog = [...dataCatalog(data, ndvi, archive), ...await archiveCatalog(newData)];
-  catalog.push({ id:"water-quality", label:"国考断面水质类别", rows:waterSections.length * waterSnapshots.length,
-    unit:"条", startYear:2022, endYear:2024, source:"四川省生态环境厅", kind:"公开监测报告" });
+  catalog.push({ id:"water-quality", label:"国考断面水质类别", rows:(await readWaterQuality()).rows,
+    unit:"条", startYear:2015, endYear:2025, source:"滇池断面登记及公开月报", kind:"公开监测报告" });
   if (floodArchive) {
     catalog.push({ id:"daily-discharge", label:"历史日流量", rows:floodArchive.rows, unit:"条",
       startYear:Number(floodArchive.start.slice(0,4)), endYear:Number(floodArchive.end.slice(0,4)),

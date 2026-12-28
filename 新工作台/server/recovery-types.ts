@@ -82,6 +82,19 @@ export type RunInfo = {
   provenance:Provenance;phase:'completed';progress:100;excluded:{exposure:number;mask:number}
 }
 export type Run = {info:RunInfo;cells:ResultCell[]}
+export type DianchiIndex = 'FAI'|'NDVI'|'MNDWI'
+export type DianchiCell = ResultCell & {
+  sector:string; supportM2:number; coverage:(number|null)[]; gaps:(string|null)[]
+  waterOnly?:(number|null)[]; vegetationShare?:(number|null)[]
+  ndvi?:(number|null)[]; mndwi?:(number|null)[]
+  rebound?:number|null
+}
+export type DianchiPacket = {
+  area:'dianchi'|'shore';name:string;index:DianchiIndex;sample:boolean;window:StudyWindow
+  coverageWindow:{from:number;to:number};warnings:string[];cells:DianchiCell[]
+  periods:(Period & {observedAt:string|null;itemId:string|null;sourceUrl:string|null})[]
+  provenance:{bounds:Point[];license:string;grid:number[];minimumCoverage:number}
+}
 export type Choice = {runId:string;spec:StudySpec}
 export type AreaInfo = {
   area:string;name:string;version:string;counts:AreaCounts;defaultRun:string;choices:Choice[]

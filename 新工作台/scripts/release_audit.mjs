@@ -6,6 +6,86 @@ import {gunzipSync} from 'node:zlib'
 import {inStudyYear,studyWindow,studyYears} from '../server/study-window.ts'
 import {unpackNetwork} from '../public-export/display-network.js'
 
+if(import.meta.main)await auditDianchi()
+
+async function auditDianchi(){
+  const {dianchiReader}=await import('../server/recovery-dianchi.ts')
+  const read=async path=>JSON.parse(await readFile(path,'utf8'))
+  const reader=dianchiReader('data')
+  const query=(path,args={})=>reader(path,new URLSearchParams(args))
+  const catalog=await query('catalog',{area:'dianchi'})
+  assert.deepEqual(catalog.areas.map(a=>a.area),['dianchi','shore'])
+  const sample=await query('catalog',{area:'dianchi',sample:'1'})
+  for(const a of [...catalog.areas,...sample.areas]){
+    const book=await query('events',{area:a.area,sample:a.sample?'1':'0'})
+    const run='runs/'+a.defaultRun
+    const {info,cells,totals}=await query(run+'/export')
+    assert.equal(book.events[0].id,info.event.id)
+    assert.equal(info.frames.length,a.sample?36:132)
+    assert.deepEqual((await query(run+'/cells',{limit:500})).cells,cells)
+    assert.equal(totals.valid+totals.missing,cells.length*info.frames.length)
+    for(const c of cells){
+      if(a.sample||a.area==='shore'){
+        assert.equal(c.status,'insufficient')
+        continue
+      }
+      const ref=c.level.slice(12,72).filter(v=>v!==null).sort((a,b)=>a-b)
+      const quantile=p=>{
+        const i=(ref.length-1)*p
+        return ref[Math.floor(i)]+(ref[Math.ceil(i)]-ref[Math.floor(i)])*(i%1)
+      }
+      if(ref.length<12||quantile(.5)>=quantile(.8)||c.level.slice(72).filter(v=>v!==null).length<12){
+        assert.equal(c.status,'insufficient')
+        continue
+      }
+      assert.ok(Math.abs(c.high-quantile(.8))<1e-10&&Math.abs(c.low-quantile(.5))<1e-10)
+      const high=v=>v!=null&&v>=c.high
+      const d=c.level.findIndex((v,i)=>i>=72&&high(v)&&high(c.level[i+1]))
+      const f=d<0?-1:c.level.findIndex((v,i)=>i>d+1&&v!==null&&v<=c.low)
+      const r=f<0?-1:c.level.findIndex((v,i)=>i>f&&high(v))
+      assert.deepEqual([c.decline,c.confirm,c.rebound],[d,f,r].map(i=>i<0?null:i+1))
+      const state=r>=0?'recurrent':f>=0?'confirmed':d<0?(c.level.slice(72).includes(null)?'unknown':'noDrop'):
+        d+2===c.total?'truncated':c.level.slice(d+2).includes(null)?'unknown':'censored'
+      assert.equal(c.status,state)
+    }
+    console.log(a.area,a.sample?'sample':'study',a.periods,cells.length,totals.valid,totals.missing,a.version)
+  }
+  const check=async(path,expected)=>{
+    const bytes=await readFile(path)
+    const hash=b=>createHash('sha256').update(b).digest('hex')
+    if(hash(bytes)===expected)return
+    assert.match(path,/\.(csv|geojson|json)$/)
+    const lf=bytes.toString('utf8').replaceAll('\r\n','\n')
+    assert.ok([hash(lf),hash(lf.replaceAll('\n','\r\n'))].includes(expected),path)
+  }
+  for(const [file,root] of [['dianchi-geo-manifest.json','data'],['dianchi-water/manifest.json','data'],['dianchi-live/manifest.json','data/dianchi-live']]){
+    const m=await read('data/'+file)
+    for(const [path,hash] of Object.entries(m.files))await check(join(root,path),hash)
+  }
+  const weather=await read('data/dianchi-ghcn/manifest.json')
+  await check('data/dianchi-ghcn/'+weather.file,weather.sha256)
+  assert.equal(weather.stations[0].stationId,'CHM00056778')
+  assert.equal(gunzipSync(await readFile('data/dianchi-ghcn/'+weather.file)).toString().trim().split('\n').length-1,weather.rows)
+  const grids=(await read('data/dianchi-live/forecast-latest.json')).stations
+  assert.equal(grids.length,3)
+  for(const g of grids){
+    assert.equal(g.hours.length,168)
+    assert.ok(g.hours.every(h=>'wind_speed_10m' in h&&'wind_direction_10m' in h))
+  }
+  const water=await read('data/dianchi-water-quality.json')
+  assert.equal(water.sections.length,15)
+  assert.equal(water.records.length,water.rows)
+  assert.equal(Object.keys((await read('data/dianchi-water/gaps.json')).monthly).length,132)
+  const packs=(await read('public/nearby/v1/manifest.json')).packages
+  assert.equal(packs.length,3)
+  for(const p of packs)for(const f of [p.imagery,p.elevation])await check('public/nearby/v1/'+f.file,f.sha256)
+  const areas=(await read('public/remote-sensing/manifest.json')).areas
+  assert.deepEqual(areas.map(a=>a.index).sort(),['FAI','MNDWI','NDVI'])
+  for(const {result} of areas)for(const [name,meta] of Object.entries(result.files))
+    await check(join('public/remote-sensing',result.artifactId,name),meta.sha256)
+  console.log('Verified hashes, GHCN rows',weather.rows,'forecast grids',grids.length,'section records',water.rows,'AOIs',areas.length)
+}
+
 function compareGeometry(source,display){
   assert.equal(source.length,display.length,'incorrect public map vertex or ring count')
   if(typeof source[0]==='number'){
