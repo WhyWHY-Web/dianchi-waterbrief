@@ -29,6 +29,7 @@ WATER = ("https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/"
 BANDS = {"red": "B04", "nir": "B08", "swir16": "B11", "scl": "SCL", "green": "B03"}
 CRS = 32648
 EXT = (261500, 2759500, 271500, 2769000)
+EAST_BANK = (271800, 2739000, 281800, 2759000)
 LOCAL = threading.local()
 
 
@@ -157,29 +158,30 @@ def read_cog(url, bounds, epsg, asset=None):
     return arr, dict(etag=tag, blocks=blocks, headerSHA256=digest(head), transform=transform)
 
 
-def band(cache, item, key, fetch):
+def band(cache, item, key, fetch, extent=EXT):
+    prefix = "" if extent == EXT else "east-"
     if item is None:
-        name, url, epsg, asset = "worldcover", WATER, 4326, None
-        bounds = transform_bounds(CRS, 4326, *EXT)
+        name, url, epsg, asset = prefix+"worldcover", WATER, 4326, None
+        bounds = transform_bounds(CRS, 4326, *extent)
         bounds = [v + (-.001 if i < 2 else .001) for i, v in enumerate(bounds)]
     else:
         scene = item["id"]
         date = item["properties"]["datetime"]
         if not re.fullmatch(r"S2[ABC]_T48RTN_\d{8}T\d{6}_L2A", scene):
             raise ValueError("Unknown scene")
-        name = f"{scene}-{key}"
+        name = f"{prefix}{scene}-{key}"
         url = f"{BASE}{COLLECTION}/48/R/TN/{int(date[:4])}/{int(date[5:7])}/{scene}/{BANDS[key]}.tif"
         asset = item["assets"][key]
         if asset["href"] != url:
             raise ValueError("Unexpected STAC asset")
-        epsg, bounds = CRS, EXT
+        epsg, bounds = CRS, extent
     file, meta = cache / (name+".npy"), cache / (name+".json")
     try:
         record = json.loads(meta.read_bytes())
         if (record["url"] == url and record["bounds"] == list(bounds) and record["epsg"] == epsg
                 and record.get("asset") == asset and record["sha256"] == digest(file.read_bytes())):
             arr = np.load(file, allow_pickle=False)
-            validate_band(arr, record, key, asset)
+            validate_band(arr, record, key, asset, extent)
             return arr, record
     except (OSError, ValueError, TypeError, KeyError, EOFError):
         if not fetch:
@@ -187,7 +189,7 @@ def band(cache, item, key, fetch):
     if not fetch:
         raise FileNotFoundError(f"Missing or invalid cached band {name}")
     arr, record = read_cog(url, bounds, epsg, asset)
-    validate_band(arr, record, key, asset)
+    validate_band(arr, record, key, asset, extent)
     with tempfile.NamedTemporaryFile(dir=cache, delete=False) as tmp:
         np.save(tmp, arr, allow_pickle=False)
     Path(tmp.name).replace(file)
@@ -197,10 +199,11 @@ def band(cache, item, key, fetch):
     return arr, record
 
 
-def validate_band(arr, record, key, asset):
+def validate_band(arr, record, key, asset, extent):
     if asset:
         step = 10 if key in ("red", "green", "nir") else 20
-        if record["transform"] != [step, 0, EXT[0], 0, -step, EXT[3]] or arr.shape != (9500//step, 10000//step):
+        w, s, e, n = extent
+        if record["transform"] != [step, 0, w, 0, -step, n] or arr.shape != ((n-s)//step, (e-w)//step):
             raise ValueError("Unexpected grid")
         if key == "scl" and arr.max() > 11:
             raise ValueError("Invalid SCL class")
@@ -220,10 +223,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--fetch", action="store_true")
+    parser.add_argument("--east-bank", action="store_true")
     parser.add_argument("--years", type=int, nargs="+", default=[2023, 2024, 2025], choices=range(2015, 2026))
     parser.add_argument("--bands", nargs="+", default=["scl", "red", "nir", "swir16"], choices=BANDS)
     options = parser.parse_args()
     folder = check_cache(options.cache)
+    bounds = EAST_BANK if options.east_bank else EXT
     jobs = [(None, "water")]
     for y in options.years:
         scenes = catalog(folder, y, options.fetch)
@@ -231,7 +236,7 @@ if __name__ == "__main__":
         print(y, len(scenes), "months, no full footprint:", missing, flush=True)
         jobs.extend((items[0], key) for items in scenes.values() for key in options.bands)
     with ThreadPoolExecutor(max_workers=5) as pool:
-        futures = [pool.submit(band, folder, item, key, options.fetch) for item, key in jobs]
+        futures = [pool.submit(band, folder, item, key, options.fetch, bounds) for item, key in jobs]
         for job, future in zip(jobs, futures):
             try:
                 future.result()
