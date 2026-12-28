@@ -4,7 +4,7 @@ import type {BriefLock} from './brief-editions.ts'
 
 export type RiskCode=keyof typeof riskLabels
 export type Insight=LanguageRisk&{origin:'规则'|'模型'|'规则与模型'}
-export const prosePattern=/水华|蓝藻|云遮|反弹|国考|达标|根治|全湖|整体|全面|局部|态势|走出|阴霾|成效|焕发|努力|得益|治理|好转|向好|大部分|稳固|加速|不可逆|缓过来|差不多|放心|改善|显效|功劳|基本|稳中|回暖|见效|明显/
+export const prosePattern=/处处|各处|每个湖湾|各湖湾|变好|高枕无忧|一劳永逸|报平安|没拍清|过关|考核|缺测|水华|蓝藻|云遮|反弹|国考|达标|根治|全湖|整体|全面|局部|态势|走出|阴霾|成效|焕发|努力|得益|治理|好转|向好|大部分|稳固|加速|不可逆|缓过来|差不多|放心|改善|显效|功劳|基本|稳中|回暖|见效|明显/
 
 export function languageEvidence(lock:BriefLock){
   return lock.sources.map(s=>({id:s.id,text:s.source}))
@@ -29,6 +29,32 @@ export function riskDetails(lock:BriefLock){
   }
 }
 
+// Keep the local verdict and the editorial hint distinct. A rhetorical
+// extrapolation cannot turn an unknown reading into a verified observation.
+const cautious=/不能|不可|无法|不代表|不等于|未必|并非|不足以|尚无|没有证据|休想|能否|是否|有待|还需|需另查|应另查|请核对/
+const wholeLake=/全湖|整个湖区|全滇池|滇池(?:各处|处处)|(?:各个?|每个|所有)(?:湖湾|河口|断面|入湖河道)|湖区各处/
+const improvement=/转好|好转|变好|改善|转清|变清|复绿|向好/
+const obscured=/云(?:层|底|遮|下)|缺测|无影像|没拍清|看不清/
+const assured=/报平安|报作正常|算安全|记为正常|安然无恙|没问题|无需补查/
+const lasting=/高枕无忧|一劳永逸|永无后患|一去不返|无需再(?:监测|巡湖)/
+const credit=/(?:功劳|成效|成绩).{0,8}(?:归|记|算|靠)|(?:记|算)在.{1,14}(?:账上|头上)/
+const assessment=/(?:国考|断面考核|水质考核).{0,12}(?:过关|通过|过了|没问题|合格)/
+
+function lakeEditorialCodes(row:ClaimRow,hasGaps:boolean){
+  const codes=new Set<RiskCode>(row.lakeRisks?.map(r=>r==='quality'?'scope':r))
+  const text=row.text.replace(/\s/g,'')
+  if(row.verdict==='支持'||row.understanding.negated||cautious.test(text))return codes
+  if(wholeLake.test(text)&&improvement.test(text)){
+    codes.add('scope')
+    if(hasGaps&&!/未定|不含缺测|仅限有效/.test(text))codes.add('missing')
+  }
+  if(assessment.test(text))codes.add('scope')
+  if(lasting.test(text))codes.add('continuity')
+  if(obscured.test(text)&&assured.test(text))codes.add('missing')
+  if(credit.test(text))codes.add('cause')
+  return codes
+}
+
 // Use the same explicit-claim decisions in the interface and in the comparison study.
 export function ruleSpans(rows:ClaimRow[],hasGaps:boolean):LanguageRisk[]{
   const hits=new Map<RiskCode,string>()
@@ -37,7 +63,7 @@ export function ruleSpans(rows:ClaimRow[],hasGaps:boolean):LanguageRisk[]{
   }
   for(const row of rows){
     if(row.lakeRisks){
-      for(const risk of row.lakeRisks)mark(risk==='quality'?'scope':risk,row.text)
+      for(const code of lakeEditorialCodes(row,hasGaps))mark(code,row.text)
       continue
     }
     const {claim,negated}=row.understanding

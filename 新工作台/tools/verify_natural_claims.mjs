@@ -150,6 +150,30 @@ for(const unsafe of ['水质稳定Ⅳ类','云遮的四格没有发现蓝藻','�
 }
 console.log('滇池自然表述：4 条审慎句、5 条越权句通过。')
 
+// Unseen paraphrases, including adversarial but verbatim model excerpts.
+const {lockBrief}=await import('../src/brief-editions.ts')
+const {combineSpans,prosePattern}=await import('../src/brief-language.ts')
+const locked=lockBrief(lake)
+const insights=(text,risks=[],batch=locked)=>combineSpans(checkClaims(lake,text),batch,{risks})
+const phrases=[
+  ['局部水色转清，足见每个湖湾都在好转。',['scope','missing']],
+  ['滇池各处都变好了。',['scope','missing']],
+  ['这轮水华退了，今后就能一劳永逸。',['continuity']],
+  ['首达过一次，往后就可高枕无忧。',['continuity']],
+  ['云层下的格子一律报平安。',['missing']],
+  ['没拍清的区域照样算安全。',['missing']],
+  ['岸边绿了，功劳全算在补水项目头上。',['cause']],
+  ['绿斑变少，断面考核肯定过关了。',['scope']],
+]
+for(const [text,expected] of phrases){
+  const hints=insights(text)
+  assert.deepEqual(hints.map(x=>x.code),expected,text)
+  assert.ok(hints.every(x=>text.includes(x.quote)),text)
+  assert.ok(prosePattern.test(text),text)
+}
+assert.deepEqual(insights(phrases[0][0],[],{...locked,checklist:[]}).map(x=>x.code),['scope'])
+console.log('滇池语义审读：8 条改写与无缺测批次通过。')
+
 // Human override re-evaluates through deterministic rules and passes validClaims
 const now=new Date().toISOString()
 const overriddenMeta={...rulesOnly,overrides:{1:{claim:'first_reach',count:7}}}
