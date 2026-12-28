@@ -16,6 +16,7 @@ export async function loadDianchi(root:string,folder='dianchi'){
   if(version!==m.sha256||bytes.length!==m.bytes)throw Error('滇池格网 SHA-256 或大小错误')
   const p:DianchiPacket=JSON.parse(gunzipSync(bytes).toString('utf8'))
   const {area,cells,periods,name,provenance,coverageWindow,sample}=p
+  if(!sample&&(coverageWindow.from!==2015||coverageWindow.to!==2025))throw Error('研究窗不完整')
   const n=periods.length
   if(area!==m.area||p.index!==m.index||sample!==m.sample||JSON.stringify(p.window)!==JSON.stringify(studyWindow)
     ||n!==m.periods||!n||n!==(coverageWindow.to-coverageWindow.from+1)*12||coverageWindow.from<studyWindow.from
@@ -33,6 +34,10 @@ export async function loadDianchi(root:string,folder='dianchi'){
       sample&&(c.status!=='insufficient'||c.confirm!==null||c.decline!==null))throw Error('滇池格网状态或计数错误')
     if(!/^R\d{2}C\d{2}$/.test(c.id)||!(c.supportM2>0)
       ||[c.level,c.coverage,c.gaps,c.validity,c.base,c.delta].some(a=>a.length!==n))throw Error('滇池格网字段不完整')
+    if(area==='shore'&&(c.ndvi?.length!==n||c.mndwi?.length!==n||
+        c.level.some((v,i)=>v!==c.mndwi?.[i]||(v===null)!==(c.ndvi?.[i]===null))))throw Error('岸带双指标不一致')
+    if(c.status==='recurrent'&&!(c.decline&&c.confirm&&c.rebound&&c.decline+1<c.confirm&&c.confirm<c.rebound&&c.rebound<=n))
+      throw Error('反弹期次错误')
     for(const [i,v] of c.level.entries()){
       const rate=c.coverage[i],area=c.validity[i]
       if(!Number.isFinite(area)||area<0||area>c.supportM2||rate!==null&&Math.abs(rate-area/c.supportM2)>1e-6
@@ -44,7 +49,7 @@ export async function loadDianchi(root:string,folder='dianchi'){
   if(valid!==m.valid||n*cells.length-valid!==m.missing)throw Error('滇池有效与缺测格次不一致')
   const start=periods[0].start.slice(0,7),end=periods[n-1].end.slice(0,7)
   const event={id:start+'_'+end,start,end,duration:n,exposures:[],candidates:cells.length,kind:'observationWindow'}
-  const ruleVersion=sample?'dianchi-observations-v1':'dianchi-relative-v1'
+  const ruleVersion=sample?'dianchi-observations-v1':area==='shore'?'shore-observations-v1':'dianchi-relative-v1'
   const spec={area,version,index:p.index,eventId:event.id,qa:'standard',mask:'baseline',lag:0}
   const runId=hash(JSON.stringify([ruleVersion,spec])).slice(0,32)
   const totals=summary(cells)
@@ -79,9 +84,10 @@ export function dianchiReader(root:string){
   return async(path:string,q:URLSearchParams,catalog:()=>Promise<Catalog>)=>{
     const match=/^runs\/([0-9a-f]{32})(?:\/(cells|export)(?:\/(R\d{2}C\d{2}))?)?$/.exec(path)
     if(path!=='catalog'&&path!=='events'&&!match)return
-    if(!match&&q.get('area')!=='dianchi')return
-    loading??=Promise.all([loadDianchi(root)]).catch(e=>{loading=undefined;throw e})
-    const studies=await loading.catch(e=>{if(match)return [];throw e})
+    if(!match&&!['dianchi','shore'].includes(q.get('area')??''))return
+    loading??=Promise.all(['dianchi-full','shore','dianchi'].map(folder=>loadDianchi(root,folder))).catch(e=>{loading=undefined;throw e})
+    const all=await loading
+    const studies=match?all:all.filter(s=>s.meta.sample===(q.get('sample')==='1'))
     if(path==='catalog'){
       return {mode:'service',canReview:false,window:studyWindow,algorithm:studies[0].info.algorithm,excluded:[],
         areas:studies.map(s=>s.meta),primary:studies.map(s=>s.primary)}
