@@ -1,5 +1,5 @@
 import {validAnswer,validOutput,validRequest} from '../server/ai-request.ts'
-import {localQuestion, type DraftPlan, type LanguageReview} from '../server/editorial.ts'
+import {clarification,localQuestion, type DraftPlan, type LanguageReview} from '../server/editorial.ts'
 import {outputProblem} from '../server/ai-response.ts'
 import {promptVersion,desktopEvidenceEndpoint,desktopEvidenceOrigin,exact,extractVersion,reviewVersion,services,timeoutMs,validFinding,validRewrite,
   type AIRequest,type EvidenceText,type ExtractedClaims,type Finding} from '../server/ai-evidence.ts'
@@ -356,7 +356,7 @@ export function selectedEvidence(reply:AgentReply):SelectedEvidence[]{
 
 export async function answerFromEvidence(question:string,reply:AgentReply,enabled:boolean,signal:AbortSignal):Promise<AgentReply>{
   const clarify=localQuestion(question,reply.forest?.traces[0]?.id)
-  if(clarify&&reply.forest?.traces.length===1&&/^它呢[？?。]?$/.test(question.trim()))return reply
+  if(clarify&&reply.forest?.traces.length&&reply.evidence.length&&clarification(question))return reply
   if(clarify)return {...clarify,mode:'local',evidence:[]}
   const fallback=(notice?:string):AgentReply=>({...reply,aiNotice:notice})
   if(!reply.evidence.length&&reply.answer.trim()&&!reply.results?.length&&!reply.forest)return fallback()
