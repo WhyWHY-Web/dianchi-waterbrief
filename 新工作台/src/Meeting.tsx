@@ -1,6 +1,6 @@
 import {lazy,Suspense,useEffect,useRef,useState,type ComponentProps,type ComponentType,type ReactNode} from 'react'
 import {BookOpen,ClipboardCheck,Download,FilePenLine,Layers,X} from 'lucide-react'
-import {root,useRecovery,type GridList,type Context,type JobError} from './recovery-data.ts'
+import {root,useRecovery,type Context,type JobError} from './recovery-data.ts'
 import {meetingView,patrolRun} from './recovery-view.ts'
 import {studyWindow,windowLabel} from '../server/study-window.ts'
 import {outcomeText} from '../server/brief-facts.ts'
@@ -87,13 +87,13 @@ export function useLake(area='dianchi'){
   const catalog=useRecovery<Catalog>('/api/recovery/catalog?area=dianchi',undefined,rev)
   const meta=catalog.value?.areas.find(a=>a.area===area)
   const id=meta?.defaultRun
-  const info=useRecovery<LakeInfo>(id?root(id):null,id,rev)
-  const grid=useRecovery<GridList>(id?root(id)+'/cells?limit=500':null,id,rev)
-  const rows=grid.value?.cells as LakeCell[]|undefined
-  const valid=meta&&info.value&&rows&&info.value.spec.version===meta.version&&info.value.spec.area===area&&
-    rows.length===info.value.totals.included&&grid.value?.next===null&&rows.length>0
-  return {catalog:catalog.value,info:valid?info.value:undefined,rows:valid?rows:undefined,
-    error:!!(catalog.error||info.error||grid.error||catalog.value&&!meta||rows&&info.value&&!valid),retry:()=>reload(n=>n+1)}
+  const batch=useRecovery<{info:LakeInfo;cells:LakeCell[]}>(id?root(id)+'/export':null,id,rev)
+  const info=batch.value?.info
+  const rows=batch.value?.cells
+  const valid=meta&&info&&rows&&info.runId===id&&info.spec.version===meta.version&&info.spec.area===area&&
+    rows.length===info.totals.included&&rows.length>0
+  return {catalog:catalog.value,info:valid?info:undefined,rows:valid?rows:undefined,
+    error:!!(catalog.error||batch.error||catalog.value&&!meta||batch.value&&!valid),retry:()=>reload(n=>n+1)}
 }
 export function LakeWorkspace({lake,delivery,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;onUnsaved:(s:string)=>void;review:()=>void}){
   const {info,rows,catalog}=lake
