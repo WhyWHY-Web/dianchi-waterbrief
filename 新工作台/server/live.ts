@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdir,readFile,rename,writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ForecastSnapshot,ForecastStation,LiveStatus,ObservationSnapshot,ObservationStation,SourceStatus } from './live-types.ts'
 import { forecastUsable } from './forecast-model.ts'
@@ -76,8 +77,8 @@ export function parseForecast(payload:unknown,stations:Station[],retrievedAt:str
     const station=stations[index]
     if(!grid || typeof grid.latitude!=='number' || typeof grid.longitude!=='number' || Math.abs(grid.latitude-station.lat)>1 || Math.abs(grid.longitude-station.lon)>1)throw new Error('预报格点坐标校验失败')
     const hourly=grid.hourly,units=grid.hourly_units
-    if(!hourly || !Array.isArray(hourly.time) || hourly.time.length<24 || hourly.time.length>192)throw new Error('预报时段不完整')
-    const fields=[['temperature','temperature_2m',-90,65,'°C'],['humidity','relative_humidity_2m',0,100,'%'],
+    if(!hourly || !Array.isArray(hourly.time) || hourly.time.length!==168)throw new Error('预报时段不完整')
+    const fields=[['windSpeed','wind_speed_10m',0,150,'m/s'],['windDirection','wind_direction_10m',0,360,'°'],['temperature','temperature_2m',-90,65,'°C'],['humidity','relative_humidity_2m',0,100,'%'],
       ['precipitation','precipitation',0,1000,'mm'],['et0','et0_fao_evapotranspiration',0,50,'mm'],['vpd','vapour_pressure_deficit',0,20,'kPa']] as const
     if(grid.utc_offset_seconds!==0 || fields.some(([,key,,,unit])=>units?.[key]!==unit || !Array.isArray(hourly[key]) || hourly[key].length!==hourly.time.length))throw new Error('预报单位或时间基准校验失败')
     const hours=hourly.time.map((time:unknown,i:number)=>{
@@ -89,6 +90,7 @@ export function parseForecast(payload:unknown,stations:Station[],retrievedAt:str
         const value=hourly[key][i]
         if(value!==null && (typeof value!=='number' || !Number.isFinite(value) || value<low || value>high))throw new Error('预报数值范围校验失败')
         row[name]=value
+        if(key!==name)row[key]=value
       }
       return row as ForecastStation['hours'][number]
     })
@@ -107,6 +109,8 @@ export function parseForecast(payload:unknown,stations:Station[],retrievedAt:str
 }
 
 export function createLiveService(dataDir:string,sourceDir:string,runtime:string) {
+  const dianchi=existsSync(join(dataDir,'dianchi-ghcn','manifest.json'))
+  if(dianchi)runtime=join(runtime,'dianchi')
   const automaticUpdates=process.env.JINSHA_LIVE_UPDATES!=='off'
   let forecast:ForecastSnapshot|null=null,observations:ObservationSnapshot|null=null,pending:Promise<void>|null=null
   let sources:SourceStatus[]=[empty('forecast','未来七天气象','Open-Meteo',forecastSource,'模型预报','v1 / best_match',12),
@@ -114,7 +118,7 @@ export function createLiveService(dataDir:string,sourceDir:string,runtime:string
   let history:LiveStatus['history']=[]
   const ready=(async()=>{
     await mkdir(runtime,{recursive:true})
-    const seeded=async<T>(name:string)=>await optional<T>(join(runtime,name)) ?? await optional<T>(join(dataDir,'live-seed',name))
+    const seeded=async<T>(name:string)=>await optional<T>(join(runtime,name)) ?? await optional<T>(join(dataDir,dianchi?'dianchi-live':'live-seed',name))
     const [saved,f,o]=await Promise.all([seeded<LiveStatus>('status.json'),seeded<ForecastSnapshot>('forecast-latest.json'),seeded<ObservationSnapshot>('observations-latest.json')])
     if(saved?.sources?.length===2){sources=saved.sources;history=saved.history ?? []}
     forecast=f;observations=o
@@ -151,17 +155,21 @@ export function createLiveService(dataDir:string,sourceDir:string,runtime:string
     const source=sources[index],at=iso();source.lastAttemptAt=at
     try {
       if(index===0) {
-        const registry=JSON.parse(await readFile(join(sourceDir,'stations.json'),'utf8')).stations as Station[]
+        const registry:Station[]=dianchi?[
+          {id:'dianchi-center',name:'滇池湖心',lat:24.85,lon:102.69},
+          {id:'dianchi-north',name:'滇池北岸',lat:24.95,lon:102.68},
+          {id:'dianchi-south',name:'滇池南岸',lat:24.72,lon:102.69}
+        ]:JSON.parse(await readFile(join(sourceDir,'stations.json'),'utf8')).stations as Station[]
         const url=new URL('https://api.open-meteo.com/v1/forecast')
         url.search=new URLSearchParams({latitude:registry.map(s=>s.lat).join(','),longitude:registry.map(s=>s.lon).join(','),
-          hourly:'temperature_2m,relative_humidity_2m,precipitation,et0_fao_evapotranspiration,vapour_pressure_deficit',forecast_days:'7',timezone:'UTC',models:'best_match'}).toString()
+          hourly:'temperature_2m,relative_humidity_2m,precipitation,et0_fao_evapotranspiration,vapour_pressure_deficit,wind_speed_10m,wind_direction_10m',wind_speed_unit:'ms',cell_selection:'nearest',forecast_days:'7',timezone:'UTC',models:'best_match'}).toString()
         const next=parseForecast(JSON.parse(await fetchText(url,4_000_000)),registry,iso())
         await atomic(join(runtime,'forecast-'+next.id+'.json'),next)
         await atomic(join(runtime,'forecast-latest.json'),next);forecast=next
         Object.assign(source,{issuedAt:null,retrievedAt:next.retrievedAt,validFrom:next.validFrom,validTo:next.validTo,contentHash:next.sha256,
           coverage:{valid:next.stations.length,total:registry.length,unit:'研究格点'},state:'fresh',detail:'七天逐小时气象预报；源起报时间未提供；生态压力模型待校准。'})
       } else {
-        const manifest=JSON.parse(await readFile(join(dataDir,'ghcn','manifest.json'),'utf8')) as {stations:GhcnStation[]}
+        const manifest=JSON.parse(await readFile(join(dataDir,dianchi?'dianchi-ghcn':'ghcn','manifest.json'),'utf8')) as {stations:GhcnStation[]}
         const stations:ObservationStation[]=[];let failures=0
         for(let i=0;i<manifest.stations.length;i+=2) {
           const group=await Promise.all(manifest.stations.slice(i,i+2).map(async station=>{
@@ -181,7 +189,7 @@ export function createLiveService(dataDir:string,sourceDir:string,runtime:string
         }
         if(failures===manifest.stations.length)throw new Error('全部 NOAA 站点采集失败，保留上次有效版本')
         const next:ObservationSnapshot={source:'NOAA GHCN-Daily',sourceUrl:noaaSource,retrievedAt:iso(),stations,
-          notes:['各站各变量最新观测分别列示，源端无新数据时不会修改观测时间。','QFLAG 非空及缺测哨兵值已排除；逐站重扫文件以回补近期修订。','NOAA 站网与项目二十个研究站不是同一站网，未自动映射或用于修正 EEI。']}
+          notes:['各站各变量最新观测分别列示，源端无新数据时不会修改观测时间。','QFLAG 非空及缺测哨兵值已排除；逐站重扫文件以回补近期修订。','NOAA 观测站与预报格点分开登记，未自动映射或用于修正 EEI。']}
         await atomic(join(runtime,'observations-latest.json'),next);observations=next
         const observedAt=stations.flatMap(row=>row.observedAt?[row.observedAt]:[]).sort().at(-1) ?? null
         const valid=stations.filter(row=>!row.error && row.observedAt && Date.now()-Date.parse(row.observedAt)<72*3_600_000).length

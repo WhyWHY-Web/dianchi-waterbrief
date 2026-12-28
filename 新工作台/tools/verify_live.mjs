@@ -9,8 +9,9 @@ import { assessmentDigest } from '../server/assessment-integrity.ts'
 import { readViewQuery } from '../src/view-query.ts'
 
 const now=Date.now(),date=new Date(now).toISOString().slice(0,10),station={id:'test',name:'fixture',lon:100,lat:28,elev:2000}
-const grid={latitude:28,longitude:100,elevation:1990,utc_offset_seconds:0,hourly_units:{temperature_2m:'°C',relative_humidity_2m:'%',precipitation:'mm',et0_fao_evapotranspiration:'mm',vapour_pressure_deficit:'kPa'},hourly:{
+const grid={latitude:28,longitude:100,elevation:1990,utc_offset_seconds:0,hourly_units:{wind_speed_10m:'m/s',wind_direction_10m:'°',temperature_2m:'°C',relative_humidity_2m:'%',precipitation:'mm',et0_fao_evapotranspiration:'mm',vapour_pressure_deficit:'kPa'},hourly:{
   time:Array.from({length:168},(_,i)=>new Date(Date.parse(date+'T00:00Z')+i*3600000).toISOString().slice(0,16)),
+  wind_speed_10m:Array(168).fill(3),wind_direction_10m:Array(168).fill(90),
   temperature_2m:Array(168).fill(15),relative_humidity_2m:Array(168).fill(60),precipitation:Array(168).fill(0),
   et0_fao_evapotranspiration:Array(168).fill(.1),vapour_pressure_deficit:Array(168).fill(.8),
 }}
@@ -23,6 +24,8 @@ assert.equal(forecastViewable(snapshot,now),true)
 assert.equal(forecastUsable(snapshot,now+13*3600000),false)
 assert.equal(forecastViewable(snapshot,now+13*3600000),true)
 const second={...station,id:'second',name:'Second grid'},third={...station,id:'third',name:'Third grid'}
+assert.equal(snapshot.stations[0].hours[0].wind_speed_10m,3)
+assert.equal(snapshot.stations[0].hours[0].wind_direction_10m,90)
 const regionalSnapshot=parseForecast([grid,grid,grid],[station,second,third],new Date(now).toISOString())
 const regional=analyzeForecast(regionalSnapshot.stations,second.id,'',now)
 const switched=analyzeForecast(regionalSnapshot.stations,third.id,'',now)
