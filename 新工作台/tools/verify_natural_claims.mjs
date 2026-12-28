@@ -173,6 +173,8 @@ for(const [text,expected] of phrases){
 }
 assert.deepEqual(insights(phrases[0][0],[],{...locked,checklist:[]}).map(x=>x.code),['scope'])
 const cautious=[
+  '云遮缺测格一并列入补查清单','云遮缺测时不应报平安','首次回落不意味着高枕无忧',
+  '国考没有过关','国考未通过','国考尚未过关',
   '总磷缺测时请核对原始记录','休想仅靠一次首达就高枕无忧','云下看不清的格子不能报平安',
   '这几处复绿不足以说明各湖湾都在变好','国考能否过关还需实测','功劳不能全算在补水工程头上',
 ]
@@ -190,7 +192,7 @@ assert.equal(scope.quote,'整个湖区都已好转')
 assert.equal(scope.origin,'规则')
 const implicit='这项建设给湖湾带来了转机'
 assert.ok(insights(implicit,[{code:'cause',quote:implicit}]).some(x=>x.origin==='模型'&&x.code==='cause'))
-console.log('滇池语义审读：8 条改写、6 条审慎反例、错误归类与原文定位通过。')
+console.log('滇池语义审读：8 条改写、12 条审慎及否定反例、错误归类与原文定位通过。')
 
 // Human override re-evaluates through deterministic rules and passes validClaims
 const now=new Date().toISOString()

@@ -31,7 +31,7 @@ export function riskDetails(lock:BriefLock){
 
 // Keep the local verdict and the editorial hint distinct. A rhetorical
 // extrapolation cannot turn an unknown reading into a verified observation.
-const cautious=/不能|不可|无法|不代表|不等于|未必|并非|不足以|尚无|没有证据|休想|能否|是否|有待|还需|需另查|应另查|请核对/
+const cautious=/不能|不可|不应|不要|无法|不代表|不意味着|不等于|未必|并非|不足以|尚无|没有证据|休想|能否|是否|有待|还需|仍需|需另查|应另查|请核对/
 const wholeLake=/全湖|整个湖区|全滇池|滇池(?:各处|处处)|(?:各个?|每个|所有)(?:湖湾|河口|断面|入湖河道)|湖区各处/
 const improvement=/转好|好转|变好|改善|转清|变清|复绿|向好/
 const obscured=/云(?:层|底|遮|下)|缺测|无影像|没拍清|看不清/
@@ -48,7 +48,7 @@ function lakeEditorialCodes(row:ClaimRow,hasGaps:boolean){
     codes.add('scope')
     if(hasGaps&&!/未定|不含缺测|仅限有效/.test(text))codes.add('missing')
   }
-  if(assessment.test(text))codes.add('scope')
+  if(assessment.test(text)&&!/(?:未|没有|不)(?:过关|通过|过了|合格)/.test(text))codes.add('scope')
   if(lasting.test(text))codes.add('continuity')
   if(obscured.test(text)&&assured.test(text))codes.add('missing')
   if(credit.test(text))codes.add('cause')
@@ -92,7 +92,7 @@ function lakeExcerpt(row:ClaimRow,{quote,code}:LanguageRisk,gaps:boolean){
     case 'scope':return wholeLake.test(quote)&&/代表|反映|意味着|足见|可见|推及|缩影/.test(quote)||
       /水质|国考|水体类别/.test(quote)&&/升级|放心|通关|过线|交卷|达标/.test(quote)
     case 'continuity':return /从此|今后|永远|长期|往后|再也/.test(quote)&&/放心|无忧|无虞|无须|不用|告别|不必|无需/.test(quote)
-    case 'missing':return obscured.test(quote)&&/一并|照算|算成|算作|报成|补成|填作|记作/.test(quote)
+    case 'missing':return obscured.test(quote)&&/(?:照算|算成|算作|报成|补成|填作|记作).{0,6}(?:良好|达标|合格|正常|安全|无异常|清洁|零|0)/.test(quote)
     case 'cause':return /工程|建设|补水|治理|整治|截污|项目/.test(quote)&&/带来|换来|换得|促成|功臣|奏效|立功|贡献/.test(quote)
   }
 }
