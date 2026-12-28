@@ -225,6 +225,41 @@ def dianchi(archive, basins, output):
     print("Dianchi model",area,"km2",len(ids),"catchments",len(lines),"reaches")
 
 
+def named_reaches(pbf,output):
+    import osmium
+    from import_dianchi_water_quality import RIVERS
+    ids={v:k for k,v in RIVERS.items()}
+    ids["螳螂川"]="tanglangchuan"
+    lines=[]
+    class Reaches(osmium.SimpleHandler):
+        def way(self,w):
+            name=w.tags.get("name")
+            if name not in ids or not w.tags.get("waterway"):
+                return
+            points=[[n.lon,n.lat] for n in w.nodes]
+            x,y=points[0]
+            if not (102.5<x<102.9 and 24.6<y<25.1) or (name=="盘龙江" and y<24.9):
+                return
+            key=ids[name]
+            lines.append(dict(type="Feature",id=f"osm-{w.id}",geometry=dict(type="LineString",coordinates=points),
+                properties=dict(id=key,name=name,role="main" if key=="tanglangchuan" else "tributary",
+                    source=f"https://www.openstreetmap.org/way/{w.id}")))
+    Reaches().apply_file(str(pbf),locations=True)
+    counts=Counter(row["properties"]["id"] for row in lines)
+    if set(counts)!=set(ids.values()):
+        raise ValueError("Incomplete named river network")
+    credit="© OpenStreetMap contributors ODbL https://www.openstreetmap.org/copyright"
+    file=output/"dianchi-named.geojson"
+    write_json(file,dict(type="FeatureCollection",attribution=credit,features=lines))
+    manifest=output/"dianchi-geo-manifest.json"
+    meta=json.loads(manifest.read_bytes())
+    meta.update(named=dict(segments=counts,credit=credit,source="https://download.geofabrik.de/asia/china/yunnan/"+pbf.name,
+        sha256=hashlib.sha256(pbf.read_bytes()).hexdigest(),note="独立具名河段，非完整河道或法定河界，不替代 HydroRIVERS 编号。"))
+    meta["files"][file.name]=hashlib.sha256(file.read_bytes()).hexdigest()
+    write_json(manifest,meta)
+    print(counts)
+
+
 def main() -> None:
     script_dir = Path(__file__).resolve().parent
     workspace = script_dir.parent.parent
@@ -233,7 +268,10 @@ def main() -> None:
     parser.add_argument("--basin", type=Path, default=workspace / "系统" / "data" / "basin" / "jinsha_basin.geojson")
     parser.add_argument("--output", type=Path, default=script_dir.parent / "data")
     parser.add_argument("--dianchi-basins", type=Path, help="Unpacked HydroBASINS Asia L12 shp, with unpacked HydroRIVERS shp")
+    parser.add_argument("--named",action="store_true",help="Use local Geofabrik Yunnan osm.pbf as archive")
     args = parser.parse_args()
+    if args.named:
+        return named_reaches(args.archive,args.output)
     if args.dianchi_basins:
         return dianchi(args.archive,args.dianchi_basins,args.output)
     clip_hydrorivers(args.archive, args.basin, args.output)
