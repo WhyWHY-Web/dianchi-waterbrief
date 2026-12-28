@@ -6,7 +6,6 @@ import {promptVersion,desktopEvidenceEndpoint,desktopEvidenceOrigin,exact,extrac
 import {validExtractedClaims,type StructuredClaim} from '../server/claim-analysis.ts'
 import type {AgentReply} from './ecology-types.ts'
 import {forestAnswerFacts} from '../server/brief-facts.ts'
-import {validateAndProcessRewrite} from './ai-rewrite.ts'
 
 const env=(import.meta as {env?:Record<string,string|boolean|undefined>}).env??{}
 const hasDom=typeof location!=='undefined'&&typeof document!=='undefined'
@@ -249,7 +248,14 @@ export async function reviewSentence(
     const callStart=performance.now()
     try{
       const name=reviewModel
-      const {result,used,tokens,httpStatus,httpRequests}=await generate({task:'review-sentence',model:name,sentence,evidence},signal,onRequest)
+      // Fetch the editor-only code alongside the review within the same deadline.
+      const stop=AbortSignal.any([signal,AbortSignal.timeout(reviewTimeoutMs)])
+      const [{result,used,tokens,httpStatus,httpRequests},{validateAndProcessRewrite}]=await Promise.all([
+        generate({task:'review-sentence',model:name,sentence,evidence},stop,onRequest),
+        Promise.race([import('./ai-rewrite.ts'),new Promise<never>((_,reject)=>{
+          stop.addEventListener('abort',()=>reject(new AICallError(signal.aborted?'请求已取消':'请求超时',null,[])),{once:true})
+        })])
+      ])
       tracker?.push(...httpRequests)
       let finding:Finding|undefined
       let discardReason=''
