@@ -30,6 +30,50 @@ async function startServer() {
     child.stdout.on('data',ready);child.once('exit',code=>{clearTimeout(timer);reject(new Error('Service exited '+code+' '+log))});ready()
   })
 }
+if(process.env.DIANCHI_LOCAL==='1'){
+  const errors=[]
+  try{
+    if(!process.env.JINSHA_BROWSER_ORIGIN)await startServer()
+    browser=await chromium.launch(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:{channel:'chrome'})
+    const catalog=await (await fetch(new URL('/api/recovery/catalog?area=dianchi',origin))).json()
+    const id=catalog.areas.find(a=>a.area==='dianchi').defaultRun
+    const batch=await (await fetch(new URL('/api/recovery/runs/'+id+'/export',origin))).json()
+    assert.equal(batch.info.sample,false)
+    for(const width of [390,1366,1920]){
+      const p=await browser.newPage({viewport:{width,height:width===1366?768:1080},serviceWorkers:'block'})
+      p.setDefaultTimeout(15000)
+      p.on('pageerror',e=>errors.push(e.message))
+      p.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+      await p.goto(origin,{waitUntil:'domcontentloaded'})
+      await p.getByLabel('格网编号').waitFor()
+      assert.equal(await p.getByLabel('格网编号').locator('option').count(),batch.cells.length)
+      assert.equal(await p.getByLabel('观测月份').locator('option').count(),batch.info.frames.length)
+      const button=name=>p.getByRole('button',{name,exact:true})
+      await button('四处失实 · 构造简报').click()
+      await button('逐句核查').click()
+      await button('一数三稿').click()
+      const dialog=p.getByRole('dialog',{name:'一数三稿'})
+      await dialog.waitFor()
+      const tabs=dialog.getByRole('group',{name:'选择稿件受众'}).getByRole('button')
+      assert.equal(await tabs.count(),3)
+      for(let i=0;i<3;i++){
+        await tabs.nth(i).click()
+        await dialog.locator('.brief-cite').first().waitFor()
+        assert.doesNotMatch(await dialog.innerText(),/实付|账单|计费|石鼓|林格|HTTP [0-9]/)
+        assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1))
+      }
+      await button('关闭一数三稿').click()
+      await dialog.waitFor({state:'hidden'})
+      assert.doesNotMatch(await p.locator('body').innerText(),/实付|账单|计费|石鼓|林格|HTTP [0-9]/)
+      await p.screenshot({path:join(output,'review-'+width+'.png')})
+      console.log(width+'px · '+batch.cells.length+' 格 × '+batch.info.frames.length+' 期 · 逐句核查、三稿引用、关闭通过')
+      await p.close()
+    }
+    assert.deepEqual(errors,[])
+  }finally{await browser?.close();child?.kill()}
+  process.exit(0)
+}
+
 const report={origin,renderer:'headless Chromium, software WebGL; not a physical GPU FPS test',nearby:[],checks:[]}
 try {
   if(!process.env.JINSHA_BROWSER_ORIGIN)await startServer()
