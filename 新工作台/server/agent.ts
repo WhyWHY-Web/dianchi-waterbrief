@@ -3,7 +3,7 @@ import {
   monthList,prepareInquiry,privatePattern,rankResults,readMetrics,remoteCommand,yearList,type Inquiry
 } from './agent-analysis.ts'
 import type {CloudResult} from './agent-cloud.ts'
-import {studyAnswer,type StudyTools} from './agent-study.ts'
+import {studyAnswer,lakePlan,lakeAnswer,type StudyTools} from './agent-study.ts'
 import {inStudyYear,validClimate,windowLabel,windowIssue} from './study-window.ts'
 import { EcologyInputError, assessmentInputs, assessWithRevisions, ecologyOptions, ecologyRseiSeries, studyArchive } from "./ecology.ts";
 import { WorkflowError } from "./workflow.ts";
@@ -197,6 +197,8 @@ function comparisonQuery(prompt:string) {
 
 export function planAgentTask(input:Record<string,unknown>,stations:Station[]) {
   const prompt=typeof input.prompt==='string'?input.prompt:''
+  const lake=lakePlan(prompt)
+  if(lake.length)return lake
   if(!comparisonQuery(prompt) || /RSEI/iu.test(prompt)||monthList(prompt).length)return []
   const station=matchStation(stations,prompt) ?? stations.find(row=>row.id===input.stationId)
   return [...(/定位|位置/u.test(prompt) && station?[{id:'locate',label:'定位研究站点'}]:[]),
@@ -257,6 +259,12 @@ async function runEcologyAgentCore(input:Record<string,unknown>,context:Context)
   if(input.phase==='plan' && plan.length)return {mode:'local' as const,answer:'将按提问时的条件逐步执行。',evidence:[],plan}
   if(input.phase==='step') {
     if(!plan.some(step=>step.id===input.stepId))throw new WorkflowError('任务步骤不在本次研究工具白名单中')
+    if(lakePlan(input.prompt).length){
+      if(privatePattern.test(input.prompt))throw new WorkflowError('请先移除敏感内容。')
+      const result=await lakeAnswer(input.prompt,input,context)
+      if(!result)throw new WorkflowError('未找到滇池资料。')
+      return result
+    }
     if(input.stepId==='locate') {
       const station=matchStation(context.stations,input.prompt) ?? context.stations.find(row=>row.id===input.stationId)
       return {mode:'local' as const,answer:'已核对 '+station!.name+' 的站点台账坐标。',evidence:[{label:'站点坐标',detail:`${station!.lon}° E · ${station!.lat}° N`}],

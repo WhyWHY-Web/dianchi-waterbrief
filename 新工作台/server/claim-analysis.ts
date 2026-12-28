@@ -23,7 +23,7 @@ export type Hint={index:number;quote:string;kind:ClaimKind}
 export const claimPromptVersion='claims-3'
 export const claimModel='glm-4-flash-250414'
 
-export const lakeTopic=/滇池|草海|外海|海埂|东风坝|大观楼|斗南湿地|盘龙江|宝象河|捞鱼河|船房河|新运粮河|牛栏江|国控断面|入湖|湖湾|河口|岸带|水华|蓝藻|绿斑|国考|水质|总磷|叶绿素|FAI|MNDWI|Chl-?a\b|SCL|DC-0[1-5]/iu
+export {lakeTopic} from './brief-facts.ts'
 export type LakeRisk='quality'|'continuity'|'missing'|'scope'|'cause'
 export const lakeLimits={
   quality:'表层水华消退不等于水质达标',
