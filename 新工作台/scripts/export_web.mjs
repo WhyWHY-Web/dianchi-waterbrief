@@ -20,7 +20,7 @@ import { forecastSummary } from '../server/forecast-model.ts'
 import { build as bundle } from 'vite'
 
 const workbench = fileURLToPath(new URL('../',import.meta.url))
-const { values } = parseArgs({options:{dianchi:{type:'boolean'},cloudbase:{type:'boolean'},output:{type:'string'},origin:{type:'string'},source:{type:'string'}}})
+const { values } = parseArgs({options:{assets:{type:'string'},dianchi:{type:'boolean'},cloudbase:{type:'boolean'},output:{type:'string'},origin:{type:'string'},source:{type:'string'}}})
 const output = resolve(values.output || join(workbench,'releases','web-'+new Date().toISOString().replace(/[:.]/g,'-')))
 const origin = new URL(values.origin || 'http://127.0.0.1:8732')
 if (origin.protocol!=='http:' || !['127.0.0.1','localhost'].includes(origin.hostname) || origin.username || origin.password) {
@@ -72,7 +72,32 @@ if(values.dianchi){
     batches.push({area,id,sample:batch.info.sample,cells:batch.cells.length})
   }
   const base=values.cloudbase?'/':'./'
-  await bundle({base,publicDir:false,build:{outDir:output,emptyOutDir:false}})
+  const assets=resolve(values.assets||join(workbench,'public'))
+  const nearby='nearby/v1'
+  const manifestPath=join(assets,nearby,'manifest.json')
+  const manifest=await readJson(manifestPath)
+  if(manifest.version!=='dianchi-nearby-v1')throw new Error('缺少滇池本地地形包')
+  const remote=await readJson(join(assets,'remote-sensing','manifest.json'))
+  if(remote.areas.length!==3||remote.areas.some(a=>!['草海','海埂北岸','捞鱼河口'].includes(a.name)))throw new Error('请核对滇池遥感样区')
+  snapshots['/api/remote-sensing']={areas:remote.areas,jobs:[],automaticUpdates:false}
+  for(const path of ['water-quality','live/forecast','live/observations']){
+    snapshots['/api/'+path]=await endpoint(path)
+  }
+  await bundle({base,publicDir:false,resolve:{alias:{'../public/nearby/v1/manifest.json':manifestPath.replaceAll('\\','/')}},build:{outDir:output,emptyOutDir:false}})
+  const copyAsset=async(folder,file,expected)=>{
+    if(!/^[a-z0-9_-]+\.(png|webp|json|tif)$/i.test(file))throw new Error('资源路径无效')
+    const bytes=await readFile(join(assets,folder,file))
+    if(expected&&createHash('sha256').update(bytes).digest('hex')!==expected)throw new Error('资源校验失败 '+file)
+    await save(join(output,folder,file),bytes)
+  }
+  await copyAsset(nearby,'manifest.json')
+  for(const site of manifest.packages){
+    for(const asset of [site.imagery,site.elevation])await copyAsset(nearby,asset.file,asset.sha256)
+  }
+  for(const {result} of remote.areas){
+    if(!/^[0-9a-f-]+$/.test(result.artifactId))throw new Error('成果编号无效')
+    for(const [file,meta] of Object.entries(result.files))await copyAsset('remote-sensing/'+result.artifactId,file,meta.sha256)
+  }
   await copyFile(join(workbench,'public/fonts/NotoSansSC-Regular.ttf.gz'),'fonts','NotoSansSC-Regular.ttf.gz')
   const routes={}
   for(const [route,payload] of Object.entries(snapshots)){
