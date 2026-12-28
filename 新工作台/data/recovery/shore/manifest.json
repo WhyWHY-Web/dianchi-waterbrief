@@ -1,0 +1,24 @@
+{
+  "file": "shore.json.gz",
+  "sha256": "07381a480994ee81100e0f7f5d8f1415008b88bb6baf2be3c8522e59034bf088",
+  "bytes": 190905,
+  "area": "shore",
+  "index": "MNDWI",
+  "sample": false,
+  "coverageWindow": {
+    "from": 2015,
+    "to": 2025
+  },
+  "periods": 132,
+  "cells": 63,
+  "valid": 3568,
+  "missing": 4748,
+  "statuses": {
+    "insufficient": 63
+  },
+  "sectors": {
+    "panlongjiang": 21,
+    "dounan": 21,
+    "laoyuhe": 21
+  }
+}
