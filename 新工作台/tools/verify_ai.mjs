@@ -11,6 +11,14 @@ import {checkClaims,initialClaims,sentenceEvidence,validClaims,canIssue,reviewed
 import {countSentences,dedupeConsecutiveClauses,postProcessRewrite,splitClausesByPeriod,validateAndProcessRewrite} from '../src/ai-rewrite.ts'
 import {extractClaims,reviewSentence,reviewTimeoutMs,warmupBriefExample} from '../src/ai-client.ts'
 
+import {runLive,gradeAnswer} from './verify_agent_eval.mjs'
+if(process.argv.includes('--live')){
+  await runLive()
+  process.exit(process.exitCode??0)
+}
+for(const response of [undefined,null,'',{},'undefined',{parts:null},{parts:[undefined]},{select:[]}]){
+  assert.equal(gradeAnswer(response,[],null).passed,false)
+}
 const store=await createRecoveryStore(fileURLToPath(new URL('../data/',import.meta.url)))
 const {info,cells}=store.run('14bd85748b407ac0b91c13b462f01f43')
 const cx={info,visible:cells.filter(c=>c.decline!==null),catalog:store.catalog,selection:info.runId+'?status=drop'}
@@ -25,33 +33,6 @@ const invoke=(data,source=origin,bindings=env)=>worker.fetch(new Request('https:
 for(const input of [...cases,assistant])assert.ok(validRequest(input))
 assert.ok(!cases[0].evidence.some(e=>e.id==='limits'))
 assert.ok(cases[1].evidence.some(e=>e.id==='limits'))
-if(process.argv.includes('--live')){
-  const proxy=process.env.VITE_AI_PROXY_URL
-  if(!proxy){
-    const {cloudConfigured,readKey}=await import('../server/agent-cloud.ts')
-    assert.ok(cloudConfigured(),'请先配置代理地址或本机智谱服务')
-    env.JINSHA_ZHIPU_API_KEY=await readKey()
-  }
-  let failures=0
-  for(const input of [...cases,assistant]){
-    try{
-      const response=proxy?await fetch(proxy,{method:'POST',redirect:'error',signal:AbortSignal.timeout(timeoutMs),
-        headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(input)}):await invoke(input)
-      const data=await response.json().catch(()=>null)
-      const result=data?.result
-      console.log(input.sentence??input.question,response.status,data?.model??'',response.ok?result:data?.error,data?.status??'',data?.code??'')
-      if(!response.ok||!validOutput(input,result)||!services.includes(data?.model)||data?.promptVersion!==(input.sentence?reviewVersion:answerVersion)||
-        (input.sentence?!(validRewrite(result,input.sentence,input.evidence)||validFinding(result,input.evidence)):!validAnswer(result,input.evidence)||!result.parts.length))failures++
-      else if(input===cases[0]&&!/首次|达线|回升/.test(result.rewrite)||
-        input===cases[1]&&!/因果|同期|对照|归因|无法|不能|仅|缺少/.test(result.rewrite)||
-        input===cases[2]&&(!result.rewrite.includes('R16C11')||!/偏差|负值|降绿|低于/.test(result.rewrite))||
-        input===assistant&&!result.parts.some(p=>p.id==='E1'&&p.text.includes('5')))failures++
-    }catch(error){console.log(input.task,error.name,error.cause?.code);failures++}
-  }
-  assert.equal(failures,0,'真实模型未返回全部有效结果')
-  process.exit(0)
-}
-
 const simpleRewrite={rewrite:'9 格持续降绿，其中 5 格首次达线，4 格缺测未定。',reason:'原文将首次达线表述为完全恢复、将随访缺测表述为仍在退化，已按证据改写。'}
 const finding={type:'越权结论',evidenceIds:['summary'],rewrite:'5 格首次达线，4 格随访缺测未定。',confidence:0.93}
 const answer={parts:[{id:'E1',text:'5 格首次达线。'}]}
