@@ -73,6 +73,7 @@ if(values.dianchi){
   }
   const base=values.cloudbase?'/':'./'
   await bundle({base,publicDir:false,build:{outDir:output,emptyOutDir:false}})
+  await copyFile(join(workbench,'public/fonts/NotoSansSC-Regular.ttf.gz'),'fonts','NotoSansSC-Regular.ttf.gz')
   const routes={}
   for(const [route,payload] of Object.entries(snapshots)){
     const body=JSON.stringify(payload)
