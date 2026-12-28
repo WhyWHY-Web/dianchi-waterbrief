@@ -88,6 +88,9 @@ assert.equal(workerTimeoutMs,11500)
 const blocked=await invoke(cases[0],origin+'.invalid')
 assert.equal(blocked.status,403)
 assert.ok(!blocked.headers.has('Access-Control-Allow-Origin'))
+const site='https://dianchi-prod-d4gr6rxhz6b8abea4-1540439561.tcloudbaseapp.com'
+assert.equal((await invoke(assistant,site+'.invalid')).status,403)
+assert.equal((await worker.fetch(new Request('https://worker.example/',{method:'OPTIONS',headers:{Origin:site}}),env)).headers.get('Access-Control-Allow-Origin'),site)
 const preflight=await worker.fetch(new Request('https://worker.example/',{method:'OPTIONS',headers:{Origin:origin}}),env)
 assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),origin)
 for(const host of ['127.0.0.1','localhost']){
