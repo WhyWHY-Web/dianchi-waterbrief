@@ -75,7 +75,8 @@ for(const [index,q] of cases.entries()){
   const result={...q,
     model:{...grade(q,pureRisks,pureOk,pureOk?a.output.rewrite:''),status:a.status,responseOk:pureOk,risks:pureRisks},
     rules:{...grade(q,rules,true,[...new Set(rows.map(r=>r.suggestion).filter(Boolean))].join(' ')),risks:rules},
-    hybrid:{...grade(q,assisted,true,boundedCorrection(lock)),status:c.status,attempts:c.attempts,responseOk:!!c.output,risks:assisted}}
+    hybrid:{...grade(q,assisted,true,boundedCorrection(lock)),status:c.status,attempts:c.attempts,responseOk:!!c.output,
+      proposedRisks:c.output?.risks??null,risks:assisted}}
   results.push(result)
   console.log(q.id,a.status,c.status,'原句风险数',q.expected.length,'命中/多报',...['model','rules','hybrid'].map(k=>result[k].hits+'/'+result[k].extra.length))
 }
@@ -90,6 +91,7 @@ function summarize(arm){
     traceable:sum(t=>t.quotes),withRewrite:sum(t=>!!t.rewrite),outside:sum(t=>t.outside.length>0)}
 }
 const report={generatedAt:new Date().toISOString(),runId:info.runId,sourceVersion:info.spec.version,sample:info.sample,
+  endpoint:process.env.VITE_AI_PROXY_URL?'云端 Worker':'本机 Worker 调用智谱',
   evidenceSha256:await fingerprint(lock.snapshot),evidenceTextSha256:hash(evidence),
   inputSha256:hash({model,prompt,messages}),model,version:languageVersion,rawPrompt:prompt,evidence,labels:riskLabels,
   methodology:'18 条预设开发句，非真人盲测。同批公开证据，裸模型直接摘取四类风险并改写，规则组只用本地判据，组合组核验模型摘录并合并规则，调用失败按本地回退计且另报成功数。按句计多标签，水质偷换归入范围，忽略缺测外推整体好转同时计缺测。数字检查只对照改写中格号、日期及数字是否在证据表出现，不验证对应关系。',groups:['model','rules','hybrid'].map(summarize),cases:results}
