@@ -172,7 +172,25 @@ for(const [text,expected] of phrases){
   assert.ok(prosePattern.test(text),text)
 }
 assert.deepEqual(insights(phrases[0][0],[],{...locked,checklist:[]}).map(x=>x.code),['scope'])
-console.log('滇池语义审读：8 条改写与无缺测批次通过。')
+const cautious=[
+  '总磷缺测时请核对原始记录','休想仅靠一次首达就高枕无忧','云下看不清的格子不能报平安',
+  '这几处复绿不足以说明各湖湾都在变好','国考能否过关还需实测','功劳不能全算在补水工程头上',
+]
+for(const text of cautious){
+  const wrong=['scope','missing','continuity','cause'].map(code=>({code,quote:text}))
+  assert.deepEqual(insights(text,wrong),[],text)
+}
+const wrongScope=quote=>[{code:'scope',quote}]
+for(const text of ['水华消退全靠补水','雨季缺测格全都没有水华','首达后就再未反弹']){
+  assert.ok(!insights(text,wrongScope(text)).some(r=>r.code==='scope'),text)
+}
+const mixed='多亏补水工程，整个湖区都已好转。'
+const scope=insights(mixed,wrongScope('多亏补水工程')).find(x=>x.code==='scope')
+assert.equal(scope.quote,'整个湖区都已好转')
+assert.equal(scope.origin,'规则')
+const implicit='这项建设给湖湾带来了转机'
+assert.ok(insights(implicit,[{code:'cause',quote:implicit}]).some(x=>x.origin==='模型'&&x.code==='cause'))
+console.log('滇池语义审读：8 条改写、6 条审慎反例、错误归类与原文定位通过。')
 
 // Human override re-evaluates through deterministic rules and passes validClaims
 const now=new Date().toISOString()

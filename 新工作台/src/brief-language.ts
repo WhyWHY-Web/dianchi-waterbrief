@@ -82,12 +82,32 @@ export function ruleSpans(rows:ClaimRow[],hasGaps:boolean):LanguageRisk[]{
   return Array.from(hits,([code,quote])=>({code,quote}))
 }
 
+// A verbatim quote can still be assigned to the wrong dimension. Require
+// evidence for that dimension in the quoted clause before adding a model hint.
+function lakeExcerpt(row:ClaimRow,{quote,code}:LanguageRisk,gaps:boolean){
+  if(!row.text.includes(quote)||quote.trim().length<2||row.verdict==='支持'||row.understanding.negated)return false
+  if(cautious.test(row.text))return false
+  if(quote===row.text&&lakeEditorialCodes(row,gaps).has(code))return true
+  switch(code){
+    case 'scope':return wholeLake.test(quote)&&/代表|反映|意味着|足见|可见|推及|缩影/.test(quote)||
+      /水质|国考|水体类别/.test(quote)&&/升级|放心|通关|过线|交卷|达标/.test(quote)
+    case 'continuity':return /从此|今后|永远|长期|往后|再也/.test(quote)&&/放心|无忧|无虞|无须|不用|告别|不必|无需/.test(quote)
+    case 'missing':return obscured.test(quote)&&/一并|照算|算成|算作|报成|补成|填作|记作/.test(quote)
+    case 'cause':return /工程|建设|补水|治理|整治|截污|项目/.test(quote)&&/带来|换来|换得|促成|功臣|奏效|立功|贡献/.test(quote)
+  }
+}
+
 export function combineSpans(rows:ClaimRow[],lock:BriefLock,result?:LanguageReview):Insight[]{
   const gaps=!!lock.checklist.length
   const rules=ruleSpans(rows,gaps)
   return (Object.keys(riskLabels) as RiskCode[]).flatMap<Insight>(code=>{
-    if(code==='missing'&&!gaps&&!rows.some(r=>r.lakeRisks?.includes('missing')))return []
     const r=rules.find(x=>x.code===code)
+    if(code==='missing'&&!gaps&&!rows.some(row=>row.lakeRisks?.includes('missing')))return []
+    if(lock.snapshot.schema==='dianchi-brief-1'){
+      const m=result?.risks.find(x=>x.code===code&&rows.some(row=>lakeExcerpt(row,x,gaps)))
+      if(r)return [{...r,origin:m?.quote===r.quote?'规则与模型':'规则'}]
+      return m?[{...m,origin:'模型'}]:[]
+    }
     const m=result?.risks.find(x=>x.code===code&&rows.some(row=>
       (x.quote.includes(row.text)||row.text.includes(x.quote)||x.quote.split(/[，。；]/).some(p=>p.length>=2&&row.text.includes(p)))&&
       row.verdict!=='支持'&&(!row.understanding.negated||/没拍清|看不清|没有影像/.test(row.text))&&!/不能|不代表|不等于|尚无|不足以|无法|未必|并非|没有证据/.test(row.text)))
