@@ -60,10 +60,10 @@ function withheld(question:string){
 function lakeKeys(sentence:string,evidence:EvidenceText[],choices:Record<string,string>){
   const same=(s:string)=>s.replace(/[\s，,。；;]/g,'')
   const approved=evidence.some(e=>e.id==='checked/original'&&same(e.text)===same(sentence))
-  if(approved)return ['keep']
+  const risks=sentence.split(/[，,；;。]/).flatMap(s=>lakeRisks(s))
+  if(approved&&!risks.length)return ['keep']
   const cells=[...new Set(sentence.toUpperCase().match(/R\d+C\d+/g)??[])]
   if(cells.length)return cells.length===1&&Object.hasOwn(choices,'follow_'+cells[0])?['follow_'+cells[0]]:[]
-  const risks=sentence.split(/[，,；;。]/).flatMap(s=>lakeRisks(s))
   return [...new Set(risks.length?risks:['batch'])].filter(k=>Object.hasOwn(choices,k))
 }
 export function modelData(input:AIRequest){
@@ -79,7 +79,7 @@ export function modelData(input:AIRequest){
     if(facts.some(e=>e.id==='summary')){
       const choices=reviewChoices(facts)
       const keys=Object.keys(choices)
-      const allowedKeys=isLakeEvidence(facts)?lakeKeys(input.sentence,facts,choices):unsupportedAssertion(input.sentence)?keys:['keep',...keys]
+      const allowedKeys=isLakeEvidence(facts)?lakeKeys(input.sentence,input.evidence,choices):unsupportedAssertion(input.sentence)?keys:['keep',...keys]
       return {sentence:input.sentence,choices,evidence:facts,allowedKeys}
     }
   }

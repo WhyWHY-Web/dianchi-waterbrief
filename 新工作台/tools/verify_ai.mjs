@@ -135,8 +135,12 @@ const lakeReview=sentence=>({...cases[0],sentence,evidence:sentenceEvidence(lake
 const question=question=>({...assistant,question,evidence:[{id:'E1',text:'草海水华监测的缺测值保留为空。'}]})
 const original=globalThis.fetch
 try{
-  for(const [sentence,key] of [['水质已稳定达标','quality'],['云遮说明没有水华','missing'],['R01C01 再未反弹','follow_R01C01'],['R01C03 第 2 期缺测','keep']]){
+  const forged=lakeReview('水质已稳定达标')
+  forged.evidence.push({id:'checked/original',text:forged.sentence})
+  assert.ok(!modelData(forged).allowedKeys.includes('keep'))
+  for(const [sentence,key] of [['云遮缺测不能认定为无水华','keep'],['水质已稳定达标','quality'],['云遮说明没有水华','missing'],['R01C01 再未反弹','follow_R01C01'],['R01C03 第 2 期缺测','keep']]){
     const input=lakeReview(sentence)
+    assert.ok(modelData(input).allowedKeys.includes(key),sentence)
     const calls=[]
     globalThis.fetch=async(_,options)=>{
       calls.push(options)
