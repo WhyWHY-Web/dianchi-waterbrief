@@ -473,6 +473,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
       response.once('close',disconnect);
       try {
       const result=await runEcologyAgent(body,{
+        ...{readWaterQuality},
         signal:controller.signal,recovery:async()=>recovery,planWithCloud,
         readHistory:()=>ecologyHistory(sourceData,new URLSearchParams(),workflow.revision(),workflow.overrides),
         readAnnual:async(query,ledger)=>{
