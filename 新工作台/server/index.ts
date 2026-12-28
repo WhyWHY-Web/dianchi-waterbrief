@@ -26,7 +26,7 @@ import { readScientificSummary } from "./scientific.ts";
 import { fileURLToPath } from "node:url";
 import { createLiveService } from "./live.ts";
 import { forecastUsable } from "./forecast-model.ts";
-import { createRemoteSensingService,validateRemoteBounds } from "./remote-sensing.ts";
+import { createRemoteSensingService,remoteIndex,validateRemoteBounds } from "./remote-sensing.ts";
 import { createFieldDataStore } from './field-data.ts';
 import { createClimateReviewStore } from './climate-review.ts';
 import { serveModelTerrain,createTerrainReader } from './model-terrain.ts';
@@ -49,7 +49,7 @@ const runtimeRoot = process.env.JINSHA_WORKBENCH_RUNTIME || join(dirname(statePa
 const readTerrain=createTerrainReader(join(runtimeRoot,'terrain-cache'));
 const workflow = createWorkflow(sourceData, statePath);
 const live = createLiveService(newData,sourceData,runtimeRoot);
-const remoteSensing=createRemoteSensingService(workbenchRoot,join(runtimeRoot,'remote-sensing'),join(newData,'remote-sensing'));
+const remoteSensing=createRemoteSensingService(workbenchRoot,join(runtimeRoot,'dianchi-remote'));
 const fieldData=createFieldDataStore(join(runtimeRoot,'field-data','imports.json'),join(newData,'field-data','imports.json'));
 const climateReviews=createClimateReviewStore(join(runtimeRoot,'climate-reviews.json'),async()=>(await climateReconciliation(sourceData)).records);
 const recovery=recoveryService(newData,evidenceDatabase,!webAccess.origin);
@@ -439,7 +439,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
       if(!station && !body.bbox)throw new WorkflowError('请选择已有项目站或指定小范围 AOI')
       const radius=.045,dx=station?radius/Math.cos(station.lat*Math.PI/180):0
       const bbox=validateRemoteBounds(body.bbox ?? [station!.lon-dx,station!.lat-radius,station!.lon+dx,station!.lat+radius])
-      const job=await remoteSensing.submit({name:station?station.name+'周边':typeof body.name==='string'?body.name:'自定义 AOI',bbox,automatic:body.automatic!==false})
+      const job=await remoteSensing.submit({index:body.index,name:station?station.name+'周边':typeof body.name==='string'?body.name:'自定义 AOI',bbox,automatic:body.automatic!==false})
       reply(request,response,202,{job});return;
     }
     if(path==='/api/field-data/preview' || path==='/api/field-data/imports') {
@@ -489,7 +489,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
           const station=(await workflow.sources()).stations.find(station=>station.id===stationId)
           if(!station && !bounds)throw new WorkflowError('请选择已登记站点或有效区域')
           const dy=.045,dx=station?dy/Math.cos(station.lat*Math.PI/180):0
-          return remoteSensing.submit({name:station?station.name+'周边':'自定义 AOI',bbox:bounds ?? [station!.lon-dx,station!.lat-dy,station!.lon+dx,station!.lat+dy],automatic:true})
+          return remoteSensing.submit({index:body.index,name:station?station.name+'周边':'自定义 AOI',bbox:bounds ?? [station!.lon-dx,station!.lat-dy,station!.lon+dx,station!.lat+dy],automatic:true})
         },
       });
       if(!controller.signal.aborted)reply(request,response,200,result);
@@ -520,7 +520,12 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     if(allowedOrigin && request.headers.origin===allowedOrigin)response.setHeader('Access-Control-Allow-Origin',allowedOrigin)
     reply(request,response,200,{dataVersion,generatedAt:new Date().toISOString(),...payload});return;
   }
-  if(path==='/api/remote-sensing') {reply(request,response,200,await remoteSensing.status());return;}
+  if(path==='/api/remote-sensing') {
+    const status=await remoteSensing.status()
+    const index=url.searchParams.has('index')?remoteIndex(url.searchParams.get('index')):null
+    reply(request,response,200,index?{...status,areas:status.areas.filter(a=>a.index===index),jobs:status.jobs.filter(j=>j.index===index)}:status)
+    return
+  }
   const remoteJob=/^\/api\/remote-sensing\/jobs\/([a-f0-9-]{36})$/.exec(path)
   if(remoteJob) {
     const job=(await remoteSensing.status()).jobs.find(job=>job.id===remoteJob[1])

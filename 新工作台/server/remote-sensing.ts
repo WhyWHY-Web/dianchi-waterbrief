@@ -8,7 +8,12 @@ import type { RemoteArea,RemoteCheck,RemoteJob,RemoteResult,RemoteState,RemoteSt
 
 const minimumCoverage=.05
 const artifactId=/^[a-f0-9-]{36}$/
-const artifactNames=['preview.png','ndvi.tif','item.json','result.json']
+export function remoteIndex(value:unknown){
+  if(value===undefined||value==='NDVI')return 'NDVI' as const
+  if(value==='FAI'||value==='MNDWI')return value
+  throw new WorkflowError('仅支持 NDVI、FAI 或 MNDWI')
+}
+const artifactNames=(result:RemoteResult)=>['preview.png',remoteIndex(result.index).toLowerCase()+'.tif','item.json','result.json']
 const usable=(result:RemoteResult|undefined)=>result?.quality==='valid' && result.statistics.coverage>=minimumCoverage
 
 function lastCheck(job:RemoteJob):RemoteCheck {
@@ -65,7 +70,7 @@ export function createRemoteSensingService(root:string,runtime:string,legacyRunt
       const result=area.result
       if(!result || !usable(result) || !artifactId.test(result.artifactId))continue
       // Published samples also work on a fresh offline installation.
-      for(const name of artifactNames) {
+      for(const name of artifactNames(result)) {
         const target=join(runtime,result.artifactId,name)
         try{await stat(target)}catch(error){
           if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error
@@ -93,7 +98,7 @@ export function createRemoteSensingService(root:string,runtime:string,legacyRunt
   async function artifactReady(result:RemoteResult) {
     if(!artifactId.test(result.artifactId))return false
     try {
-      const files=await Promise.all(artifactNames.map(name=>stat(join(runtime,result.artifactId,name))))
+      const files=await Promise.all(artifactNames(result).map(name=>stat(join(runtime,result.artifactId,name))))
       return files.every(file=>file.isFile() && file.size>0)
     } catch(error) {
       if((error as NodeJS.ErrnoException).code==='ENOENT')return false
@@ -138,11 +143,11 @@ export function createRemoteSensingService(root:string,runtime:string,legacyRunt
         worker.on('error',error=>{clearTimeout(timeout);reject(new Error('遥感处理器未能启动：'+error.message+'；请配置 JINSHA_GEO_PYTHON 并安装 rasterio、numpy、requests、Pillow'))})
         worker.on('close',code=>{clearTimeout(timeout);child=null;if(code===0 && result)resolve(result);else reject(new Error(workerError || errors || '处理器未返回有效成果'))})
         worker.stdin!.on('error',()=>{})
-        worker.stdin!.end(JSON.stringify({jobId:job.id,bbox:job.bbox,output:join(runtime,job.id),previous}))
+        worker.stdin!.end(JSON.stringify({jobId:job.id,index:job.index,bbox:job.bbox,output:join(runtime,job.id),previous}))
       })
       const candidate=completion.result
       const coverage=candidate?.statistics?.coverage
-      if(!candidate || !artifactId.test(candidate.artifactId) || !Number.isFinite(coverage) || coverage<0 || coverage>1 || !['valid','insufficient_coverage'].includes(candidate.quality) || (candidate.quality==='valid')!==(coverage>=minimumCoverage))throw new Error('遥感成果结构校验失败')
+      if(!candidate || remoteIndex(candidate.index)!==remoteIndex(job.index) || !artifactId.test(candidate.artifactId) || !Number.isFinite(coverage) || coverage<0 || coverage>1 || !['valid','insufficient_coverage'].includes(candidate.quality) || (candidate.quality==='valid')!==(coverage>=minimumCoverage))throw new Error('遥感成果结构校验失败')
       if(usable(candidate)){
         if(!await artifactReady(candidate))throw new Error('遥感成果文件缺失或为空')
         area.result=candidate
@@ -182,7 +187,7 @@ export function createRemoteSensingService(root:string,runtime:string,legacyRunt
     const pending=state.jobs.find(job=>job.areaId===area.id && ['queued','running'].includes(job.status))
     if(pending)return pending
     const at=new Date().toISOString()
-    const job:RemoteJob={id:randomUUID(),areaId:area.id,name:area.name,bbox:area.bbox,status:'queued',stage:'等待区域处理',createdAt:at,updatedAt:at,
+    const job:RemoteJob={id:randomUUID(),areaId:area.id,index:area.index,name:area.name,bbox:area.bbox,status:'queued',stage:'等待区域处理',createdAt:at,updatedAt:at,
       events:[{at,stage:'等待区域处理'}]}
     state.jobs=state.jobs.filter(job=>['queued','running'].includes(job.status)).concat(state.jobs.filter(job=>!['queued','running'].includes(job.status)).slice(-49),job)
     await persist();void drain().catch(console.error);return job
@@ -196,20 +201,22 @@ export function createRemoteSensingService(root:string,runtime:string,legacyRunt
   timer?.unref();void ready.then(()=>drain()).catch(console.error)
   return {
     async status():Promise<RemoteStatus>{await ready;return {...state,automaticUpdates,processor:await processor}},
-    async submit(input:{name:string;bbox:unknown;automatic?:boolean}) {
+    async submit(input:{index?:unknown;name:string;bbox:unknown;automatic?:boolean}) {
       await ready
       const capability=await processor
       if(!capability.available)throw new WorkflowError(capability.detail,503)
-      const bbox=validateRemoteBounds(input.bbox),id=createHash('sha256').update(JSON.stringify(bbox)).digest('hex').slice(0,16)
+      const index=remoteIndex(input.index)
+      const bbox=validateRemoteBounds(input.bbox),id=createHash('sha256').update(JSON.stringify([index,bbox])).digest('hex').slice(0,16)
       let area=state.areas.find(area=>area.id===id)
-      if(!area){area={id,name:input.name.slice(0,80),bbox,automatic:input.automatic!==false,nextCheckAt:new Date().toISOString()};state.areas.push(area)}
+      if(!area){area={id,index,name:input.name.slice(0,80),bbox,automatic:input.automatic!==false,nextCheckAt:new Date().toISOString()};state.areas.push(area)}
       else if(input.automatic!==undefined)area.automatic=input.automatic
       return enqueue(area)
     },
     async areaAutomatic(id:string,automatic:boolean){await ready;const area=state.areas.find(area=>area.id===id);if(!area)throw new WorkflowError('区域不存在',404);area.automatic=automatic;await persist();return area},
     async artifact(id:string,name:string) {
       await ready
-      if(!artifactId.test(id) || !artifactNames.includes(name))throw new WorkflowError('成果文件无效',404)
+      const result=[...state.areas,...state.jobs].find(entry=>entry.result?.artifactId===id)?.result
+      if(!artifactId.test(id) || !result || !artifactNames(result).includes(name))throw new WorkflowError('成果文件无效',404)
       if(![...state.areas,...state.jobs].some(entry=>entry.result?.artifactId===id && usable(entry.result)))throw new WorkflowError('成果尚未发布',404)
       return join(runtime,id,name)
     },

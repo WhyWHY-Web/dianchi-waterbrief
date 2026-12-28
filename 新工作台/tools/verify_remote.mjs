@@ -169,8 +169,10 @@ try {
   assert.equal((await seeded.status()).areas.length,3)
   assert.equal((await seeded.status()).jobs.length,0)
   for(const area of seed.areas) {
-    const file=await seeded.artifact(area.result.artifactId,'ndvi.tif')
-    assert.equal(createHash('sha256').update(await readFile(file)).digest('hex'),area.result.files['ndvi.tif'].sha256)
+    const raster=area.index.toLowerCase()+'.tif'
+    assert.equal(area.result.index,area.index)
+    const file=await seeded.artifact(area.result.artifactId,raster)
+    assert.equal(createHash('sha256').update(await readFile(file)).digest('hex'),area.result.files[raster].sha256)
   }
 } finally {
   seeded.close()
