@@ -127,6 +127,7 @@ try{
   for(const [sentence,key] of [['云遮缺测不能认定为无水华','keep'],['水质已稳定达标','quality'],['云遮说明没有水华','missing'],['R01C01 再未反弹','follow_R01C01'],['R01C03 第 2 期缺测','keep']]){
     const input=lakeReview(sentence)
     assert.ok(modelData(input).allowedKeys.includes(key),sentence)
+    assert.deepEqual(Object.keys(modelData(input).choices),modelData(input).allowedKeys)
     const calls=[]
     globalThis.fetch=async(_,options)=>{
       calls.push(options)

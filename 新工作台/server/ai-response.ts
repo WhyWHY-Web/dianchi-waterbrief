@@ -84,7 +84,9 @@ export function modelData(input:AIRequest){
       const choices=reviewChoices(facts)
       const keys=Object.keys(choices)
       const allowedKeys=isLakeEvidence(facts)?lakeKeys(input.sentence,input.evidence,choices):unsupportedAssertion(input.sentence)?keys:['keep',...keys]
-      return {sentence:input.sentence,choices,evidence:facts,allowedKeys}
+      // Do not advertise a rejected rewrite alongside an approved original.
+      const options=isLakeEvidence(facts)?Object.fromEntries(allowedKeys.map(key=>[key,key==='keep'?input.sentence:choices[key]])):choices
+      return {sentence:input.sentence,choices:options,evidence:facts,allowedKeys}
     }
   }
   return data
