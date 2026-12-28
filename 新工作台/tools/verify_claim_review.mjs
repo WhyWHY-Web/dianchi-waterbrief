@@ -9,6 +9,12 @@ import {validateAndProcessRewrite} from '../src/ai-rewrite.ts'
 import {lakeFixture} from './verify_agent_dianchi.mjs'
 
 const lake=lakeFixture()
+const relative=structuredClone(lake)
+relative.info.ruleVersion='dianchi-relative-v1'
+for(const text of ['2 格水华首次消退','1 格水华反弹','R01C03 第 2 期云遮缺测','1 格云遮缺测未定'])
+  assert.equal(checkClaims(relative,text)[0].verdict,'证据不足',text)
+const summary=sentenceEvidence(relative,checkClaims(relative,'水华消退'))[0].text
+assert.ok(checkClaims(relative,summary).every(r=>r.verdict==='支持'),summary)
 const sample=structuredClone(lake)
 sample.info.sample=true
 for(const c of sample.visible){c.status='insufficient';c.confirm=null}

@@ -682,6 +682,13 @@ function lakeClaim(cx:Context,part:Fragment,priorCells:string[]):ClaimRow{
     return row(claim,denied?'矛盾':key==='scope'?'范围不明':'证据不足',
       risks.map(r=>lakeReasons[r][1]).join('')+(denied?'锁定格网已有首达后反弹记录。':''),suggestion)
   }
+  const relative='ruleVersion' in info&&info.ruleVersion==='dianchi-relative-v1'
+  if(relative){
+    if(s==='仅按FAI相对高值筛查'||s==='不能确认水华发生或消失')return row('boundary_caution','支持','',raw)
+    if(/水华|蓝藻/.test(s))return row('other','证据不足','相对高值和回落不能确认为水华发生、消退或反弹。')
+  }
+  // No scene, low coverage and a combined cloud/shadow/snow mask do not establish a cloud-only cause.
+  if(/云遮缺测/.test(s))return row('gap','证据不足','只能确认缺测，现有记录无法将缺测单独归因于云遮。')
   if(s==='不能判定水华消退或反弹'&&!calibrated)return row('boundary_caution','支持','',raw)
   if(/(?:不(?!足)|并非|没有|未曾|未再|从未|再未|未出现|否认|无法|未能)/.test(s))
     return unknown('请核对否定范围、格号和时间。')
