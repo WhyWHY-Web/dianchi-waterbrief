@@ -20,7 +20,7 @@ import { forecastSummary } from '../server/forecast-model.ts'
 import { build as bundle } from 'vite'
 
 const workbench = fileURLToPath(new URL('../',import.meta.url))
-const { values } = parseArgs({options:{output:{type:'string'},origin:{type:'string'},source:{type:'string'}}})
+const { values } = parseArgs({options:{dianchi:{type:'boolean'},cloudbase:{type:'boolean'},output:{type:'string'},origin:{type:'string'},source:{type:'string'}}})
 const output = resolve(values.output || join(workbench,'releases','web-'+new Date().toISOString().replace(/[:.]/g,'-')))
 const origin = new URL(values.origin || 'http://127.0.0.1:8732')
 if (origin.protocol!=='http:' || !['127.0.0.1','localhost'].includes(origin.hostname) || origin.username || origin.password) {
@@ -51,6 +51,70 @@ async function endpoint(route) {
     throw new Error('Local API '+route+' returned '+response.status+'. '+hint)
   }
   return response.json()
+}
+
+if(values.dianchi){
+  if(await exists(output))throw new Error('请指定新的输出目录')
+  const gitCommit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'}).stdout.trim()
+  if(!/^[a-f0-9]{40}$/.test(gitCommit))throw new Error('无法确认发布提交')
+  const catalog=await endpoint('recovery/catalog?area=dianchi')
+  const areas=catalog.areas.filter(a=>['dianchi','shore'].includes(a.area))
+  if(!areas.some(a=>a.area==='dianchi')||areas.length!==catalog.areas.length)throw new Error('需要独立滇池目录')
+  const snapshots={'/api/recovery/catalog?area=dianchi':catalog}
+  const batches=[]
+  for(const {area,defaultRun:id} of areas){
+    if(!/^[a-f0-9]+$/.test(id))throw new Error('批次编号异常')
+    const route='recovery/runs/'+id+'/export'
+    const batch=await endpoint(route)
+    if(batch.runId!==id||batch.info.runId!==id||batch.info.spec.area!==area||
+      !batch.cells.length||batch.cells.length!==batch.info.totals.included)throw new Error('批次校验失败')
+    snapshots['/api/'+route]=batch
+    batches.push({area,id,sample:batch.info.sample,cells:batch.cells.length})
+  }
+  const base=values.cloudbase?'/':'./'
+  await bundle({base,publicDir:false,build:{outDir:output,emptyOutDir:false}})
+  const routes={}
+  for(const [route,payload] of Object.entries(snapshots)){
+    const body=JSON.stringify(payload)
+    const file=createHash('sha256').update(body).digest('hex')+'.json'
+    await save(join(snapshot,file),body)
+    routes[route]='snapshot/'+file
+  }
+  for(const name of ['browser-records.js','browser-state.js'])await copyFile(join(workbench,'public-export',name),'runtime',name)
+  for(const name of ['study-window','assessment-integrity','workflow-core','climate-review-types','observation-csv'])await browserModule(name,[])
+  await browserModule('field-core',[['./observation-csv.ts','./observation-csv.js'],['./workflow-core.ts','./workflow-core.js']])
+  await browserModule('climate-review-core',[['./workflow-core.ts','./workflow-core.js'],['./climate-review-types.ts','./climate-review-types.js']])
+  function install(routes){
+    document.documentElement.dataset.jinshaMode='public'
+    const request=window.fetch.bind(window)
+    window.fetch=async(input,init)=>{
+      const url=new URL(input instanceof Request?input.url:input,document.baseURI)
+      if(url.origin!==location.origin||!url.pathname.startsWith('/api/'))return request(input,init)
+      const path=url.pathname+url.search
+      const method=init?.method??input?.method??'GET'
+      if(method==='GET'&&routes[path])return request(new URL(routes[path],document.baseURI),init)
+      if(path.startsWith('/api/field-data')){
+        try{
+          const {createBrowserRecords}=await import('./browser-records.js')
+          const {fieldData}=createBrowserRecords()
+          if(method==='GET'&&path==='/api/field-data')return Response.json(await fieldData.list())
+          if(method==='POST'){
+            const data=JSON.parse(init.body)
+            if(path==='/api/field-data/preview')return Response.json(await fieldData.preview(data.csv))
+            if(path==='/api/field-data/imports')return Response.json(await fieldData.commit(data))
+          }
+        }catch(error){return Response.json({error:error.message},{status:400})}
+      }
+      return Response.json({error:'本次发布未包含此项资料'},{status:404})
+    }
+  }
+  await save(join(runtime,'lake.js'),'('+install.toString()+')('+JSON.stringify(routes)+')')
+  const index=join(output,'index.html')
+  await save(index,(await readFile(index,'utf8')).replace('<head>','<head>'+(values.cloudbase?'<base href="/">':'')+'<script src="runtime/lake.js"></script>'))
+  const release={gitCommit,batches,createdAt:new Date().toISOString()}
+  await save(join(output,'RELEASE.json'),JSON.stringify(release))
+  console.log(output,release)
+  process.exit(0)
 }
 
 async function browserModule(name, substitutions) {
