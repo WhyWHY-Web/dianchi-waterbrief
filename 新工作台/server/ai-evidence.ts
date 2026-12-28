@@ -7,8 +7,8 @@ export const answerVersion='answer-3'
 export const languageVersion='language-2'
 export const draftVersion='brief-1'
 export const extractVersion='extract-1'
-export const timeoutMs=18_000
-export const workerTimeoutMs=16_000
+export const timeoutMs=12_000
+export const workerTimeoutMs=timeoutMs-500
 export const desktopEvidenceEndpoint='https://ai.hicedu.cn/'
 export function desktopEvidenceOrigin(origin:string|null){
   const port=Number(origin?.match(/^http:\/\/(?:127\.0\.0\.1|localhost):(\d{4})$/)?.[1])

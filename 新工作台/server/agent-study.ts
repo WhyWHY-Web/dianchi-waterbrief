@@ -2,7 +2,7 @@ import {studyWindow,inStudyYear,windowLabel} from './study-window.ts'
 import {forestAnswer,forestIntent} from './agent-forest.ts'
 import type {Catalog,Filter} from './recovery-types.ts'
 import {compareSupport,eventSetNames,eventSets,eventSummary,faces,filterQuery,limitations,parseFilter,selectCells,subset,summarize} from './recovery-common.ts'
-import {briefStatusNames as statusNames} from './brief-facts.ts'
+import {briefStatusNames as statusNames,lakeTopic,localQuestion,lakeSummary,type LakeCell} from './brief-facts.ts'
 import {plans,screenStations,shortlist} from './annual-study.ts'
 import type {Plan,StudyClimate} from './annual-study.ts'
 import type {RecoveryReader} from './recovery-routes.ts'
@@ -14,6 +14,10 @@ type Source=Pick<Dashboard,'stations'|'ndviHistory'>
 export type StudyTools={
   stations?:{name:string}[]
   publicMode?:boolean
+  newData?:string
+  signal?:AbortSignal
+  readWaterQuality?:()=>Promise<unknown>
+  readDianchi?:(path:string,q:URLSearchParams)=>Promise<unknown>
   recovery?:()=>Promise<RecoveryReader>
   readHistory?:()=>Promise<EcologyHistory>
   readAnnual?:(q:URLSearchParams,ledger:boolean)=>Promise<{data:Source;climate:StudyClimate;scope:string}>
@@ -146,7 +150,165 @@ async function loadDefaultRun(tools:StudyTools,requested:string,prompt:string){
   const [info,cells]=await Promise.all([reader.info(runId),reader.cells(runId)])
   return {catalog,runId,info,cells}
 }
+const rivers={panlongjiang:'盘龙江',baoxianghe:'宝象河',laoyuhe:'捞鱼河',chuanfanghe:'船房河',xinyunlianghe:'新运粮河',dounan:'斗南湿地'}
+const locations=(prompt:string)=>Object.entries(rivers).filter(([id,name])=>prompt.includes(name)||prompt.toLowerCase().includes(id))
+export function lakePlan(prompt:string){
+  if(!lakeTopic.test(prompt)||localQuestion(prompt)||locations(prompt).length!==1||
+    !/比较|对比|变化/.test(prompt)||new Set(prompt.match(/(?:19|20)\d{2}/g)).size!==2||
+    /不要|禁止|取消|别|修改|删除|执行|提交|写入|上传|下载|运行|脚本|命令|更新|录入|导入|刷新|https?:/i.test(prompt))return []
+  return [{id:'locate',label:'定位入湖河道'},{id:'compare',label:'比较共同有效月份的岸带读数'},
+    {id:'evidence',label:'查验断面月报与缺口'},{id:'summary',label:'整理河湖核查摘要'}]
+}
+
+async function lakeReader(tools:StudyTools):Promise<StudyTools['readDianchi']>{
+  if(tools.readDianchi)return tools.readDianchi
+  if(typeof window!=='undefined')return async(path,q)=>{
+    const response=await fetch('/api/recovery/'+path+(q.size?'?'+q:''),{signal:tools.signal})
+    if(response.ok)return response.json()
+  }
+  if(!tools.newData)return
+  // A owns the package reader. Reuse one validated snapshot for the whole query.
+  const modulePath='./recovery-dianchi.ts'
+  const {dianchiReader}=await import(modulePath)
+  const read=dianchiReader(tools.newData)
+  return (path,q)=>read(path,q,async()=>{throw Error('缺少滇池目录')})
+}
+type LakeRun={info:import('./recovery-types.ts').RunInfo;cells:LakeCell[]}
+async function lakeRun(tools:StudyTools,area:string):Promise<LakeRun|undefined>{
+  const read=await lakeReader(tools)
+  if(!read)return
+  const catalog=record(await read('catalog',new URLSearchParams({area:'dianchi'})))
+  const item=Array.isArray(catalog.areas)?catalog.areas.find(a=>a.area===area):undefined
+  if(!item||!/^[a-f0-9]{32}$/.test(item.defaultRun))return
+  const run=await read('runs/'+item.defaultRun+'/export',new URLSearchParams()) as LakeRun
+  if(run?.info?.runId!==item.defaultRun||run.info.spec.area!==area||run.info.spec.version!==item.version||
+    !Array.isArray(run.cells)||run.info.totals.included!==run.cells.length)return
+  return run
+}
+function compareShore(run:LakeRun,id:string,years:number[],index:'ndvi'|'mndwi'){
+  const {frames}=run.info
+  const months=years.map(y=>new Map(frames.flatMap((f,i)=>+f.start.slice(0,4)===y?[[f.start.slice(5,7),i] as const]:[])))
+  const pairs:[number,number][]=[]
+  for(const cell of run.cells.filter(c=>c.sector===id)){
+    const values=cell[index]
+    if(!values)continue
+    for(const [month,i] of months[0]){
+      const j=months[1].get(month)
+      if(j===undefined)continue
+      const a=values[i],b=values[j]
+      if(typeof a==='number'&&typeof b==='number'&&Number.isFinite(a)&&Number.isFinite(b))pairs.push([a,b])
+    }
+  }
+  if(!pairs.length)return
+  const [a,b]=[0,1].map(i=>pairs.reduce((n,row)=>n+row[i],0)/pairs.length)
+  return `${years[0]} 年 ${a.toFixed(5)}，${years[1]} 年 ${b.toFixed(5)}，差值 ${(b-a).toFixed(5)}（${pairs.length} 个同格同月有效对，等权均值）`
+}
+const waterMetrics={TP:'总磷',NH3_N:'氨氮',CODMn:'高锰酸盐指数',Chl_a:'叶绿素',TLI:'营养状态',waterClass:'水质类别'}
+async function lakeWater(tools:StudyTools,prompt:string,id:string,years:number[]):Promise<Link[]>{
+  let data:unknown
+  if(tools.readWaterQuality)data=await tools.readWaterQuality()
+  else if(typeof window!=='undefined'){
+    const response=await fetch('/api/water-quality',{signal:tools.signal})
+    if(response.ok)data=await response.json()
+  }
+  const {records,sections,units}=record(data)
+  if(!Array.isArray(records))return []
+  const asked=Object.entries(waterMetrics).filter(([k,v])=>prompt.includes(v)||prompt.toLowerCase().includes(k.replace('_','-').toLowerCase()))
+  const metrics=asked.length?asked:Object.entries(waterMetrics)
+  const names=Array.isArray(sections)?sections.filter(s=>s&&typeof s.name==='string'&&prompt.includes(s.name)):[]
+  if(!id&&names.length===1)id=String(names[0].id??names[0].sectionId)
+  if(!id)id=records.find(r=>r?.sectionId&&prompt.includes(r.sectionId))?.sectionId
+  if(!id)return []
+  const month=prompt.match(/(?:年|[-/])\s*(\d{1,2})月?(?!\d)/)?.[1]?.padStart(2,'0')
+  const matching=records.filter(r=>r?.sectionId===id&&/^(201[5-9]|202[0-5])-(0[1-9]|1[0-2])$/.test(r.month)&&
+    (!years.length||years.includes(+r.month.slice(0,4)))&&(!month||r.month.endsWith('-'+month))&&
+    /^https:\/\/[^\s]+$/.test(r.sourceUrl)&&Number.isFinite(Date.parse(r.publishedAt)))
+    .sort((a,b)=>b.month.localeCompare(a.month))
+  return (years.length?years:[0]).flatMap(year=>{
+    const row=matching.find(r=>!year||+r.month.slice(0,4)===year)
+    const label=(rivers[id as keyof typeof rivers]??id)+' · '+(row?.month??(year||'所选期次'))+' 月报'
+    if(!row)return [{label,detail:'资料里没有该期可溯源的断面月报。'}]
+    const text=metrics.map(([k,v])=>v+' '+(Number.isFinite(row[k])||k==='waterClass'&&typeof row[k]==='string'&&/^[劣IVⅠⅡⅢⅣⅤ类]+$/.test(row[k])?String(row[k])+' '+(record(units)[k]??''):'缺测')).join('，')
+    return [{label,detail:text+'（按所选年份最近一期原表口径，发布日期 '+row.publishedAt+'）',url:row.sourceUrl}]
+  })
+}
+export async function lakeAnswer(prompt:string,input:Record<string,unknown>,tools:StudyTools){
+  const local=localQuestion(prompt)
+  const query=record(record(input.study).recovery??input.recovery)
+  const requested=String(query.runId??input.runId??'')
+  const cellsAsked=new Set(prompt.toUpperCase().match(/R\d+C\d+/g)??[])
+  const cellId=[...cellsAsked][0]
+  if(local)return {...answer(local.answer),suggestions:local.suggestions}
+  if(!lakeTopic.test(prompt)&&!locations(prompt).length&&!(requested&&(cellId||/格网|缺测|首达|反弹/.test(prompt))))return
+  const refuse=(message:string)=>answer(message,[],{tool:'dianchi'})
+  if(/执行|提交|修改|删除|上传|写入|刷新|运行|脚本|命令|导入|更新|下载|不要定位|不要飞|取消|https?:/i.test(prompt))
+    return refuse('仅支持只读查询，未执行操作。')
+  const years=[...new Set((prompt.match(/(?:19|20)\d{2}/g)??[]).map(Number))].sort()
+  if(years.some(y=>!inStudyYear(y)))return refuse('资料里没有该年份，研究窗口为 2015–2025 年。')
+  const targets=locations(prompt)
+  if(targets.length>1||years.length>2)return refuse('请指定一条河道和最多两个年份。')
+  const [id,name]=targets[0]??['','']
+  if(cellsAsked.size>1||prompt.includes('草海')&&prompt.includes('外海'))return refuse('请指定一个格号或一个湖区后再核对。')
+  const plan=lakePlan(prompt)
+  if(input.phase==='step'&&!plan.some(s=>s.id===input.stepId))return refuse('只能核对本次计划列出的步骤。')
+  if(input.phase==='plan'&&plan.length)return {...answer('将按所选河道逐步核对。'),plan}
+  const links:Link[]=[]
+  const emit=(label:string,detail:string)=>links.push({label,detail})
+  if(id)emit('定位',name+(id==='dounan'?'':'入湖口'))
+  if(input.stepId==='locate')return answer('已选定'+name+'。',links)
+  if(/(?:水华|卫星|FAI|遥感|绿斑).*(?:水质|达标|国考)|水质.*(?:水华|遥感|FAI)/i.test(prompt))
+    emit('判读边界','表层水华消退不等于断面水质达标，需核对同期实测月报。')
+  if(/SCL|云遮|云掩膜/.test(prompt))emit('影像质量','云遮导致的缺测保留为空，不能按无水华计。')
+  if(/(?:岸带|湿地|NDVI|MNDWI)/i.test(prompt)&&years.length===2){
+    if(!id)return refuse('想比较哪条入湖河道或哪处湿地的岸带？')
+    const run=await lakeRun(tools,'shore').catch(()=>undefined)
+    for(const index of (/MNDWI/i.test(prompt)?/NDVI/i.test(prompt)?['mndwi','ndvi']:['mndwi']:['ndvi']) as ('ndvi'|'mndwi')[]){
+      const text=run&&compareShore(run,id,years,index)
+      emit(name+'岸带 '+index.toUpperCase(),text??'资料里没有这两个年份的同格同月有效对，暂不比较。')
+    }
+  }
+  if(/断面|月报|总磷|氨氮|高锰酸盐|水质|营养状态|叶绿素|TP\b|Chl-a|NH3-N|TLI|CODMn/i.test(prompt)){
+    const rows=await lakeWater(tools,prompt,id,years).catch(()=>[])
+    if(rows.length)links.push(...rows)
+    else emit('断面月报','资料里没有匹配的断面实测记录，请核对断面、月份和来源。')
+  }
+  if(cellId||/格网|格子|缺测|首达|反弹|水华|FAI|草海|外海/.test(prompt)&&!links.length){
+    const run=await lakeRun(tools,'dianchi').catch(()=>undefined)
+    if(!run&&!lakeTopic.test(prompt)&&!id)return
+    if(!run)return refuse('资料里没有可核对的滇池格网批次。')
+    const {info,cells}=run
+    if(requested&&requested!==info.runId&&!lakeTopic.test(prompt)&&!('readDianchi' in tools))return
+    if(requested&&requested!==info.runId||query.selection&&query.selection!==info.runId+'?'||query.where)
+      return refuse('当前范围与格网批次不一致，请重新锁定后核对。')
+    const sector=prompt.includes('草海')?'caohai':prompt.includes('外海')?'waihai':''
+    const rows=cells.filter(c=>(!cellId||c.id===cellId)&&(!sector||c.sector===sector))
+    if(!rows.length)return refuse('资料里没有该格号或该区域的记录。')
+    const step=Number(prompt.match(/第\s*(\d+)\s*期/)?.[1])
+    const month=prompt.match(/(?:年|[-/])\s*(\d{1,2})月?(?!\d)/)?.[1]?.padStart(2,'0')
+    const indices=info.frames.flatMap((f,i)=>(!Number.isFinite(step)||step===i+1)&&(!years.length||years.includes(+f.start.slice(0,4)))&&(!month||f.start.slice(5,7)===month)?[i]:[])
+    if(!indices.length)return refuse('资料里没有对应期次。')
+    if(!years.length&&!Number.isFinite(step)&&/首达|反弹|消退|结局|水华/.test(prompt))emit('观测边界',lakeSummary(info,rows))
+    const gaps=rows.reduce((n,c)=>n+indices.filter(i=>c.level[i]===null).length,0)
+    const scope=cellId||({caohai:'草海',waihai:'外海北岸'}[sector]??info.name)
+    emit(scope,`${rows.length} 格、${indices.length} 期，${rows.length*indices.length-gaps} 个有效读数，${gaps} 个缺测位置。`)
+    if(cellId&&indices.length===1){
+      const i=indices[0]
+      emit(cellId+' '+info.frames[i].start.slice(0,7),'FAI '+(rows[0].level[i]??'缺测')+'，有效面积 '+rows[0].validity[i]+' m²。')
+    }else if(cellId&&/FAI|读数/i.test(prompt))return refuse('请指定格号对应的年月或期次。')
+  }
+  tools.signal?.throwIfAborted()
+  if(!links.length)return refuse('资料里没有对应的滇池观测。请指定河道、格号或断面和月份。')
+  const action=plan.length&&(!input.phase||input.stepId==='compare')?{type:'showYearPair' as const,stationId:id,year:years[1],compareYear:years[0],metric:/MNDWI/i.test(prompt)?'mndwi':'ndvi',view:'model' as const}:undefined
+  const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(links)))),v=>v.toString(16).padStart(2,'0')).join('')
+  if(input.expectedRun&&input.expectedRun!==sha256)throw Error('资料已更新，请重新比较。')
+  const text=links.map((l,i)=>l.label+' · '+l.detail+' [E'+(i+1)+']').join('\n')
+  return {...answer(text,links,{tool:'dianchi'}),action,facts:{metric:'evidence',unit:'',fromYear:years[0]??null,toYear:years.at(-1)??null,
+    earlier:null,current:null,delta:null,count:links.length,runId:sha256.slice(0,32),sha256}}
+}
+
 export async function studyAnswer(prompt:string,input:Record<string,unknown>,tools:StudyTools){
+  const lake=await lakeAnswer(prompt,input,tools)
+  if(lake)return lake
   const study=record(input.study)
   const years=prompt.match(/(?:19|20)\d{2}/g)??[]
   const full=years.length===2&&Number(years[0])===studyWindow.from&&Number(years[1])===studyWindow.to

@@ -30,8 +30,24 @@ const digest=await fingerprint(lock.snapshot)
 assert.equal(digest,createHash('sha256').update(JSON.stringify(lock.snapshot)).digest('hex'))
 assert.equal(digest,await fingerprint(lockBrief({...cx,visible:cx.visible.slice().reverse()}).snapshot))
 assert.notEqual(digest,await fingerprint({...lock.snapshot,selection:'different'}))
-assert.equal(digest,comparison.evidenceSha256)
-assert.deepEqual(languageEvidence(lock),comparison.evidence)
+const hashJSON=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
+assert.equal(digest,'7169122d71d2735bec8262430eca02bfece125d01426e7d8cdadcdaadcf635dc')
+assert.equal(hashJSON(languageEvidence(lock)),'f29860685a839afaa2aaff4b6c376aa818375ee42142a195da73d97c5b0e6a67')
+assert.equal(comparison.cases.length,18)
+assert.equal(comparison.evidenceTextSha256,hashJSON(comparison.evidence))
+assert.match(comparison.evidenceSha256,/^[a-f0-9]{64}$/)
+assert.match(comparison.evidence[2].text,/FAI/)
+const {existsSync}=await import('node:fs')
+if(process.env.DIANCHI_API||existsSync(new URL('../data/recovery/dianchi-full/manifest.json',import.meta.url))){
+  const {evaluationBatch}=await import('./verify_agent_eval.mjs')
+  const batch=await evaluationBatch()
+  const current=lockBrief(batch)
+  assert.equal(comparison.runId,batch.info.runId)
+  assert.equal(comparison.sourceVersion,batch.info.spec.version)
+  assert.equal(comparison.evidenceSha256,await fingerprint(current.snapshot))
+  assert.deepEqual(comparison.evidence,languageEvidence(current))
+  console.log('滇池锁定快照与评测证据一致',comparison.runId)
+}else console.log('未挂载滇池正式包，仅校验评测文本摘要。')
 assert.match(missingSummary(lock),/9 格 × 8 期.*72.*缺测 36 个.*4 个未定林格的 16 个缺测位置/)
 let n=0
 for(const {runId} of store.catalog.primary){
@@ -56,7 +72,7 @@ for(const {runId} of store.catalog.primary){
 }
 const text=editionText(lock,localPlan(lock),digest,'本地编排')
 for(const phrase of ['首次达线','共同有效掩膜','-0.05085','补查清单','[E6]',digest])assert.ok(text.includes(phrase),phrase)
-const sentence=comparison.cases[0].sentence
+const sentence='经过各方努力，石鼓受灾林区已基本走出旱情阴霾，局部绿意正加速回归，整体生态向好态势不可逆转。'
 const input={task:'language-review',protocol:3,model:services[0],sentence,evidence:languageEvidence(lock)}
 assert.ok(validRequest(input))
 const {segments}=modelData(input)

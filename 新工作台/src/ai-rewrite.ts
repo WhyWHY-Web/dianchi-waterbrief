@@ -1,3 +1,4 @@
+import {isLakeEvidence,reviewChoices} from '../server/ai-response.ts'
 // Pure post-processing for model rewrites (zero DOM/network dependencies).
 export function splitClausesByPeriod(text: string): string[] {
   return text.split('。').map(s => s.trim()).filter(Boolean)
@@ -78,6 +79,8 @@ export function validateAndProcessRewrite(
     return { accepted: false, rejectionReason: '模型改写跨句或断句数不符，已保留规则' }
   }
 
+  if(isLakeEvidence(evidence)&&!Object.values(reviewChoices(evidence)).includes(processed))
+    return {accepted:false,rejectionReason:'改写与核验句池不一致'}
   const evText = evidence.map(e => e.text).join('\n')
   const available = new Set(evidence.flatMap(e => extractEvidenceTokens(e.text)).map(t => t.toUpperCase()))
   const rewriteTokens = extractRewriteTokens(processed)

@@ -1,4 +1,6 @@
 import {outputProblem} from '../server/ai-response.ts'
+import {lakeCaution,lakeLimits,lakeRisks,type LakeRisk} from '../server/claim-analysis.ts'
+import {hasLakeOutcomes,isDianchiRun,lakeSummary,lakeStatusNames,lakeStep,type LakeCell} from '../server/brief-facts.ts'
 import {initialClaims,rulesOnly} from './claim-state.ts'
 export {demoDraft,initialClaims,rulesOnly} from './claim-state.ts'
 import {claimModel,claimPromptVersion,parseHints,splitDraft,structuredClaims,structuredScopes,validExtractedClaims,
@@ -21,6 +23,7 @@ export type ClaimRow=ReturnType<typeof splitDraft>[number]&Ruling&{
   ai?:{model:string;promptVersion:string;evidenceIds:string[];accepted:boolean}
   finding?:Finding
   external?:EvidenceText[]
+  lakeRisks?:LakeRisk[]
 }
 export type ClaimState={
   version:number;draft:string;reviewer:string;rows:ClaimRow[];meta:ClaimAnalysis;promptVersion:string
@@ -32,13 +35,13 @@ export type ReviewAttempt={sentence:number;start:number;end:number;at:string;ela
   status:'未完成'|'收到'|'回退'|'取消';error:string;tokens:number|null;costCny:number|null;draftVersion?:number;quote?:string;
   httpStatus?:number|null;requestCount?:number;retryCount?:number;stage?:ReviewAttemptStage;discardReason?:string}
 export const claimTypeLabels:Record<StructuredClaimType,string>={
-  first_reach:'首次达线',gap:'影像缺失/未定',decline:'持续下降',scope_included:'纳入总数',scope_judged:'可判总数',
-  relapse:'首达后回落',boundary_caution:'口径提醒',complete_recovery:'声称完全恢复',degrading:'声称持续恶化/未恢复',
-  causal:'因果归因',extent_overclaim:'范围/程度过界',unit_overclaim:'经营地块/灾损越权',stable_after_reach:'声称首达后稳定',
-  full_rate:'声称百分之百恢复',other:'待识别断言'
+  first_reach:'首次达线',gap:'影像缺失/未定',decline:'持续触发',scope_included:'纳入总数',scope_judged:'可判总数',
+  relapse:'首达后反弹',boundary_caution:'口径提醒',complete_recovery:'声称彻底消除',degrading:'声称持续恶化',
+  causal:'因果归因',extent_overclaim:'范围或程度过界',unit_overclaim:'混用观测口径',stable_after_reach:'声称首达后稳定',
+  full_rate:'声称全部达标',other:'待识别断言'
 }
 export const scopeLabels:Record<StructuredScope,string>={
-  event_included:'全事件纳入格',event_judged:'全事件可判格',declined_batch:'持续下降批',cell:'指定林格',
+  event_included:'全事件纳入格',event_judged:'全事件可判格',declined_batch:'锁定批次',cell:'指定格网',
   context_prefix:'前序范围限定',unknown_scope:'未明确范围'
 }
 export function describeUnderstanding(u:StructuredClaim){
@@ -622,9 +625,140 @@ export function evaluateStructuredClaim(
   return makeRow('证据不足','未识别出可核对的断言，请人工核对主语、时段与判据。','')
 }
 
+const lakeReasons:Record<LakeRisk,[StructuredClaimType,string]>={
+  quality:['unit_overclaim','表层水华不能判定国考水质。请核对同一断面、同一月份的实测月报。'],
+  continuity:['stable_after_reach','首次消退不保证持续好转。请查首达后的反弹和缺测记录。'],
+  missing:['gap','缺测须保留空值。不能把云遮格计作零水华或未检出。'],
+  scope:['extent_overclaim','局部岸带、河段或断面不能代表全湖。请限定对象和有效分母。'],
+  cause:['causal','同期观测缺少独立对照，不能作单一工程归因。'],
+}
+type Fragment=ReturnType<typeof splitDraft>[number]
+function lakeClaim(cx:Context,part:Fragment,priorCells:string[]):ClaimRow{
+  const {info,visible}=cx,{frames,spec,totals}=info
+  const raw=part.text.trim()
+  const s=normalizeNaturalCounts(raw.normalize('NFKC'))
+  const explicit=[...new Set(s.toUpperCase().match(/R\d+C\d+/g)??[])]
+  const codes=explicit.length?explicit:/^(?:其|且|随后|第|首达|再次|此后|再未|未再|缺测|反弹)/.test(s)?priorCells:[]
+  const cells=codes.length?visible.filter(c=>codes.includes(c.id)):visible
+  const match=s.match(/第(\d+)期/)
+  const period=match?Number(match[1]):null
+  const frame=period===null?-1:frames.findIndex((_,i)=>lakeStep(info,i)===period)
+  const quantity=s.match(/(\d+)(?:个)?(?:网格|格网|格|处)/)?.[1]
+  const count=quantity===undefined?null:Number(quantity)
+  const caution=lakeCaution(raw)
+  const risks=lakeRisks(raw,visible.some(c=>c.status==='unknown'||c.level.includes(null)))
+  const calibrated=hasLakeOutcomes(info,visible)
+  const hasReturn=calibrated&&cells.some(c=>c.status==='recurrent')
+  function row(claim:StructuredClaimType,verdict:Verdict,reason='',suggestion='',targets=cells,indices?:number[]):ClaimRow{
+    const scope=codes.length?'cell':claim==='scope_included'?'event_included':claim==='scope_judged'?'event_judged':'declined_batch'
+    const refs:Citation[]=[]
+    for(const cell of targets){
+      const points=indices??(frame>=0?[frame]:frames.flatMap((_,i)=>{
+        const step=lakeStep(info,i)
+        return step!=null&&(claim==='gap'?cell.level[i]===null:cell.confirm===step||(cell as LakeCell).rebound===step)?[i]:[]
+      }))
+      for(const i of points.length?points:[Math.max(0,frames.findIndex(f=>f.phase==='event'))]){
+        if(!frames[i]||!Number.isFinite(cell.validity[i]))continue
+        const observed=cell.level[i],field=observed==null?'validity':'level'
+        refs.push({id:[info.runId,cell.id,frames[i].start,field].join('/'),cell:cell.id,frame:i,
+          value:observed??cell.validity[i],valid:cell.validity[i]})
+      }
+    }
+    if(verdict==='支持'&&!refs.length){verdict='证据不足';reason='锁定批次缺少可回查的观测。'}
+    return {...part,...emptyRuling,kind:mapKind(claim),subject:codes.join('、')||info.name,
+      period:period===null?'':'第 '+period+' 期',quantity:count,unit:count===null?'':'格',negated:caution,qualifier:'',
+      verdict,gaps:reason?[reason]:[],suggestion,refs,lakeRisks:risks,
+      understanding:{quote:raw,scope,cells:codes,count,claim,negated:caution,period,source:'rule',...(/累计/.test(s)?{cumulative:true}:{})}}
+  }
+  const unknown=(reason:string)=>row('other','范围不明',reason,'',[])
+  if(codes.length!==0&&codes.length!==cells.length)return unknown('格号不在已锁定的批次。')
+  if(period!==null&&frame<0)return unknown('期次不在已锁定的随访窗口。')
+  if(caution)return row('boundary_caution','支持','',raw)
+  if(risks.length){
+    const key=risks.includes('scope')?'scope':risks[0]
+    const [claim]=lakeReasons[key]
+    const denied=risks.includes('continuity')&&hasReturn
+    const suggestion=denied&&codes.length===1?codes[0]+' 首达后反弹。':lakeLimits[key]+'。'
+    return row(claim,denied?'矛盾':key==='scope'?'范围不明':'证据不足',
+      risks.map(r=>lakeReasons[r][1]).join('')+(denied?'锁定格网已有首达后反弹记录。':''),suggestion)
+  }
+  const relative='ruleVersion' in info&&info.ruleVersion==='dianchi-relative-v1'
+  if(relative){
+    if(s==='仅按FAI相对高值筛查'||s==='不能确认水华发生或消失')return row('boundary_caution','支持','',raw)
+    if(/水华|蓝藻/.test(s))return row('other','证据不足','相对高值和回落不能确认为水华发生、消退或反弹。')
+  }
+  // No scene, low coverage and a combined cloud/shadow/snow mask do not establish a cloud-only cause.
+  if(/云遮缺测/.test(s))return row('gap','证据不足','只能确认缺测，现有记录无法将缺测单独归因于云遮。')
+  if(s==='不能判定水华消退或反弹'&&!calibrated)return row('boundary_caution','支持','',raw)
+  if(/(?:不(?!足)|并非|没有|未曾|未再|从未|再未|未出现|否认|无法|未能)/.test(s))
+    return unknown('请核对否定范围、格号和时间。')
+  if(/(?:^|[^A-Za-z])(?:FAI|NDVI|MNDWI)/i.test(s)&&!s.toUpperCase().includes(spec.index))return unknown('指标与当前试验不一致。')
+  let body=s.replace(/^(?:其中|另有|共计|共有|本次|共|有)/,'').replace(/^本批(?=\d+格资料不足$)/,'')
+  const prefix=body.match(/^(?:本批)?(\d+)个?(?:格|格网|网格)(?:中|里)(?:共有|共|有)?/)
+  if(prefix){
+    if(Number(prefix[1])!==visible.length)return row('scope_included','矛盾','分母与锁定批次不符。')
+    body=body.slice(prefix[0].length)
+    if(!body)return row('scope_included','支持','',raw)
+  }
+  if(codes.length&&/^R\d+C\d+第\d+期(?:(?:和|及|、|与)第\d+期)+(?:均|都)?缺测$/i.test(body)){
+    const indices=Array.from(body.matchAll(/第(\d+)期/g),m=>frames.findIndex((_,i)=>lakeStep(info,i)===Number(m[1])))
+    if(indices.includes(-1)||indices.length!==new Set(indices).size)return unknown('期次重复或超出窗口。')
+    return indices.every(i=>cells[0].level[i]===null)?row('gap','支持','',raw,cells,indices):row('gap','矛盾','所列期次包含有效读数。')
+  }
+  body=body.replace(/^R\d+C\d+(?:、R\d+C\d+)*(?:的|于|在)?/i,'').replace(/^第\d+期/,'')
+  const reading=body.match(/^(FAI|NDVI|MNDWI)(?:读数)?(?:为|是|=)?([−+-]?\d+(?:\.\d+)?)$/i)
+  if(reading&&frame>=0&&codes.length===1){
+    const v=cells[0].level[frame]
+    if(v===null)return row('gap','矛盾','该期缺测，不能写成数字。',codes[0]+' 第 '+period+' 期缺测。')
+    return v===Number(reading[2].replace('−','-'))?row('other','支持','',raw):row('other','矛盾','数值与该格该期读数不符。')
+  }
+  const prefixCount=body.match(/^(累计|新增)?(\d+)(?:个)?(?:格网|网格|格)(?:均|已|曾)?/)
+  const amount=prefixCount?Number(prefixCount[2]):null
+  body=body.slice(prefixCount?.[0].length??0)
+  if(amount===null&&!codes.length)return unknown('请说明格号或数量，并限定判据、时间与范围。')
+  if(amount!==null&&codes.length)return unknown('请分开核对格号和批次数量。')
+  if(prefixCount?.[1]&&frame<0)return unknown('新增或累计应指定期次。')
+  function compare(claim:StructuredClaimType,selected:ResultCell[],label:string){
+    const ok=(amount??codes.length)===selected.length
+    const suggestion=codes.length?'':(period===null?'':'第 '+period+' 期'+(prefixCount?.[1]??''))+selected.length+' 格'+label+'。'
+    return row(claim,ok?'支持':'矛盾',ok?'':'数量或格号与锁定的'+label+'记录不符。',ok?raw:suggestion,selected.length?selected:cells)
+  }
+  if(/^(?:水华)?(?:首达|首次达线|首次消退(?:达线)?|首次达到消退线)$/.test(body)){
+    if(!calibrated)return row('first_reach','证据不足','当前数据没有可用的首达判据，不能报告消退数量。')
+    if(/消退/.test(body)&&String(spec.index)!=='FAI')return unknown('岸带变化不能代替表层水华消退记录。')
+    return compare('first_reach',cells.filter(c=>c.confirm!=null&&
+      (period===null||(prefixCount?.[1]==='累计'?c.confirm<=period:c.confirm===period))),'首次达线')
+  }
+  if(prefixCount?.[1])return unknown('新增或累计只用于首达格数。')
+  if(/^(?:影像|随访|云遮)?缺测$/.test(body)&&frame>=0)return compare('gap',cells.filter(c=>c.level[frame]===null),'缺测')
+  if(calibrated&&frame>=0&&/^(?:首达后|水华)?反弹$/.test(body)){
+    if(cells.some(c=>c.status==='recurrent'&&(c as LakeCell).rebound==null))return row('relapse','证据不足','缺少可核对的反弹期次。')
+    return compare('relapse',cells.filter(c=>c.status==='recurrent'&&(c as LakeCell).rebound===period),'反弹')
+  }
+  if(frame>=0)return unknown('该结局没有对应到单个期次的已核记录。')
+  if(!calibrated&&/反弹|缺测未定|未达线|未触发/.test(body))return row('other','证据不足','未取得可判定的格网结局。')
+  if(/^(?:首达后|首次消退后|水华)?反弹$/.test(body))return compare('relapse',cells.filter(c=>c.status==='recurrent'),'首达后反弹')
+  if(/^(?:随访|云遮)?缺测未定$/.test(body))return compare('gap',cells.filter(c=>c.status==='unknown'),'缺测未定')
+  for(const key of ['insufficient','noDrop','censored','truncated','cover'] as const)
+    if(body===lakeStatusNames[key])return compare('scope_included',cells.filter(c=>c.status===key),body)
+  if(amount!==null&&/^(纳入|可判)$/.test(body)){
+    const included=body==='纳入',ok=amount===(included?totals.included:totals.judged)
+    return row(included?'scope_included':'scope_judged',ok?'支持':'矛盾',ok?'':'与事件汇总数量不符。')
+  }
+  return row('other','证据不足','请人工核对原句中的对象、时间、指标与证据。')
+}
+
 export function checkClaims(cx:Context,draft:string,meta:ClaimAnalysis=rulesOnly,version=claimPromptVersion):ClaimRow[]{
   if(claimInputError(draft))return []
   const parts=splitDraft(draft)
+  if(isDianchiRun(cx.info)){
+    const previous=new Map<number,string[]>()
+    return parts.map(part=>{
+      const row=lakeClaim(cx,part,previous.get(part.sentence)??[])
+      if(row.understanding.cells.length)previous.set(part.sentence,row.understanding.cells)
+      return row
+    })
+  }
   const hints=parseHints(meta.hints,parts.map(p=>p.text))
   const foreign=cx.catalog.areas.some(a=>a.area!==cx.info.spec.area&&draft.includes(a.name.replace(/([东西南北]侧|样区)$/,'')))
   if(version==='claims-1'){
@@ -649,11 +783,36 @@ export function checkClaims(cx:Context,draft:string,meta:ClaimAnalysis=rulesOnly
   })
 }
 
+export const checkDraft=checkClaims
+
 // Keep the rule engine's clauses intact. One sentence can have several independently reviewed clauses.
 export function sentenceEvidence(cx:Context,parts:ClaimRow[],legacy=false):EvidenceText[]{
   const {info,visible}=cx,{event,spec,totals,frames}=info
   const refs=parts.flatMap(p=>p.refs)
   if(!refs.length&&!parts.length)return []
+  if(isDianchiRun(info)){
+    const records:EvidenceText[]=[
+      {id:'summary',text:lakeSummary(info,visible)},
+      {id:'criteria',text:info.name+' '+event.start+' 至 '+event.end+'，'+spec.index+'。'+lakeLimits.quality+'。'+lakeLimits.continuity+'。'},
+      {id:'limits',text:lakeLimits.missing+'。'+lakeLimits.scope+'。'+lakeLimits.cause+'。'},
+    ]
+    const ids=new Set(parts.flatMap(p=>p.understanding.cells))
+    for(const cell of visible.filter(c=>ids.has(c.id))){
+      const facts:string[]=[]
+      if(cell.confirm!=null)facts.push(cell.id+' 第 '+cell.confirm+' 期首次达线。')
+      if(cell.status!=='confirmed')facts.push(cell.id+' '+lakeStatusNames[cell.status]+'。')
+      for(const p of parts){
+        const step=p.understanding.period
+        const i=frames.findIndex((_,i)=>step!=null&&lakeStep(info,i)===step)
+        if(i<0||!p.understanding.cells.includes(cell.id))continue
+        const value=cell.level[i]
+        facts.push(cell.id+' 第 '+step+' 期'+(value==null?'缺测':spec.index+' 为 '+value)+'。')
+      }
+      if(facts.length)records.push({id:'followup/'+cell.id,text:[...new Set(facts)].join('')})
+    }
+    if(parts.every(p=>p.verdict==='支持'))records.push({id:'checked/original',text:parts.map(p=>p.text).join('，')+'。'})
+    return records
+  }
   const site=info.name+' '+event.start+' 至 '+event.end
   const items:EvidenceText[]=[
     {id:'summary',text:site+' 偏干事件，'+totals.judged+' 格可判。锁定 '+visible.length+' 格持续降绿，其中 '+
@@ -735,7 +894,7 @@ function validOverrides(overrides:unknown,partCount:number){
     if(patch.claim!==undefined&&(typeof patch.claim!=='string'||!structuredClaims.includes(patch.claim as StructuredClaimType)))return false
     if(patch.scope!==undefined&&(typeof patch.scope!=='string'||!structuredScopes.includes(patch.scope as StructuredScope)))return false
     if(patch.count!==undefined&&patch.count!==null&&(!Number.isSafeInteger(patch.count)||Number(patch.count)<0||Number(patch.count)>100000))return false
-    if(patch.period!==undefined&&patch.period!==null&&(!Number.isSafeInteger(patch.period)||Number(patch.period)<1||Number(patch.period)>12))return false
+    if(patch.period!==undefined&&patch.period!==null&&(!Number.isSafeInteger(patch.period)||Number(patch.period)<1||Number(patch.period)>132))return false
     if(patch.negated!==undefined&&typeof patch.negated!=='boolean')return false
   }
   return true

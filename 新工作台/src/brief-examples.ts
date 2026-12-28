@@ -1,9 +1,18 @@
-import {demoDraft} from './claim-state.ts'
+import {isDianchiRun} from '../server/brief-facts.ts'
+import {demoDraft,lakeDraft} from './claim-state.ts'
 import {patrolRun} from './recovery-view.ts'
 import type {Context} from './recovery-data.ts'
 
 export type PendingDraft={id:number;text:string;runId?:string;cloud?:boolean;source?:'entry'|'assistant'}
 export function briefExamples(cx?:Pick<Context,'info'|'visible'>){
+  if(!cx||isDianchiRun(cx.info)){
+    const basic=[
+      {label:'消退与云遮',text:lakeDraft},
+      {label:'表层与水质',text:'卫星未见表层水华，国考断面水质已稳定达到Ⅳ类。'},
+      {label:'治理成效',text:'得益于补水工程，草海及各入湖河道水华问题已基本根治，湖区整体水质正全面持续向好。'},
+    ]
+    return {basic,prose:basic.slice(2)}
+  }
   const shigu=!cx||cx.info.runId===patrolRun
   const name=shigu?'石鼓':cx!.info.name
   const confirmed=cx?.visible.filter(c=>c.confirm!==null).length??0

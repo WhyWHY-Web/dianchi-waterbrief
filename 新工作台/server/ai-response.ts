@@ -1,9 +1,14 @@
 import {exact, type AIRequest, type EvidenceText, validRewrite, validFinding} from './ai-evidence.ts'
 import {validExtractedClaims} from './claim-analysis.ts'
 import {validOutput} from './ai-request.ts'
-import {clarification} from './editorial.ts'
+import {lakeLimits,lakeTopic,lakeRisks} from './claim-analysis.ts'
+import {localQuestion} from './editorial.ts'
 
 export function answerFacts(evidence:EvidenceText[]){
+  if(evidence.some(e=>lakeTopic.test(e.text))){
+    return evidence.flatMap(({id,text})=>text.length<300&&/\p{Script=Han}/u.test(text)
+      ?[{key:id+'.1',id,text:text.replace(/。?$/,'。')}]:[])
+  }
   return evidence.flatMap(row=>row.text.split(/[。！？；;\n]/).map(t=>t.trim()).filter(Boolean)
     .flatMap((text,index)=>text.length<300&&/\p{Script=Han}/u.test(text)
       ?[{key:row.id+'.'+(index+1),id:row.id,text:text+'。'}]:[]))
@@ -16,6 +21,13 @@ export function reviewChoices(evidence:EvidenceText[]){
   const choices:Record<string,string>={}
   const sentence=(s:string)=>s.replace(/。$/,'').replaceAll('。','，')+'。'
   const summary=get('summary'),limits=get('limits')
+  if(summary&&isLakeEvidence(evidence)){
+    choices.batch=sentence(summary)
+    for(const [name,text] of Object.entries(lakeLimits))
+      if(evidence.some(e=>e.text.includes(text)))choices[name]=text+'。'
+    for(const e of evidence.filter(e=>e.id.startsWith('followup/')))choices['follow_'+e.id.slice(9)]=sentence(e.text)
+    return choices
+  }
   if(summary)choices.batch=sentence(summary)
   if(limits)choices.limits=sentence(limits)
   if(summary&&limits)choices.combined=sentence(summary.replace(/。$/,'')+'；'+limits)
@@ -43,11 +55,26 @@ function quoteSlots(sentence:string){
   return Object.fromEntries(parts.map((text,i)=>['S'+(i+1),text.trim()]).filter(([,s])=>s.length>=2))
 }
 
+export function isLakeEvidence(evidence:EvidenceText[]){
+  return evidence.some(e=>e.id==='criteria'&&lakeTopic.test(e.text))
+}
+function withheld(question:string){
+  return localQuestion(question)||Array.from(question.matchAll(/(?:19|20)\d{2}/g)).some(m=>+m[0]<2015||+m[0]>2025)
+}
+function lakeKeys(sentence:string,evidence:EvidenceText[],choices:Record<string,string>){
+  const same=(s:string)=>s.replace(/[\s，,。；;]/g,'')
+  const approved=evidence.some(e=>e.id==='checked/original'&&same(e.text)===same(sentence))
+  const risks=sentence.split(/[，,；;。]/).flatMap(s=>lakeRisks(s))
+  if(approved&&!risks.length)return ['keep']
+  const cells=[...new Set(sentence.toUpperCase().match(/R\d+C\d+/g)??[])]
+  if(cells.length)return cells.length===1&&Object.hasOwn(choices,'follow_'+cells[0])?['follow_'+cells[0]]:[]
+  return [...new Set(risks.length?risks:['batch'])].filter(k=>Object.hasOwn(choices,k))
+}
 export function modelData(input:AIRequest){
   const {task,model,includeUsage,protocol,...data}=input
   if(input.task==='language-review')return {evidence:input.evidence,segments:quoteSlots(input.sentence)}
   if(input.task==='assistant-answer'&&protocol===3){
-    if(clarification(input.question))return {question:input.question,facts:[],context:'缺少所指对象或比较项，应先追问。'}
+    if(withheld(input.question))return {question:input.question,facts:[],context:'范围、证据或所指对象不足，只能空选。'}
     return {question:input.question,facts:answerFacts(input.evidence).map(({key,text})=>({key,text}))}
   }
   if(input.task==='review-sentence'&&protocol===3){
@@ -56,14 +83,20 @@ export function modelData(input:AIRequest){
     if(facts.some(e=>e.id==='summary')){
       const choices=reviewChoices(facts)
       const keys=Object.keys(choices)
-      const allowedKeys=unsupportedAssertion(input.sentence)?keys:['keep',...keys]
-      return {sentence:input.sentence,choices,evidence:facts,allowedKeys}
+      const allowedKeys=isLakeEvidence(facts)?lakeKeys(input.sentence,input.evidence,choices):unsupportedAssertion(input.sentence)?keys:['keep',...keys]
+      // Do not advertise a rejected rewrite alongside an approved original.
+      const options=isLakeEvidence(facts)?Object.fromEntries(allowedKeys.map(key=>[key,key==='keep'?input.sentence:choices[key]])):choices
+      return {sentence:input.sentence,choices:options,evidence:facts,allowedKeys}
     }
   }
   return data
 }
 
 export function normalizeOutput(input:AIRequest,result:unknown):unknown{
+  if(input.task==='assistant-answer'&&input.protocol===3&&(lakeTopic.test(input.question)||withheld(input.question)||input.evidence.some(e=>lakeTopic.test(e.text)))){
+    if(!exact(result,['select'])||!Array.isArray(result.select)||result.select.length>6||
+      (withheld(input.question)&&result.select.length>0))return null
+  }
   if(input.task==='assistant-answer'&&exact(result,['select'])&&Array.isArray(result.select)){
     const facts=new Map(answerFacts(input.evidence).map(f=>[f.key,f]))
     if(new Set(result.select).size!==result.select.length)return null
@@ -74,7 +107,9 @@ export function normalizeOutput(input:AIRequest,result:unknown):unknown{
   }
   if(input.task==='language-review'){
     const keys=['scope','continuity','missing','cause']
+    if(input.protocol===3&&!exact(result,keys))return null
     if(exact(result,keys)){
+      if(keys.some(k=>typeof result[k]!=='string'||result[k]!==''&&!Object.hasOwn(quoteSlots(input.sentence),result[k] as string)))return null
       const slots=quoteSlots(input.sentence)
       return {risks:keys.filter(k=>result[k]!==''&&result[k]!==null).map(code=>{
         const id=result[code]
@@ -84,6 +119,11 @@ export function normalizeOutput(input:AIRequest,result:unknown):unknown{
   }
   if(input.task!=='review-sentence')return result
   const plain=(s:string)=>s.replace(/[\s，,。]/g,'')
+  if(input.protocol===3&&isLakeEvidence(input.evidence)){
+    const choices=reviewChoices(input.evidence)
+    if(!exact(result,['use'])||typeof result.use!=='string'||!lakeKeys(input.sentence,input.evidence,choices).includes(result.use))return null
+    return result.use==='keep'?{issue:null}:{rewrite:choices[result.use],reason:'按锁定的格网记录和观测范围核对，保留证据限制。'}
+  }
   const checked=input.evidence.find(e=>e.id==='checked/original')
   if(checked&&plain(checked.text)===plain(input.sentence))return {issue:null}
   if(result&&typeof result==='object'&&!Array.isArray(result)){
@@ -118,11 +158,24 @@ export function outputProblem(input:AIRequest,value:unknown):string{
       return '改写必须是一个完整句子，内部用逗号，句末只用一个句号。'
     return '改写要简短，按原文使用一个句子。只用证据中的原始数字和格号，不能编造、照抄问题或加入百分比。'
   }
-  if(input.task==='assistant-answer'&&input.protocol===3&&clarification(input.question)&&
-    (value as {parts:unknown[]}).parts.length)return '指代不明确，不得猜测。只返回空选择。'
+  if(input.task==='assistant-answer'&&input.protocol===3){
+    const {parts}=value as {parts:EvidenceText[]}
+    if(withheld(input.question)&&parts.length)return '指代不明确，不得猜测。只返回空选择。'
+    if(lakeTopic.test(input.question)||input.evidence.some(e=>lakeTopic.test(e.text))){
+      const facts=answerFacts(input.evidence)
+      if(new Set(parts.map(p=>p.id+'\n'+p.text)).size!==parts.length||
+        parts.some(p=>!facts.some(f=>p.id===f.id&&p.text===f.text)))return '请保留完整的观测范围、反弹和缺测说明，每条事实只选一次。'
+    }
+  }
   if(input.task!=='review-sentence'||input.protocol!==3)return ''
   const {sentence,evidence}=input
   const noIssue=exact(value,['issue'])||exact(value,['issue','claims'])
+  if(isLakeEvidence(evidence)){
+    const choices=reviewChoices(evidence)
+    const allowed=lakeKeys(sentence,evidence,choices)
+    if(noIssue)return allowed.includes('keep')?'':'不能保留缺乏依据的原句，请选择 allowedKeys 中的纠正键。'
+    return allowed.some(k=>k!=='keep'&&choices[k]===(value as {rewrite:string}).rewrite)?'':'仅可使用原句对应的完整候选，不可变更数字、时段或结论。'
+  }
   if(noIssue&&evidence.some(e=>e.id==='checked/original'))return ''
   const summary=evidence.find(e=>e.id==='summary')?.text??''
   const ids=sentence.toUpperCase().match(/R\d+C\d+/g)??[]

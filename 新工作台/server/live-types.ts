@@ -6,7 +6,7 @@ export type SourceStatus = {
   validFrom:string|null; validTo:string|null; state:Freshness; detail:string;
   coverage:{valid:number;total:number;unit:string}|null; contentHash:string|null
 }
-export type ForecastHour = {time:string;temperature:number|null;humidity:number|null;precipitation:number|null;et0:number|null;vpd:number|null}
+export type ForecastHour = {time:string;windSpeed?:number|null;windDirection?:number|null;wind_speed_10m?:number|null;wind_direction_10m?:number|null;temperature_2m?:number|null;temperature:number|null;humidity:number|null;precipitation:number|null;et0:number|null;vpd:number|null}
 export type ForecastStation = {
   id:string;name:string;lon:number;lat:number;elevation:number|null;
   grid:{lon:number;lat:number;elevation:number|null};hours:ForecastHour[]

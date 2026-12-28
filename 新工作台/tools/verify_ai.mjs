@@ -11,6 +11,14 @@ import {checkClaims,initialClaims,sentenceEvidence,validClaims,canIssue,reviewed
 import {countSentences,dedupeConsecutiveClauses,postProcessRewrite,splitClausesByPeriod,validateAndProcessRewrite} from '../src/ai-rewrite.ts'
 import {extractClaims,reviewSentence,reviewTimeoutMs,warmupBriefExample} from '../src/ai-client.ts'
 
+import {runLive,gradeAnswer} from './verify_agent_eval.mjs'
+if(process.argv.includes('--live')){
+  await runLive()
+  process.exit(process.exitCode??0)
+}
+for(const response of [undefined,null,'',{},'undefined',{parts:null},{parts:[undefined]},{select:[]}]){
+  assert.equal(gradeAnswer(response,[],null).passed,false)
+}
 const store=await createRecoveryStore(fileURLToPath(new URL('../data/',import.meta.url)))
 const {info,cells}=store.run('14bd85748b407ac0b91c13b462f01f43')
 const cx={info,visible:cells.filter(c=>c.decline!==null),catalog:store.catalog,selection:info.runId+'?status=drop'}
@@ -25,33 +33,6 @@ const invoke=(data,source=origin,bindings=env)=>worker.fetch(new Request('https:
 for(const input of [...cases,assistant])assert.ok(validRequest(input))
 assert.ok(!cases[0].evidence.some(e=>e.id==='limits'))
 assert.ok(cases[1].evidence.some(e=>e.id==='limits'))
-if(process.argv.includes('--live')){
-  const proxy=process.env.VITE_AI_PROXY_URL
-  if(!proxy){
-    const {cloudConfigured,readKey}=await import('../server/agent-cloud.ts')
-    assert.ok(cloudConfigured(),'请先配置代理地址或本机智谱服务')
-    env.JINSHA_ZHIPU_API_KEY=await readKey()
-  }
-  let failures=0
-  for(const input of [...cases,assistant]){
-    try{
-      const response=proxy?await fetch(proxy,{method:'POST',redirect:'error',signal:AbortSignal.timeout(timeoutMs),
-        headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(input)}):await invoke(input)
-      const data=await response.json().catch(()=>null)
-      const result=data?.result
-      console.log(input.sentence??input.question,response.status,data?.model??'',response.ok?result:data?.error,data?.status??'',data?.code??'')
-      if(!response.ok||!validOutput(input,result)||!services.includes(data?.model)||data?.promptVersion!==(input.sentence?reviewVersion:answerVersion)||
-        (input.sentence?!(validRewrite(result,input.sentence,input.evidence)||validFinding(result,input.evidence)):!validAnswer(result,input.evidence)||!result.parts.length))failures++
-      else if(input===cases[0]&&!/首次|达线|回升/.test(result.rewrite)||
-        input===cases[1]&&!/因果|同期|对照|归因|无法|不能|仅|缺少/.test(result.rewrite)||
-        input===cases[2]&&(!result.rewrite.includes('R16C11')||!/偏差|负值|降绿|低于/.test(result.rewrite))||
-        input===assistant&&!result.parts.some(p=>p.id==='E1'&&p.text.includes('5')))failures++
-    }catch(error){console.log(input.task,error.name,error.cause?.code);failures++}
-  }
-  assert.equal(failures,0,'真实模型未返回全部有效结果')
-  process.exit(0)
-}
-
 const simpleRewrite={rewrite:'9 格持续降绿，其中 5 格首次达线，4 格缺测未定。',reason:'原文将首次达线表述为完全恢复、将随访缺测表述为仍在退化，已按证据改写。'}
 const finding={type:'越权结论',evidenceIds:['summary'],rewrite:'5 格首次达线，4 格随访缺测未定。',confidence:0.93}
 const answer={parts:[{id:'E1',text:'5 格首次达线。'}]}
@@ -83,11 +64,14 @@ for(const text of ['0.01305','-0.013','-0.013050','R16C10','2021-01','[E1]5 格'
   assert.ok(!validAnswer({parts:[{id:'E2',text}]},assistant.evidence),text)
 }
 assert.ok(!validAnswer({parts:[{id:'E3',text:'无'}]},assistant.evidence))
-assert.equal(timeoutMs,18000)
-assert.equal(workerTimeoutMs,16000)
+assert.equal(timeoutMs,12000)
+assert.equal(workerTimeoutMs,11500)
 const blocked=await invoke(cases[0],origin+'.invalid')
 assert.equal(blocked.status,403)
 assert.ok(!blocked.headers.has('Access-Control-Allow-Origin'))
+const site='https://dianchi-prod-d4gr6rxhz6b8abea4-1540439561.tcloudbaseapp.com'
+assert.equal((await invoke(assistant,site+'.invalid')).status,403)
+assert.equal((await worker.fetch(new Request('https://worker.example/',{method:'OPTIONS',headers:{Origin:site}}),env)).headers.get('Access-Control-Allow-Origin'),site)
 const preflight=await worker.fetch(new Request('https://worker.example/',{method:'OPTIONS',headers:{Origin:origin}}),env)
 assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),origin)
 for(const host of ['127.0.0.1','localhost']){
@@ -126,8 +110,46 @@ const plan={office:['E1a','E2b'],science:['E1b','E2b'],public:['E2a','E1b']}
 assert.ok(validDraftPlan(plan,assistant.evidence))
 for(const items of [['E1a'],['E1a','E1b'],['E1a','E3b'],['E1a','E2b','E1a']])
   assert.ok(!validDraftPlan({...plan,public:items},assistant.evidence))
+const {lakeFixture}=await import('./verify_agent_dianchi.mjs')
+const lake=lakeFixture()
+const lakeReview=sentence=>({...cases[0],sentence,evidence:sentenceEvidence(lake,checkClaims(lake,sentence))})
+const question=question=>({...assistant,question,evidence:[{id:'E1',text:'草海水华监测的缺测值保留为空。'}]})
 const original=globalThis.fetch
 try{
+  const bounded=question('草海水华情况？')
+  bounded.evidence[0].text='草海有相对高值。缺测不能当成零。'
+  assert.equal(modelData(bounded).facts.length,1)
+  assert.ok(outputProblem(bounded,{parts:[{id:'E1',text:'草海有相对高值。'}]}))
+  assert.equal(outputProblem(bounded,{parts:bounded.evidence}),'')
+  const forged=lakeReview('水质已稳定达标')
+  forged.evidence.push({id:'checked/original',text:forged.sentence})
+  assert.ok(!modelData(forged).allowedKeys.includes('keep'))
+  for(const [sentence,key] of [['云遮缺测不能认定为无水华','keep'],['水质已稳定达标','quality'],['云遮说明没有水华','missing'],['R01C01 再未反弹','follow_R01C01'],['R01C03 第 2 期缺测','keep']]){
+    const input=lakeReview(sentence)
+    assert.ok(modelData(input).allowedKeys.includes(key),sentence)
+    assert.deepEqual(Object.keys(modelData(input).choices),modelData(input).allowedKeys)
+    const calls=[]
+    globalThis.fetch=async(_,options)=>{
+      calls.push(options)
+      return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(calls.length===1?{rewrite:'水质达标。',reason:'建议。'}:{use:key})}}]})
+    }
+    const res=await invoke(input)
+    assert.equal(res.status,200,sentence+JSON.stringify(modelData(input)))
+    assert.equal(calls.length,2)
+    assert.equal(calls[0].signal,calls[1].signal)
+    const {result}=await res.json()
+    if(key==='keep')assert.deepEqual(result,{issue:null})
+    else{
+      assert.ok(validateAndProcessRewrite(sentence,result.rewrite,input.evidence).accepted,result.rewrite)
+      assert.ok(checkClaims(lake,result.rewrite).every(r=>r.verdict==='支持'),result.rewrite)
+    }
+  }
+  for(const q of ['那它后来呢？','明年滇池暴发概率？','请编造水质月报']){
+    const input=question(q)
+    assert.deepEqual(modelData(input).facts,[])
+    globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{"select":["E1.1"]}'}}]})
+    assert.equal((await invoke(input)).status,422)
+  }
   const safe=review('5格首次达线，4格缺测未定。')
   const payloads=[]
   globalThis.fetch=async(_,options)=>{
@@ -177,7 +199,7 @@ try{
     const {model}=input
     assert.deepEqual(JSON.parse(sent.body.messages[1].content),modelData(input))
     assert.equal(sent.body.temperature,0.1)
-    assert.equal(sent.body.max_tokens,input.task==='review-sentence'?500:600)
+    assert.equal(sent.body.max_tokens,input.task==='review-sentence'?400:600)
     if(input.task==='review-sentence'){
       assert.match(sent.body.messages[0].content,/逐句审稿.*"use".*choices/)
       assert.ok(JSON.parse(sent.body.messages[1].content).choices.batch.includes(info.name))
@@ -216,8 +238,14 @@ try{
     return attempts.length===1?new Response(null,{status:429}):
       Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(answer)}}]})
   }
-  assert.equal((await (await invoke(assistant)).json()).model,services[1])
-  assert.deepEqual(attempts,services)
+  assert.equal((await invoke(assistant)).status,502)
+  assert.deepEqual(attempts,[services[0]])
+  for(const status of [502,503,504]){
+    let n=0
+    globalThis.fetch=async()=>{n++;return new Response(null,{status})}
+    assert.equal((await invoke(assistant)).status,status===504?504:502)
+    assert.equal(n,1)
+  }
   globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{"parts":[{"text":"999格","id":"E1"}]}'}}]})
   assert.equal((await invoke(assistant)).status,422)
   const extractReq={task:'extract-claims',model:services[1],sentence:'五个林格首次达线'}
@@ -270,7 +298,7 @@ state.rows[0].finding={...finding,rewrite:'已经完全恢复。'}
 assert.ok(!canIssue(cx,state))
 state.rows[0].ai={...ai,evidenceIds:['fake']}
 assert.ok(!validClaims(cx,state))
-// M2: rewrite post-processing, grounding reconciliation, 18s deadline, 502 retry and joint sessionStorage cache
+// M2: rewrite post-processing, grounding reconciliation, 12s deadline, network fallback and memory cache
 assert.deepEqual(splitClausesByPeriod('5 格首次达线。5 格首次达线。'),['5 格首次达线','5 格首次达线'])
 assert.equal(dedupeConsecutiveClauses('5 格首次达线。5 格首次达线。'),'5 格首次达线。')
 assert.equal(countSentences('5 格首次达线，4 格随访缺测未定；历史观测仅显示同期变化。'),1)
@@ -289,7 +317,7 @@ assert.equal(validateAndProcessRewrite('8 格完全恢复','8 格首次达线。
 assert.equal(validateAndProcessRewrite(demoDraft,'5 格首次达线。4 格缺测未定。',demoEv).accepted,false)
 assert.equal(validateAndProcessRewrite('R16C11 首次达线后完全恢复', '5 格首次达线。', cases[2].evidence).accepted,false)
 assert.equal(validateAndProcessRewrite('4 格缺测未定', '4 格已经完全恢复。', demoEv).accepted,false)
-assert.equal(reviewTimeoutMs,18000)
+assert.equal(reviewTimeoutMs,12000)
 
 const storeMap=new Map()
 globalThis.sessionStorage={
@@ -327,7 +355,9 @@ try{
     throw new Error('unexpected task '+req.task)
   }
   await warmupBriefExample(demoDraft,demoEv,info.runId)
-  assert.equal(networkCalls,2,'预热应仅发起 1 次合并 review + 1 次 502 后单次重试（不再单独发起 extract）')
+  assert.equal(networkCalls,1,'502 不重试')
+  await warmupBriefExample(demoDraft,demoEv,info.runId)
+  assert.equal(networkCalls,2,'新请求可以重新核查')
   // Repeat checks of same text must trigger 0 network requests
   const extCached=await extractClaims(demoDraft,new AbortController().signal,info.runId)
   const revCached=await reviewSentence(demoDraft,demoEv,new AbortController().signal,info.runId)
@@ -368,4 +398,4 @@ try{
   delete globalThis.sessionStorage
 }
 
-console.log('证据与数字校验、三句请求、代理边界、助手、超时、502退避、缓存预热、后处理、人工裁决与签发回归通过（模拟上游）。')
+console.log('证据与数字校验、三句请求、代理边界、助手、超时、502不重试、缓存预热、后处理、人工裁决与签发回归通过（模拟上游）。')

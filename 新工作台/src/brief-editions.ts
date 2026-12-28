@@ -1,18 +1,88 @@
 import type {Context} from './recovery-data.ts'
-import {outcomeText,briefStatusNames} from '../server/brief-facts.ts'
+import {isDianchiRun,hasLakeOutcomes,lakeOutcome,lakeStep,type LakeCell,outcomeText,briefStatusNames} from '../server/brief-facts.ts'
 import {audiences,validDraftPlan,type Audience,type DraftPlan} from '../server/editorial.ts'
 
-export const editionNames={office:'林草业务稿',science:'科研备忘录',public:'公众科普稿'}
+export const editionNames={office:'河长签发版',science:'科研复核版',public:'公众科普版'}
 type Position={cell:string;frame:number;label:string}
 type RecordLine={id:string;title:string;source:string;targets:Position[];versions:Record<Audience,[string,string]>}
-type Batch=Pick<Context,'info'|'visible'|'selection'>
+type Batch=Pick<Context,'info'|'visible'|'selection'>&{
+  waterRecords?:{sectionId:string;month:string;TP:number|null;Chl_a:number|null;sourceUrl:string;publishedAt:string}[]
+}
+function lockLakeBrief(cx:Batch){
+  const {info,selection}=cx
+  const {spec,frames,event,runId,algorithm,name,totals}=info
+  const cells:LakeCell[]=[...cx.visible].sort((a,b)=>a.id.localeCompare(b.id,'en',{numeric:true}))
+  const measured=hasLakeOutcomes(info,cells)
+  const checklist=cells.flatMap(c=>{
+    const missing=frames.flatMap((f,i)=>c.level[i]===null?[{frame:i,step:lakeStep(info,i)??i+1,start:f.start,end:f.end}]:[])
+    return missing.length?[{cell:c.id,missing}]:[]
+  })
+  const position=(cell:string,frame:number)=>({cell,frame,label:cell+' · '+frames[frame].start})
+  const sources:RecordLine[]=[]
+  const add=(title:string,source:string,targets:Position[],office:string,science:string,plain:string)=>{
+    const pair=(text:string):[string,string]=>{
+      const alternative=text.replace(' 至 ',' 到 ').replace('格首达后反弹','格在首达后反弹')
+        .replace('现有资料仅能','当前记录只能').replace('个观测位置中有','个观测位置里有')
+        .replace('未绑定同期断面月报','未关联同期断面月报').replace('月报原表读数','月报所列读数')
+        .replace('格有缺测，共','格存在缺测，合计').replace('风能吹散','风可以吹散')
+        .replace('不以表层变化认定','不能根据表层变化判定').replace('分别核查','分开核查')
+      return [text+'。',alternative+'。']
+    }
+    sources.push({id:'E'+(sources.length+1),title,source:source+'。',targets,versions:{office:pair(office),science:pair(science),public:pair(plain)}})
+  }
+  const slots=cells.length*frames.length
+  const gaps=checklist.reduce((n,c)=>n+c.missing.length,0)
+  const scope=`${name} ${event.start} 至 ${event.end}，${cells.length} 格、${frames.length} 期`
+  const relative='ruleVersion' in info&&info.ruleVersion==='dianchi-relative-v1'
+  const outcome=relative?'仅按 FAI 相对高值筛查，'+lakeOutcome(cells,spec.index)+'，不能确认水华发生或消失':
+    measured?lakeOutcome(cells,spec.index):'现有资料仅能核对读数和缺测，无法判定水华消退或反弹'
+  const targets=cells.flatMap(c=>frames.flatMap((_,i)=>{
+    const step=lakeStep(info,i)
+    return step!==null&&(step===c.confirm||step===c.rebound)?[position(c.id,i)]:[]
+  }))
+  add('观测范围',scope,cells.map(c=>position(c.id,0)),scope,scope+'，仅限锁定格网',scope+'，只说明这片区域')
+  add('格网结局',outcome,targets.length?targets:[position(cells[0].id,0)],outcome,outcome+(measured?'，首次达线和反弹不能相加':''),outcome+'，一次变化不能代表以后都一样')
+  const thresholds='thresholds' in info?info.thresholds:null
+  const rule=relative?'2016–2020 和 2021–2025 年各至少 12 个有效月，逐格参考期 P80 高于 P50，监测期连续两自然月达到 P80 后首次回落至 P50 或以下为首达，再达 P80 为反弹':
+    spec.area==='shore'?'NDVI 与 MNDWI 只比较同格共同有效月份，不设水华阈值':
+    measured&&thresholds?JSON.stringify(thresholds).slice(0,280):'无已校准的水华判定阈值'
+  const coverage=`${slots} 个观测位置中有 ${slots-gaps} 个有效（${((slots-gaps)/slots*100).toFixed(2)}%）`
+  const method=spec.index+'，'+rule+'，SCL 筛选后 '+coverage
+  add('遥感判据',method,[position(cells[0].id,0)],'按有效影像核查，'+coverage,method+'，有效位置占比不等于云量',coverage+'，云遮时不能把空值当成零')
+  const records=(cx.waterRecords??[]).filter(r=>r.month>=event.start.slice(0,7)&&r.month<=event.end.slice(0,7)&&
+    /^https:\/\//.test(r.sourceUrl)&&Number.isFinite(Date.parse(r.publishedAt))&&/^[\w-]{1,44}$/.test(r.sectionId)&&
+    /^\d{4}-(?:0[1-9]|1[0-2])$/.test(r.month)&&[r.TP,r.Chl_a].every(v=>v===null||Number.isFinite(v)&&v>=0))
+  const latest=records.sort((a,b)=>b.month.localeCompare(a.month))[0]
+  const quality=latest?`${latest.sectionId} ${latest.month} 月报原表读数，TP ${latest.TP??'缺测'}，Chl-a ${latest.Chl_a??'缺测'}，单位以月报为准`:
+    '未绑定同期断面月报，总磷（TP）与叶绿素 a（Chl-a）留空'
+  add('断面月报',quality,[],quality,quality+'，不以 FAI 推算浓度',quality+'，水质要另查断面实测')
+  const gapText=`${checklist.length} 格有缺测，共 ${gaps} 个观测位置`
+  add('巡湖补查',gapText,checklist.map(t=>position(t.cell,t.missing[0].frame)),
+    gapText+'，请按日期复查影像并核对巡湖记录',gapText+'，空值不插值，跨期仅比较共同有效位置',gapText+'，看不清的地方仍要补查')
+  const caution='风能吹散表层水华，不能据此认定断面水质达标'
+  add('解释边界',caution+'，局部观测不支持全湖外推或单因归因',[],'不以表层变化认定水质达标或单项治理成效',
+    '表层信号与断面水质分别核查，不作单因归因',caution+'，水中的营养物质仍需取样检测')
+  const snapshot=structuredClone({schema:'dianchi-brief-1',runId,algorithm,selection,name,spec,event:{start:event.start,end:event.end},
+    totals:{included:totals.included,judged:totals.judged,declined:totals.declined},frames,thresholds,records,
+    ruleVersion:'ruleVersion' in info?info.ruleVersion:null,sample:'sample' in info?info.sample:null,
+    cells:cells.map(({id,rainId,status,sector,confirm,decline,rebound,high,low,delta,level,base,validity,coverage,gaps,ndvi,mndwi})=>
+      ({id,rainId,status,sector,confirm,decline,rebound,high,low,delta,level,base,validity,coverage,gaps,ndvi,mndwi}))})
+  return {snapshot,sources,checklist}
+}
 
 export function isCompleteBatch({info,visible}:Batch){
+  if(isDianchiRun(info))return visible.length>0&&info.frames.length>0&&new Set(visible.map(c=>c.id)).size===visible.length&&
+    (visible.length===info.totals.included||visible.length===info.totals.declined&&visible.every(c=>c.decline!=null))&&
+    visible.every(c=>c.level.length===info.frames.length&&c.level.every(v=>v===null||Number.isFinite(v)))
   return visible.length>0&&visible.length===info.totals.declined&&visible.every(c=>c.decline!==null)&&
     new Set(visible.map(c=>c.id)).size===visible.length
 }
 
 export function lockBrief(cx:Batch){
+  if(isDianchiRun(cx.info)){
+    if(!isCompleteBatch(cx))throw Error('请载入完整格网和各期读数。')
+    return lockLakeBrief(cx)
+  }
   const {info,selection}=cx
   const {spec,frames,event,runId,algorithm,name,totals}=info
   const cells=[...cx.visible].sort((a,b)=>a.id.localeCompare(b.id,'en',{numeric:true}))
@@ -104,6 +174,7 @@ export function editionOptions({sources}:BriefLock){
 }
 export function localPlan({sources}:BriefLock):DraftPlan{
   const order=(...first:string[])=>[...new Set([...first,...sources.map(s=>s.id)])].map(id=>id+'a')
+  if(sources[1]?.title==='格网结局')return {office:order('E2','E4','E5'),science:order('E3','E1'),public:order('E6','E1')}
   return {office:order('E1','E2'),science:order('E1','E3'),public:order('E3','E1')}
 }
 export function renderEditions(lock:BriefLock,plan:DraftPlan){
@@ -115,6 +186,7 @@ export function renderEditions(lock:BriefLock,plan:DraftPlan){
   return {office:rows('office'),science:rows('science'),public:rows('public')}
 }
 export function missingSummary({snapshot,checklist}:BriefLock){
+  if(snapshot.schema==='dianchi-brief-1')return snapshot.cells.length+' 格 × '+snapshot.frames.length+' 期，'+checklist.length+' 格共 '+checklist.reduce((n,t)=>n+t.missing.length,0)+' 个位置缺测，按原期次补查。'
   const after=snapshot.frames.flatMap((f,i)=>f.phase==='after'?[i]:[])
   const slots=snapshot.cells.length*after.length
   const absent=snapshot.cells.reduce((n,c)=>n+after.filter(i=>c.delta[i]===null).length,0)
@@ -128,7 +200,7 @@ export function editionText(lock:BriefLock,plan:DraftPlan,digest:string,model:st
   const {snapshot,sources,checklist}=lock
   return ['# '+snapshot.name+' · 待审草稿',model+' · '+(model==='本地编排'?'按观测套用本地句式':'部分AI生成，模型在有据句式中选择与排序')+'，须人工复核。',missingSummary(lock),
     ...audiences.filter(k=>!only||k===only).flatMap(a=>['## '+editionNames[a],...rendered[a].map(s=>s.text+' ['+s.id+']'),
-      ...(a==='office'&&checklist.length?['### 补查清单',...checklist.map(t=>'- '+t.cell+' · '+t.missing.map(m=>'第 '+m.step+' 期（'+m.start+' 至 '+m.end+'）').join('、')+' ['+sources.find(s=>s.title==='待补查林格')!.id+']')]:[])]),
+      ...(a==='office'&&checklist.length?['### 补查清单',...checklist.map(t=>'- '+t.cell+' · '+t.missing.map(m=>'第 '+m.step+' 期（'+m.start+' 至 '+m.end+'）').join('、')+' ['+sources.find(s=>s.title==='待补查林格'||s.title==='巡湖补查')!.id+']')]:[])]),
     '## 引用依据',...sources.map(s=>'['+s.id+'] '+s.title+' · '+s.source),
     '试验 '+snapshot.runId,'资料版本 '+snapshot.spec.version,'SHA-256（证据快照） '+digest].join('\n\n')
 }

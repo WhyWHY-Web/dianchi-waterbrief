@@ -1,0 +1,87 @@
+{
+  "id": "ghcn-daily",
+  "label": "NOAA 全球历史气候网日观测",
+  "source": "NOAA NCEI · Global Historical Climatology Network–Daily (GHCN-Daily)",
+  "kind": "气象地面站日观测",
+  "rows": 9909,
+  "startYear": 2015,
+  "endYear": 2025,
+  "startDate": "2015-01-01",
+  "endDate": "2025-08-24",
+  "retrievedAt": "2026-12-28T04:43:45+00:00",
+  "file": "daily-observations.csv.gz",
+  "format": "csv.gz",
+  "sizeBytes": 43088,
+  "sha256": "cb61b8baa4721fb9f8d5f3f4754b57a45f8be49cc1853ef71649b308c163a741",
+  "columns": [
+    "station_id",
+    "date",
+    "element",
+    "value",
+    "unit",
+    "measurement_flag",
+    "quality_flag",
+    "source_flag"
+  ],
+  "description": "按指定流域边界选取站点，归档最高温、最低温、平均温、日降水及可用雪量。每行是单站、单日、单要素。保留 NOAA 测量与来源标志，剔除缺测和非空质量标志。记录时间以各站归档为准，年度和站点覆盖不完全一致。",
+  "sourceUrl": "https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily",
+  "licenseUrl": "https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ncdc:C00861/html",
+  "doi": "10.7289/V5D21VHZ",
+  "documentationUrl": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/readme.txt",
+  "stationIndexUrl": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt",
+  "stationCount": 1,
+  "elements": {
+    "PRCP": {
+      "rows": 2830,
+      "unit": "mm"
+    },
+    "SNWD": {
+      "rows": 32,
+      "unit": "mm"
+    },
+    "TAVG": {
+      "rows": 3876,
+      "unit": "°C"
+    },
+    "TMAX": {
+      "rows": 2163,
+      "unit": "°C"
+    },
+    "TMIN": {
+      "rows": 1008,
+      "unit": "°C"
+    }
+  },
+  "stations": [
+    {
+      "stationId": "CHM00056778",
+      "name": "KUNMING",
+      "lat": 25.017,
+      "lon": 102.683,
+      "elevation_m": 1892.0,
+      "rows": 9909,
+      "firstDate": "2015-01-01",
+      "lastDate": "2025-08-24",
+      "elements": {
+        "PRCP": 2830,
+        "SNWD": 32,
+        "TAVG": 3876,
+        "TMAX": 2163,
+        "TMIN": 1008
+      }
+    }
+  ],
+  "sourceFiles": [
+    {
+      "url": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/all/CHM00056778.dly",
+      "sha256": "f7e2bfd40c7be52b8f2cd4162227fa8e8d728612482b228035987aceb5effd47",
+      "bytes": 979290
+    }
+  ],
+  "spatialFilter": {
+    "geometry": "指定流域 GeoJSON 子流域边界合并",
+    "crs": "WGS 84 / EPSG:4326",
+    "method": "点坐标位于合并后的多边形内或边界上",
+    "boundarySha256": "9ba8e6685ca6fbb8d19db1f20818a8cd37cb2d9f477408a4e814c327b09c3912"
+  }
+}
