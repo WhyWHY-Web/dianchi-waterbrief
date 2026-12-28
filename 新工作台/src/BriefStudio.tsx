@@ -48,7 +48,7 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate}
   const target=lock.sources.find(s=>s.title===(issue?.code==='missing'?'待补查林格':'首达后回落'))?.targets.at(-1)
   return <section className="brief-insights" aria-label="语义审读">
     <header>
-      <h4>语义审读{issues.length>0&&' · '+issues.length+' 项待核'}</h4>
+      <h4>已核查 {rows.length} 句 · 语义提示 {issues.length} 项</h4>
       <small role="status">{pending?'正在核对四类表述…':notice||'先看本地规则，重点核对范围、持续性、缺测与成因。'}</small>
       {allow&&!pending&&!advice&&<button type="button" onClick={()=>setRetry(n=>n+1)}>{notice?'重试语义审读':'AI 审读措辞'}</button>}
     </header>
