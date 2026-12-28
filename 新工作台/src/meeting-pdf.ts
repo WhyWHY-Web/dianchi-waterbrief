@@ -702,7 +702,7 @@ export function sourceDigest(cx:Context){
 }
 
 async function lakeBrief(cx:Context,state:MeetingState,digest:string){
-  const [{jsPDF},font]=await Promise.all([import('jspdf'),loadNotoSansScRegularBase64()])
+  const [{jsPDF},font]=await Promise.all([import('jspdf'),loadNotoSansScRegularBase64(new URL('fonts/NotoSerifSC-Regular.ttf.gz',document.baseURI).href)])
   const doc=new jsPDF({unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true})
   doc.addFileToVFS('Noto.ttf',font)
   doc.addFont('Noto.ttf','Noto','normal')
@@ -718,13 +718,7 @@ async function lakeBrief(cx:Context,state:MeetingState,digest:string){
   }
   doc.setTextColor(12,83,74)
   block('滇池流域  /  河湖生态会审',22,16,1)
-  const tag=document.createElement('canvas')
-  tag.width=400;tag.height=68
-  const pen=tag.getContext('2d')!
-  pen.fillStyle='#0c534a'
-  pen.font='48px SimSun, "宋体", serif'
-  pen.fillText('部分 AI 生成',4,51)
-  doc.addImage(tag.toDataURL(),'PNG',155,15,42,7)
+  doc.setFontSize(11).text('部分 AI 生成',192,22,{align:'right'})
   doc.setDrawColor(12,83,74).line(18,28,192,28)
   block((state.issued?'签发版':'待审稿')+'  V'+state.revision+'     '+info.name,39,13,2)
   doc.setTextColor(32,51,58)

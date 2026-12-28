@@ -99,6 +99,7 @@ if(values.dianchi){
     for(const [file,meta] of Object.entries(result.files))await copyAsset('remote-sensing/'+result.artifactId,file,meta.sha256)
   }
   await copyFile(join(workbench,'public/fonts/NotoSansSC-Regular.ttf.gz'),'fonts','NotoSansSC-Regular.ttf.gz')
+  for(const file of ['NotoSerifSC-Regular.ttf.gz','NotoSerifSC-OFL.txt'])await copyFile(join(workbench,'public/fonts',file),'fonts',file)
   const routes={}
   for(const [route,payload] of Object.entries(snapshots)){
     const body=JSON.stringify(payload)
