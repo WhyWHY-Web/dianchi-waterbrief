@@ -1,5 +1,28 @@
 # 金沙江生态研究工作台 0.5.0
 
+## 滇池河湖生态会审
+
+下文历史森林版说明适用于 `jinsha-v0.5-final`。滇池版使用独立目录 `/api/recovery/catalog?area=dianchi`，按服务返回的 defaultRun 读取水域和岸带，不能拿旧森林快照代替。正式批次有 281 个水域格和 63 个岸带格，各 132 个月。FAI 的相对高值和回落只用于筛查，缺测保留为空，湖区汇总不补入断面。
+
+在新工作台目录启动本地服务后，另开 PowerShell 执行以下命令。导出目录必须为新目录，服务端口以实际启动输出为准。
+
+```powershell
+$env:VITE_AI_PROXY_URL='https://ai.hicedu.cn/'
+$env:DIANCHI_SITE=Join-Path $env:TEMP ("dianchi-"+(git rev-parse --short HEAD))
+npm.cmd run build
+npm.cmd run test:web
+node tools/verify_agent_dianchi_package.mjs
+npm.cmd run export:web -- --dianchi --cloudbase --origin http://127.0.0.1:8732 --output $env:DIANCHI_SITE
+npm.cmd run test:browser-public
+```
+
+浏览器检查需 Chrome 和 playwright-core。可通过 JINSHA_PLAYWRIGHT_MODULE 指定模块。外域阻断测试覆盖本机静态站，不能代替手机流量验收。CloudBase 根目录部署时首页和错误页均指向 index.html。子路径镜像导出时省略 --cloudbase，并从镜像根路径进入。发布后比对 RELEASE.json 的 gitCommit、批次及样例标记。GitHub Pages 保留为应急镜像，代码地址见 [Gitee](https://gitee.com/why20060912/dianchi-evidence)。
+
+简报在导出时加载同源 Noto Serif SC 常规字重，来源为 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/notoserifsc)，许可见 public/fonts/NotoSerifSC-OFL.txt。交接包内 9 份文件及一份校验清单仅供核对，不代表身份认证。
+
+年度图形参考 [Yan Holtz 图库](https://www.dataviz-inspiration.com/line)（CC BY 4.0）所列的 [Copernicus 气候观测](https://pulse.climate.copernicus.eu)、[Ansgar Wolsing 的莱茵河观测](https://www.linkedin.com/in/ansgar-wolsing/) 和 [Le Monde 火情时序](https://www.lemonde.fr/les-decodeurs/article/2026/07/24/visualisez-l-etendue-des-incendies-en-france-en-carte-et-graphiques_6722679_4355771.html)。图形以本地 SVG 绘制，未复制原图。
+
+
 同一套产品支持网页使用和 Windows 便携软件启动。工作台围绕“选范围 → 核对资料 → 读取结果 → 保存证据”组织，不需要先理解大量专题图标。
 
 打开公开网站或下载 Windows 便携包和静态网页包。 [金沙江生态工作台](https://whywhy-web.github.io/jinsha2026/) · [最新版下载页](https://github.com/WhyWHY-Web/jinsha2026/releases/latest)
