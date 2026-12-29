@@ -223,7 +223,7 @@ def publish_scene(index,job_id,output,bbox,item,data,candidates,fingerprint):
                        "checksumScope":"源端声明的整文件校验和；本任务仅按区域读取，未声称完成整文件校验"} for key,value in data["assets"].items()},
         "files":{name:{"sha256":hashlib.sha256((output/name).read_bytes()).hexdigest(),"bytes":(output/name).stat().st_size} for name in [raster_path.name,"preview.png","item.json"]},
         "notes":["20 m 为本次处理网格，B03/B04/B08 原始采样 10 m，B11 为 20 m；最近有效影像不是实时画面。",
-                 index+" 为独立遥感证据，不自动改变年度 EEI；跨 MODIS 年度产品不可直接作同口径变化。",
+                 index+" 为独立遥感证据，不替代官方断面水质与湖体营养评价；跨传感器或跨尺度产品不可直接作同口径变化。",
                  "仅核验指定 AOI；不能据此宣称全流域无云覆盖。"]}
     (output/"result.json").write_text(json.dumps(result,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     return {"unchanged":False,"result":result}

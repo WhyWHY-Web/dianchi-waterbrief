@@ -1,8 +1,10 @@
-# 金沙江生态研究工作台 0.5.0
+# 滇池河湖生态智能评估工作台
 
-## 滇池河湖生态会审
+面向滇池河湖生态会审、历年变化与三维流域观测、Sentinel-2 近景遥感与实地核查、以及成果交接的一体化智能评估工作台。
 
-下文历史森林版说明适用于 `jinsha-v0.5-final`。滇池版使用独立目录 `/api/recovery/catalog?area=dianchi`，按服务返回的 defaultRun 读取水域和岸带，不能拿旧森林快照代替。正式批次有 281 个水域格和 63 个岸带格，各 132 个月。FAI 的相对高值和回落只用于筛查，缺测保留为空，湖区汇总不补入断面。
+## 滇池河湖生态会审（当前主产品）
+
+滇池版使用独立目录 `/api/recovery/catalog?area=dianchi`，按服务返回的 `defaultRun` 读取水域和岸带，不能拿旧森林快照代替。正式批次有 281 个水域格和 63 个岸带格，各 132 个月（2015–2025 年）。FAI 的相对高值和回落只用于筛查，缺测保留为空，湖区汇总不补入断面。
 
 在新工作台目录启动本地服务后，另开 PowerShell 执行以下命令。导出目录必须为新目录，服务端口以实际启动输出为准。
 
@@ -23,9 +25,13 @@ npm.cmd run test:browser-public
 年度图形参考 [Yan Holtz 图库](https://www.dataviz-inspiration.com/line)（CC BY 4.0）所列的 [Copernicus 气候观测](https://pulse.climate.copernicus.eu)、[Ansgar Wolsing 的莱茵河观测](https://www.linkedin.com/in/ansgar-wolsing/) 和 [Le Monde 火情时序](https://www.lemonde.fr/les-decodeurs/article/2026/07/24/visualisez-l-etendue-des-incendies-en-france-en-carte-et-graphiques_6722679_4355771.html)。图形以本地 SVG 绘制，未复制原图。
 
 
-同一套产品支持网页使用和 Windows 便携软件启动。工作台围绕“选范围 → 核对资料 → 读取结果 → 保存证据”组织，不需要先理解大量专题图标。
+---
 
-打开公开网站或下载 Windows 便携包和静态网页包。 [金沙江生态工作台](https://whywhy-web.github.io/jinsha2026/) · [最新版下载页](https://github.com/WhyWHY-Web/jinsha2026/releases/latest)
+## 历史底座档案（金沙江流域 `jinsha-v0.5-final`）
+
+以下说明保留用于历史金沙江流域森林生态底座与兼容性测试核验，工作台围绕“选范围 → 核对资料 → 读取结果 → 保存证据”组织，不需要先理解大量专题图标。
+
+打开公开网站或下载 Windows 便携包和静态网页包。 [工作台公开镜像](https://whywhy-web.github.io/jinsha2026/) · [最新版下载页](https://github.com/WhyWHY-Web/jinsha2026/releases/latest)
 
 ## 简报核查、证据与地图联动（2026-12-27）
 

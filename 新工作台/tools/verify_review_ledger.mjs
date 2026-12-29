@@ -88,3 +88,20 @@ for(const {runId} of store.catalog.primary){
   if(!ledger.tasks.length)assert.equal(ledgerReady(ledger),false)
 }
 console.log('会审台账通过 · 9 格 / 16 项补查 / 72 条随访，复核分离、过期版本、文件校验、全事件任务范围')
+
+const {dianchiReader}=await import('../server/recovery-dianchi.ts')
+const dianchi=dianchiReader(fileURLToPath(new URL('../data/',import.meta.url)))
+const dianchiCatalog=await dianchi('catalog',new URLSearchParams('area=dianchi'))
+const dianchiRun=dianchiCatalog.areas.find(a=>a.area==='dianchi').defaultRun
+const dianchiBatch=await dianchi('runs/'+dianchiRun+'/export',new URLSearchParams())
+const dcx={info:dianchiBatch.info,rows:dianchiBatch.cells,selection:dianchiRun+'?status=drop',visible:dianchiBatch.cells}
+const dState=initialLedger(dcx)
+const dFiles=unzipSync(ledgerXlsx(dcx,dState))
+const dSheets=[1,2,3,4,5].map(i=>strFromU8(dFiles['xl/worksheets/sheet'+i+'.xml']))
+for(const xml of dSheets)assert.doesNotMatch(xml,/林格|雨格|偏干|MOD13Q1|EEI/)
+assert.match(dSheets[0],/湖湾\/岸带格网/)
+assert.match(dSheets[0],/分区/)
+assert.match(dSheets[1],/筛查期/)
+assert.match(dSheets[4],/Sentinel-2 FAI\/MNDWI 月度观测/)
+assert.match(dSheets[4],/不自动推算国控断面水质类别/)
+console.log('滇池会审台账 XLSX 口径校验通过 · 5 张工作表零林格/偏干/MOD13Q1/EEI 残词')

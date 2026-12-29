@@ -1,5 +1,5 @@
 import {strToU8,zipSync} from 'fflate'
-import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
+import {briefStatusNames as statusNames,isDianchiRun,lakeStatusNames,type LakeCell} from '../server/brief-facts.ts'
 import {matchingControls} from '../server/recovery-review.ts'
 import type {Context} from './recovery-data.ts'
 import {evidenceLabel,followUp,validLedger,type LedgerState} from './review-ledger.ts'
@@ -34,12 +34,12 @@ function workbook(sheets:Sheet[]){
   const put=(path:string,content:string)=>{files[path]=strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+content)}
   const parts=['workbook','styles',...sheets.map(()=>'worksheet')]
   const paths=['workbook.xml','styles.xml',...sheets.map((_,i)=>'worksheets/sheet'+(i+1)+'.xml')]
-  put('[Content_Types].xml','<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+  put('[Content_Types].xml','<Types xmlns="http://schemas.openxmlformats.org/package/content-types">'+
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
     '<Default Extension="xml" ContentType="application/xml"/>'+parts.map((p,i)=>
       '<Override PartName="/xl/'+paths[i]+'" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.'+
         (p==='workbook'?'sheet.main':p)+'+xml"/>').join('')+'</Types>')
-  const relationships=(from:number,to:number)=>'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+  const relationships=(from:number,to:number)=>'<Relationships xmlns="http://schemas.openxmlformats.org/package/content-types">'.replace('package/content-types','officeDocument/relationships')+
     parts.slice(from,to).map((_,i)=>{
       const k=from+i
       return '<Relationship Id="rId'+(k+1)+'" Type="'+relNS+'/'+(k?parts[k]:'officeDocument')+'" Target="'+(k?'':'xl/')+paths[k]+'"/>'
@@ -63,26 +63,38 @@ function workbook(sheets:Sheet[]){
 export function ledgerXlsx(cx:Context,state:LedgerState){
   if(!validLedger(cx,state))throw Error('台账与当前试验不符，请重新核对。')
   const {info}=cx
+  const dianchi=isDianchiRun(info)
+  const cellLabel=dianchi?'湖湾/岸带格网':'林格'
+  const zoneLabel=dianchi?'分区':'雨格'
+  const stepLabel=dianchi?'筛查期':'随访期'
+  const labels=dianchi?lakeStatusNames:statusNames
+  const sectorName=(sector?:string)=>sector==='caohai'?'草海':sector==='waihai'?'外海北岸':sector==='panlongjiang'?'盘龙江':sector==='dounan'?'斗南':sector==='laoyuhe'?'捞鱼河':(sector??'')
   const tasks:Sheet={name:'会审台账',widths:[12,12,20,16,14,16,12,24,12,15,38,42,14,42,28,10,28,24,42,65],
-    rows:[['任务号','林格','原始判据','岗位','领取人','期限','处置','补证状态','雨格','首达期','来源及索引','判读与局限','复核人','复核意见','审批时间 UTC','版本','更新时间 UTC','对照候选','运行号','任务唯一键']]}
+    rows:[['任务号',cellLabel,'原始判据','岗位','领取人','期限','处置','补证状态',zoneLabel,'首达期','来源及索引','判读与局限','复核人','复核意见','审批时间 UTC','版本','更新时间 UTC','对照候选','运行号','任务唯一键']]}
   const checks:Sheet={name:'按期补查',widths:[12,12,12,16,16,20,38,32,16,38,16,42,14,14,42,18,35,16,18,42,30,16,45,42,28,55],
-    rows:[['任务号','林格','随访期','起日','止日','查证结果','检索来源与范围','影像或档案 ID','有效日期','质量掩膜与判读范围','有效覆盖 %','判读依据或排除原因','检索人','复核人','运行号',
+    rows:[['任务号',cellLabel,stepLabel,'起日','止日','查证结果','检索来源与范围','影像或档案 ID','有效日期','质量掩膜与判读范围','有效覆盖 %','判读依据或排除原因','检索人','复核人','运行号',
       '候选状态','原候选景号','原候选日期','有效像元/总数','冻结掩膜','原分辨率','候选覆盖 %','源版本','候选运行号','带入时间 UTC','原景目录']]}
   const periods:Sheet={name:'逐期依据',widths:[12,12,12,16,16,18,16,19,23,60],
-    rows:[['任务号','林格','随访期','起日','止日',info.spec.index+' 同季偏差','有效子格数','累计首次达线','地类或质量变化月','偏差索引']]}
+    rows:[['任务号',cellLabel,stepLabel,'起日','止日',info.spec.index+(dianchi?' 观测值':' 同季偏差'),dianchi?'有效面积 m²':'有效子格数','累计首次达线','地类或质量变化月','偏差索引']]}
   const reviews:Sheet={name:'复核记录',widths:[12,12,10,15,16,60,28,18,18,42,60,90],
-    rows:[['任务号','林格','版本','处置','复核人','具体意见','审批时间 UTC','记录类型','经办人','来源','经办说明','逐期检索与理由']]}
+    rows:[['任务号',cellLabel,'版本','处置','复核人','具体意见','审批时间 UTC','记录类型','经办人','来源','经办说明','逐期检索与理由']]}
   const meta:Sheet={name:'使用说明',widths:[23,90],
-    rows:[['项目','内容'],['样区',info.name],['偏干事件',info.event.start+' 至 '+info.event.end],['批次',state.batch],['运行号',info.runId],
-      ['资料版本',info.spec.version],['试验判据',JSON.stringify(info.spec)],['时间窗','按 MOD13Q1 随访期逐格登记，空白偏差代表缺测。'],
-      ['独立补证','按实际林格边界核对 Sentinel-2 地表反射率，记录云、阴影、积雪、地类、有效范围、原分辨率和重采样方法。补证单独列示，不填补原缺测。'],
-      ['限制','同雨格、林型、坡向和黏粒分组的未下降格仅供对照。查无资料仍可移交检索记录，原判据不变。'],
-      ['复核','复核人应与领取人不同。台账只记录处置，不证明现场事实或替代签字。原生回填仍用 17 列 CSV。']]}
+    rows:dianchi
+      ?[['项目','内容'],['样区',info.name],['监测周期',info.event.start+' 至 '+info.event.end],['批次',state.batch],['运行号',info.runId],
+        ['资料版本',info.spec.version],['试验判据',JSON.stringify(info.spec)],['时间窗','按 Sentinel-2 FAI/MNDWI 月度观测逐格登记，空白读数代表云遮或缺测。'],
+        ['独立补证','按湖湾/岸带格网边界核对 Sentinel-2 地表反射率，记录云、阴影、雪、地类、有效范围、原分辨率和重采样方法。补证单独列示，不填补原缺测。'],
+        ['限制','按分区与湖湾/岸带格网对照，不自动推算国控断面水质类别。查无资料仍可移交检索记录，原判据不变。'],
+        ['复核','复核人应与领取人不同。台账只记录处置，不证明现场事实或替代签字。']]
+      :[['项目','内容'],['样区',info.name],['偏干事件',info.event.start+' 至 '+info.event.end],['批次',state.batch],['运行号',info.runId],
+        ['资料版本',info.spec.version],['试验判据',JSON.stringify(info.spec)],['时间窗','按 MOD13Q1 随访期逐格登记，空白偏差代表缺测。'],
+        ['独立补证','按实际林格边界核对 Sentinel-2 地表反射率，记录云、阴影、雪、地类、有效范围、原分辨率和重采样方法。补证单独列示，不填补原缺测。'],
+        ['限制','同雨格、林型、坡向和黏粒分组的未下降格仅供对照。查无资料仍可移交检索记录，原判据不变。'],
+        ['复核','复核人应与领取人不同。台账只记录处置，不证明现场事实或替代签字。原生回填仍用 17 列 CSV。']]}
   for(const t of state.tasks){
     const c=cx.rows.find(row=>row.id===t.cellId)!
     const d=t.stage==='通过'||t.stage==='退回'?t.decisions.at(-1):undefined
     const control=matchingControls(c,cx.rows)[0]
-    tasks.rows.push([t.number,c.id,statusNames[c.status],t.job,t.owner,t.due,t.stage,evidenceLabel(t),c.rainId,c.confirm,
+    tasks.rows.push([t.number,c.id,labels[c.status],t.job,t.owner,t.due,t.stage,evidenceLabel(t),dianchi?sectorName((c as LakeCell).sector):c.rainId,c.confirm,
       t.source,t.note,d?.reviewer??'',d?.opinion??'',d?.at??'',t.revision,t.updatedAt,control?.id??'暂无匹配',info.runId,t.key])
     for(const p of followUp(cx,c))periods.rows.push([t.number,c.id,p.step,p.start,p.end,p.delta,p.valid,c.confirm!==null&&p.step>=c.confirm?'已首达':'未确认',c.change,p.ref])
     for(const review of t.decisions)reviews.rows.push([t.number,c.id,review.revision,review.verdict,review.reviewer,review.opinion,review.at,'独立复核',
