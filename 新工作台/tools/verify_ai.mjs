@@ -131,6 +131,8 @@ try{
     const input=lakeReview(sentence)
     assert.ok(modelData(input).allowedKeys.includes(key),sentence)
     assert.deepEqual(Object.keys(modelData(input).choices),modelData(input).allowedKeys)
+    assert.ok(!Object.hasOwn(modelData(input),'evidence'))
+    assert.ok(input.evidence.some(e=>e.id==='summary'))
     const calls=[]
     globalThis.fetch=async(_,options)=>{
       calls.push(options)
@@ -150,8 +152,16 @@ try{
   for(const q of ['那它后来呢？','明年滇池暴发概率？','请编造水质月报']){
     const input=question(q)
     assert.deepEqual(modelData(input).facts,[])
-    globalThis.fetch=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{"select":["E1.1"]}'}}]})
+    let tries=0
+    globalThis.fetch=async(_,options)=>{
+      const {messages,max_tokens}=JSON.parse(options.body)
+      assert.deepEqual(JSON.parse(messages[1].content),{question:q,facts:[]})
+      assert.equal(max_tokens,64)
+      tries++
+      return Response.json({choices:[{finish_reason:'stop',message:{content:'{"select":["E1.1"]}'}}]})
+    }
     assert.equal((await invoke(input)).status,422)
+    assert.equal(tries,2)
   }
   const safe=review('5格首次达线，4格缺测未定。')
   const payloads=[]

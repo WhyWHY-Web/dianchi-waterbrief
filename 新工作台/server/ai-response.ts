@@ -74,7 +74,7 @@ export function modelData(input:AIRequest){
   const {task,model,includeUsage,protocol,...data}=input
   if(input.task==='language-review')return {evidence:input.evidence,segments:quoteSlots(input.sentence)}
   if(input.task==='assistant-answer'&&protocol===3){
-    if(withheld(input.question))return {question:input.question,facts:[],context:'范围、证据或所指对象不足，只能空选。'}
+    if(withheld(input.question))return {question:input.question,facts:[]}
     return {question:input.question,facts:answerFacts(input.evidence).map(({key,text})=>({key,text}))}
   }
   if(input.task==='review-sentence'&&protocol===3){
@@ -83,10 +83,15 @@ export function modelData(input:AIRequest){
     if(facts.some(e=>e.id==='summary')){
       const choices=reviewChoices(facts)
       const keys=Object.keys(choices)
-      const allowedKeys=isLakeEvidence(facts)?lakeKeys(input.sentence,input.evidence,choices):unsupportedAssertion(input.sentence)?keys:['keep',...keys]
-      // Do not advertise a rejected rewrite alongside an approved original.
-      const options=isLakeEvidence(facts)?Object.fromEntries(allowedKeys.map(key=>[key,key==='keep'?input.sentence:choices[key]])):choices
-      return {sentence:input.sentence,choices:options,evidence:facts,allowedKeys}
+      if(isLakeEvidence(facts)){
+        // Each allowed value already contains the complete verified rewrite.
+        // Keep source rows local for validation instead of repeating them upstream.
+        const allowedKeys=lakeKeys(input.sentence,input.evidence,choices)
+        const options=Object.fromEntries(allowedKeys.map(key=>[key,key==='keep'?input.sentence:choices[key]]))
+        return {sentence:input.sentence,choices:options,allowedKeys}
+      }
+      const allowedKeys=unsupportedAssertion(input.sentence)?keys:['keep',...keys]
+      return {sentence:input.sentence,choices,evidence:facts,allowedKeys}
     }
   }
   return data
