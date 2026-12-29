@@ -268,6 +268,14 @@ try {
         await page.goto(origin + '/?pane=years')
         await page.waitForFunction(() => document.querySelectorAll('.dc-trends > section.dc-paper svg').length === 4)
         await page.waitForFunction(() => document.querySelector('.dc-obs-canvas')?.getAttribute('data-map-ready') === 'true')
+        // Verify 132-month 3D time scrubber changes active month cleanly
+        const beforeMonth = await page.locator('.dc-obs-timebar strong').innerText()
+        await page.getByRole('button', { name: '三维上一期' }).click()
+        await page.waitForTimeout(150)
+        const afterMonth = await page.locator('.dc-obs-timebar strong').innerText()
+        assert.notEqual(afterMonth, beforeMonth, '三维时间滑块上一期应切换月份')
+        await page.getByRole('button', { name: '三维下一期' }).click()
+
         await page.getByRole('button', { name: '海埂岸线 z18' }).click()
         await page.waitForFunction(
           () => /Z\s*(?:17\.9\d|18\.00)/.test(document.querySelector('.dc-obs-telemetry')?.innerText || ''),
@@ -406,6 +414,46 @@ try {
     await page.screenshot({ path: join(shotDir, 'tab1-webgl-fallback-1440x900.png') })
   } finally {
     await noGlBrowser.close()
+  }
+
+  // Capture online Esri z18-z19 smart-hybrid 3D screenshots when ArcGIS imagery loads cleanly
+  const onlineBrowser = await chromium.launch({
+    executablePath: chromePath,
+    headless: true,
+  })
+  try {
+    const page = await onlineBrowser.newPage({ viewport: { width: 1440, height: 900 } })
+    await page.route(/^https?:/, r => {
+      const u = new URL(r.request().url())
+      if (u.origin === origin || u.hostname === 'server.arcgisonline.com') return r.continue()
+      return r.abort()
+    })
+    await page.goto(origin + '/?pane=years')
+    await page.waitForFunction(() => document.querySelector('.dc-obs-canvas')?.getAttribute('data-map-ready') === 'true')
+    await page.waitForTimeout(1200)
+    await page.screenshot({ path: join(shotDir, 'tab1-3d-1440x900.png') })
+
+    // Switch smart-hybrid on & fly to Haigeng z18 real shoreline
+    const satBtn = page.getByRole('group', { name: '图层与地形控制' }).locator('button').nth(4)
+    if ((await satBtn.getAttribute('aria-pressed')) !== 'true') await satBtn.click()
+    await page.getByRole('button', { name: '海埂岸线 z18' }).click()
+    await page.waitForFunction(
+      () => /Z\s*(?:17\.9\d|18\.00)/.test(document.querySelector('.dc-obs-telemetry')?.innerText || ''),
+      undefined,
+      { timeout: 10000 }
+    )
+    await page.waitForLoadState('networkidle')
+    await page.waitForTimeout(1400)
+    await page.screenshot({ path: join(shotDir, 'tab1-haigeng-z18-1440x900.png') })
+
+    // Xishan-Caohai + 3D extruded FAI bars + landmarks
+    await page.getByRole('button', { name: '西山·草海' }).click()
+    await page.getByRole('button', { name: '3D 柱体' }).click()
+    await page.waitForLoadState('networkidle')
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: join(shotDir, 'tab1-extrude-1440x900.png') })
+  } finally {
+    await onlineBrowser.close()
   }
 
   const outJson = resolve(shotDir, '..', 'verify-public-demo.json')

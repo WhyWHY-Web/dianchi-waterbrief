@@ -331,6 +331,16 @@ export function LakeYears({lake,station,onStation,years,onBack}:{years:{year:num
   const stationRain=rain.value?.snapshot?.stations.find(s=>/昆明|KUNMING/i.test(s.name))?.recent??[]
   const lakeFrames=lake.info?.frames??[]
   const lakeRows=lake.rows??[]
+  const frameLabels=useMemo(()=>lakeFrames.map(f=>f.start.slice(0,7)),[lakeFrames])
+  const [monthIdx,setMonthIdx]=useState<number|undefined>(undefined)
+  useEffect(()=>{
+    if(!lakeFrames.length)return
+    setMonthIdx(prev=>{
+      if(prev!=null&&lakeFrames[prev]?.start.startsWith(String(year)))return prev
+      const idx=lakeFrames.map((f,i)=>f.start.startsWith(String(year))?i:-1).filter(i=>i>=0).at(-1)
+      return idx??Math.max(0,lakeFrames.length-1)
+    })
+  },[year,lakeFrames])
   const faiAnnual=dates.map(y=>{
     const indices=lakeFrames.flatMap((f,i)=>f.start.startsWith(String(y))?[i]:[])
     let validCount=0,highCount=0
@@ -365,14 +375,15 @@ export function LakeYears({lake,station,onStation,years,onBack}:{years:{year:num
     year:y,
     value:mean(bank.flatMap(c=>calendar.map((d,i)=>d.startsWith(String(y))?c.ndvi?.[i]:null))),
   }))
-  const yearIdx=(()=>{
-    const idx=lakeFrames.map((f,i)=>f.start.startsWith(String(year))?i:-1).filter(i=>i>=0).at(-1)
-    return idx??Math.max(0,lakeFrames.length-1)
-  })()
-  const frameLabel=lakeFrames[yearIdx]?.start.slice(0,7)??`${year}-12`
+  const activeIdx=monthIdx??Math.max(0,lakeFrames.length-1)
+  const frameLabel=frameLabels[activeIdx]??`${year}-12`
   return <>
     <Suspense fallback={<div className="dc-obs-stage"><p role="status" style={{padding:'24px'}}>正在初始化三维滇池观测台…</p></div>}>
-      <Basin cells={lakeRows} frameIndex={yearIdx} frameLabel={frameLabel} onBack={onBack}/>
+      <Basin cells={lakeRows} frames={frameLabels} frameIndex={activeIdx} frameLabel={frameLabel} onBack={onBack} onFrameChange={idx=>{
+        setMonthIdx(idx)
+        const fy=Number(frameLabels[idx]?.slice(0,4))
+        if(Number.isInteger(fy)&&fy>=2015&&fy<=2025&&fy!==year)setYear(fy)
+      }}/>
     </Suspense>
     <div className="dc-obs-drawer">
       <div className="dc-obs-bar">

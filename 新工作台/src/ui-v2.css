@@ -584,6 +584,81 @@
   background: linear-gradient(90deg, #176063 0%, #2cc7a5 45%, #f0a34b 78%, #f2746b 100%);
 }
 
+/* 3D landmarks & 132-month scrubber */
+.dc-obs-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(10, 18, 23, 0.88);
+  border: 1px solid rgba(196, 222, 218, 0.34);
+  color: var(--ui-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.dc-obs-marker::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ui-accent);
+}
+
+.dc-obs-timebar {
+  position: absolute;
+  left: 16px;
+  bottom: 92px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(10, 18, 23, 0.9);
+  border: 1px solid var(--ui-edge);
+  font-size: 12.5px;
+  color: var(--ui-ink);
+}
+
+.dc-obs-timebar button {
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: 12.5px;
+}
+
+.dc-obs-timebar input[type="range"] {
+  width: 112px;
+  accent-color: var(--ui-accent);
+  background: transparent;
+  border: none;
+}
+
+.dc-obs-timebar strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-accent);
+  min-width: 58px;
+  text-align: center;
+}
+
+@media (max-width: 700px) {
+  .dc-obs-timebar {
+    left: 8px;
+    right: 48px;
+    bottom: 84px;
+    justify-content: space-between;
+  }
+
+  .dc-obs-timebar input[type="range"] {
+    width: 76px;
+    flex: 1 1 auto;
+  }
+}
+
 /* Compliance appendix */
 .audit-appendix {
   margin-top: 14px;

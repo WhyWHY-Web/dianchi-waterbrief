@@ -14,8 +14,8 @@ const Compliance=lazy(()=>import('./ComplianceCenter'))
 const Years=lazy(()=>import('./YearExplorer').then(m=>({default:m.LakeYears})))
 const Monitoring=lazy(()=>import('./MonitoringOverview').then(m=>({default:m.MonitoringOverview})))
 const tabs=[
-  ['河湖生态会审','会审',BookOpenCheck,'?board=study&mode=recovery&pane=meeting'],
-  ['三维滇池与历年演变','三维',ChartSpline,'?board=study&mode=recovery&pane=years'],
+  ['河湖生态会审','会审',BookOpenCheck,'?pane=meeting'],
+  ['三维滇池与历年演变','三维',ChartSpline,'?pane=years'],
   ['遥感解译与实地核查','遥感',Satellite,'?scene=overview'],
   ['成果交接与质量审计','审计',Files,'?scene=methods&dataTab=compliance'],
 ] as const

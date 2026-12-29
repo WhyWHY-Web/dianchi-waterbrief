@@ -953,12 +953,22 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
 
 type LakeCellInput={id:string;sector?:string;status?:string;high?:number|null;level:(number|null)[];coverage?:number[];polygon:[number,number][]}
 const lakePresets=[
-  {id:'basin',name:'全湖流域',center:[102.662,24.908] as [number,number],zoom:11.45,pitch:62,bearing:-32},
-  {id:'caohai',name:'西山·草海',center:[102.646,24.985] as [number,number],zoom:13.6,pitch:64,bearing:-38},
-  {id:'haigeng',name:'海埂北岸',center:[102.658,24.956] as [number,number],zoom:14.2,pitch:58,bearing:-14},
-  {id:'laoyuhe',name:'捞鱼河口',center:[102.771,24.841] as [number,number],zoom:13.8,pitch:56,bearing:28},
-  {id:'haigeng-z18',name:'海埂岸线 z18',center:[102.6565,24.9595] as [number,number],zoom:18.0,pitch:58,bearing:-20},
+  {id:'basin',name:'全湖流域',center:[102.668,24.902] as [number,number],zoom:11.4,pitch:56,bearing:-28},
+  {id:'caohai',name:'西山·草海',center:[102.6528,24.9742] as [number,number],zoom:14.2,pitch:58,bearing:-35},
+  {id:'haigeng',name:'海埂北岸',center:[102.6660,24.9625] as [number,number],zoom:14.8,pitch:56,bearing:-18},
+  {id:'laoyuhe',name:'捞鱼河口',center:[102.7661,24.8117] as [number,number],zoom:16.6,pitch:54,bearing:26},
+  {id:'haigeng-z18',name:'海埂岸线 z18',center:[102.6640,24.9672] as [number,number],zoom:18.0,pitch:50,bearing:-24},
 ] as const
+const lakeLandmarks:{name:string;coords:[number,number];minZoom:number}[]=[
+  {name:'西山龙门',coords:[102.6345,24.9565],minZoom:0},
+  {name:'草海',coords:[102.6485,24.9920],minZoom:0},
+  {name:'海埂大坝',coords:[102.6640,24.9685],minZoom:0},
+  {name:'盘龙江口',coords:[102.6815,24.9640],minZoom:12.6},
+  {name:'斗南湿地',coords:[102.7685,24.8920],minZoom:12.6},
+  {name:'捞鱼河湿地',coords:[102.7661,24.8117],minZoom:0},
+]
+type SatMode='hybrid'|'hd'|'offline'
+const satLabels:Record<SatMode,string>={hybrid:'智能融合',hd:'高清 z19',offline:'离线底图'}
 
 function hasWebGL(){
   try{
@@ -969,23 +979,28 @@ function hasWebGL(){
   }
 }
 
-export function LakeTerrain({cells=[],frameIndex=131,frameLabel='2025-12',onBack}:{cells?:LakeCellInput[];frameIndex?:number;frameLabel?:string;onBack?:()=>void}={}){
+export function LakeTerrain({cells=[],frames=[],frameIndex=131,frameLabel='2025-12',onFrameChange,onBack}:{
+  cells?:LakeCellInput[];frames?:string[];frameIndex?:number;frameLabel?:string;onFrameChange?:(index:number)=>void;onBack?:()=>void
+}={}){
   const sites=nearbyPackages.filter(p=>p.center[0]>102.4&&p.center[0]<103.1&&p.center[1]>24.4&&p.center[1]<25.5)
   const webglSupported=useMemo(()=>hasWebGL(),[])
   const [fallback,setFallback]=useState(()=>!webglSupported)
   const [fallbackMsg,setFallbackMsg]=useState(()=>webglSupported?'':'当前设备未启用三维加速，已切换为静态底图。')
   const [preset,setPreset]=useState<string>('basin')
   const [pitch,tilt]=useState(true)
-  const [exaggeration,setExaggeration]=useState(3)
-  const [showSat,setShowSat]=useState(()=>(location.protocol==='https:'||document.documentElement.dataset.jinshaMode!=='public')&&(typeof navigator==='undefined'||navigator.onLine!==false)&&new URLSearchParams(location.search).get('online')!=='0')
+  const [exaggeration,setExaggeration]=useState(2)
+  const [satMode,setSatMode]=useState<SatMode>(()=>(location.protocol==='https:'||document.documentElement.dataset.jinshaMode!=='public')&&(typeof navigator==='undefined'||navigator.onLine!==false)&&new URLSearchParams(location.search).get('online')!=='0'?'hybrid':'offline')
   const [showCells,setShowCells]=useState(true)
   const [extrude,setExtrude]=useState(false)
   const [showWatershed,setShowWatershed]=useState(true)
+  const [showLandmarks,setShowLandmarks]=useState(true)
+  const [playing,setPlaying]=useState(false)
   const [fullscreen,setFullscreen]=useState(false)
   const [picked,setPicked]=useState<{id:string;sector:string;value:number|null;coverage:number|null;status:string}|null>(null)
-  const [hud,setHud]=useState({lon:102.662,lat:24.908,zoom:11.45,pitch:62,bearing:-32})
+  const [hud,setHud]=useState({lon:102.668,lat:24.902,zoom:11.4,pitch:56,bearing:-28})
   const [error,setError]=useState('')
   const stageRef=useRef<HTMLElement>(null),surface=useRef<HTMLDivElement>(null),current=useRef<MapLibreMap|null>(null)
+  const markersRef=useRef<{mk:Marker;minZoom:number}[]>([])
 
   const cellsGeo=useMemo<FeatureCollection>(()=>{
     const valid=cells.map(c=>c.level[frameIndex]).filter((v):v is number=>v!=null&&Number.isFinite(v))
@@ -1008,7 +1023,7 @@ export function LakeTerrain({cells=[],frameIndex=131,frameLabel='2025-12',onBack
             hasValue:v!=null&&Number.isFinite(v)?1:0,
             coverage:cov!=null?Math.round(cov*1000)/10:-1,
             norm:norm??-1,
-            height:norm!=null?Math.round(35+norm*340):0,
+            height:norm!=null?Math.round(25+Math.pow(norm,1.35)*420):0,
           },
         }
       }),
@@ -1049,7 +1064,7 @@ export function LakeTerrain({cells=[],frameIndex=131,frameLabel='2025-12',onBack
       }
       const sources:StyleSpecification['sources']={
         'basin-img':{type:'image',url:nearbyAsset(basinImg.file),coordinates:[[bw,bn],[be,bn],[be,bs],[bw,bs]]},
-        'basin-dem':{type:'raster-dem',tiles:['jinsha-nearby://basin/{z}/{x}/{y}'],encoding:'terrarium',tileSize:256,minzoom:basinDem.zoom,maxzoom:basinDem.zoom,bounds:basinDem.bounds as [number,number,number,number]},
+        'basin-dem':{type:'raster-dem',tiles:['jinsha-nearby://basin/{z}/{x}/{y}'],encoding:'terrarium',tileSize:256,minzoom:basinDem.zoom,maxzoom:basinDem.zoom},
         basin:{type:'geojson',data:basinData??empty},
         rivers:{type:'geojson',data:riverData??empty},
         'fai-cells':{type:'geojson',data:cellsGeoRef.current},
@@ -1062,15 +1077,15 @@ export function LakeTerrain({cells=[],frameIndex=131,frameLabel='2025-12',onBack
       const layers:StyleSpecification['layers']=[
         {id:'land',type:'background',paint:{'background-color':'#091319'}},
         {id:'basin-base',type:'raster',source:'basin-img',paint:{'raster-fade-duration':0}},
-        ...sites.map(p=>({id:'closeup-'+p.id,type:'raster' as const,source:'closeup-'+p.id,paint:{'raster-fade-duration':0}})),
-        {id:'terrain-shade',type:'hillshade',source:'basin-dem',paint:{'hillshade-illumination-direction':315,'hillshade-exaggeration':.62,'hillshade-shadow-color':'#060d14','hillshade-highlight-color':'#e8dfd0','hillshade-accent-color':'#19353f'}},
+        ...sites.map(p=>({id:'closeup-'+p.id,type:'raster' as const,source:'closeup-'+p.id,paint:{'raster-fade-duration':0,'raster-opacity':['interpolate',['linear'],['zoom'],12.2,0,13.4,1] as ExpressionSpecification}})),
+        {id:'terrain-shade',type:'hillshade',source:'basin-dem',paint:{'hillshade-illumination-direction':315,'hillshade-exaggeration':.48,'hillshade-shadow-color':'#0a1620','hillshade-highlight-color':'#f0e9dc','hillshade-accent-color':'#19353f'}},
         {id:'basin-fill',type:'fill',source:'basin',paint:{'fill-color':'#2dd4bf','fill-opacity':.03}},
         {id:'basin-glow',type:'line',source:'basin',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#071015','line-width':4,'line-blur':1.2,'line-opacity':.52}},
         {id:'basin-outline',type:'line',source:'basin',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#8adfd0','line-width':1.6,'line-opacity':.85,'line-dasharray':[4,2]}},
         {id:'basin-rivers',type:'line',source:'rivers',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#60b8ea','line-width':['case',['==',['get','role'],'main'],2.4,1.2],'line-opacity':.82}},
         {id:'fai-flat',type:'fill',source:'fai-cells',filter:['==',['get','hasValue'],1],paint:{
           'fill-color':['interpolate',['linear'],['get','norm'],0,'#176063',0.45,'#2cc7a5',0.78,'#f0a34b',1,'#f2746b'],
-          'fill-opacity':.56,
+          'fill-opacity':['interpolate',['linear'],['zoom'],12,0.50,14.5,0.34,16.5,0.14],
         }},
         {id:'fai-extrude',type:'fill-extrusion',source:'fai-cells',filter:['==',['get','hasValue'],1],layout:{visibility:'none'},paint:{
           'fill-extrusion-color':['interpolate',['linear'],['get','norm'],0,'#176063',0.45,'#2cc7a5',0.78,'#f0a34b',1,'#f2746b'],
@@ -1103,8 +1118,9 @@ export function LakeTerrain({cells=[],frameIndex=131,frameLabel='2025-12',onBack
         return
       }
       const syncHud=()=>{
-        const c=map.getCenter()
-        setHud({lon:Number(c.lng.toFixed(4)),lat:Number(c.lat.toFixed(4)),zoom:Number(map.getZoom().toFixed(2)),pitch:Math.round(map.getPitch()),bearing:Math.round(map.getBearing())})
+        const c=map.getCenter(),z=Number(map.getZoom().toFixed(2))
+        setHud({lon:Number(c.lng.toFixed(4)),lat:Number(c.lat.toFixed(4)),zoom:z,pitch:Math.round(map.getPitch()),bearing:Math.round(map.getBearing())})
+        for(const row of markersRef.current)row.mk.getElement().style.display=showLandmarks&&z>=row.minZoom?'inline-flex':'none'
       }
       map.on('move',syncHud)
       map.on('click','fai-flat',ev=>{
@@ -1128,20 +1144,28 @@ export function LakeTerrain({cells=[],frameIndex=131,frameLabel='2025-12',onBack
       map.once('load',()=>{
         if(!alive)return
         try{
-          map.setLight({anchor:'viewport',color:'#f4eee4',intensity:0.52,position:[1.35,295,34]})
+          map.setLight({anchor:'viewport',color:'#f4eee4',intensity:0.45,position:[1.35,295,34]})
           map.setSky({'sky-color':'#0b1922','horizon-color':'#1e3b47','sky-horizon-blend':0.7,'horizon-fog-blend':0.78,'fog-color':'#12232c','fog-ground-blend':0.35})
         }catch{}
         map.setTerrain({source:'basin-dem',exaggeration})
         map.setPitch(surface.current?.dataset.pitch==='true'?open.pitch:0)
-        if(surface.current)surface.current.dataset.mapReady='true'
-        if(showSat&&!map.getSource('hd-sat')){
-          map.addSource('hd-sat',{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,minzoom:10,maxzoom:19})
-          map.addLayer({id:'hd-sat-layer',type:'raster',source:'hd-sat',paint:{'raster-opacity':.96,'raster-contrast':.08,'raster-saturation':.05,'raster-fade-duration':180}},'terrain-shade')
+        if(satMode!=='offline'&&!map.getSource('hd-sat')){
+          map.addSource('hd-sat',{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,minzoom:10,maxzoom:18})
+          const op:ExpressionSpecification|number=satMode==='hybrid'?['interpolate',['linear'],['zoom'],13.8,0,14.8,1]:1
+          map.addLayer({id:'hd-sat-layer',type:'raster',source:'hd-sat',paint:{'raster-opacity':op,'raster-contrast':.06,'raster-saturation':.04,'raster-fade-duration':220}},'terrain-shade')
         }
+        markersRef.current=lakeLandmarks.map(lm=>{
+          const el=document.createElement('div')
+          el.className='dc-obs-marker'
+          el.textContent=lm.name
+          const mk=new Marker({element:el,anchor:'bottom'}).setLngLat(lm.coords).addTo(map)
+          return {mk,minZoom:lm.minZoom}
+        })
+        if(surface.current)surface.current.dataset.mapReady='true'
         syncHud()
       })
     }).catch(()=>{if(alive&&!stop.signal.aborted){setFallbackMsg('三维底图未能初始化，已切换静态视图。');setFallback(true)}})
-    return ()=>{alive=false;stop.abort();current.current?.remove();current.current=null}
+    return ()=>{alive=false;stop.abort();for(const row of markersRef.current)row.mk.remove();markersRef.current=[];current.current?.remove();current.current=null}
   },[fallback])
 
   useEffect(()=>{
@@ -1162,15 +1186,32 @@ export function LakeTerrain({cells=[],frameIndex=131,frameLabel='2025-12',onBack
   useEffect(()=>{
     const m=current.current
     if(!m||!m.isStyleLoaded())return
-    if(showSat){
+    if(satMode!=='offline'){
+      const op:ExpressionSpecification|number=satMode==='hybrid'?['interpolate',['linear'],['zoom'],13.8,0,14.8,1]:1
       if(!m.getSource('hd-sat')){
-        m.addSource('hd-sat',{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,minzoom:10,maxzoom:19})
-        m.addLayer({id:'hd-sat-layer',type:'raster',source:'hd-sat',paint:{'raster-opacity':.96,'raster-contrast':.08,'raster-saturation':.05,'raster-fade-duration':180}},'terrain-shade')
-      }else if(m.getLayer('hd-sat-layer'))m.setLayoutProperty('hd-sat-layer','visibility','visible')
+        m.addSource('hd-sat',{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,minzoom:10,maxzoom:18})
+        m.addLayer({id:'hd-sat-layer',type:'raster',source:'hd-sat',paint:{'raster-opacity':op,'raster-contrast':.06,'raster-saturation':.04,'raster-fade-duration':220}},'terrain-shade')
+      }else if(m.getLayer('hd-sat-layer')){
+        m.setLayoutProperty('hd-sat-layer','visibility','visible')
+        m.setPaintProperty('hd-sat-layer','raster-opacity',op)
+      }
     }else if(m.getLayer('hd-sat-layer')){
       m.setLayoutProperty('hd-sat-layer','visibility','none')
     }
-  },[showSat])
+  },[satMode])
+
+  useEffect(()=>{
+    const z=current.current?.getZoom()??hud.zoom
+    for(const row of markersRef.current)row.mk.getElement().style.display=showLandmarks&&z>=row.minZoom?'inline-flex':'none'
+  },[showLandmarks])
+
+  useEffect(()=>{
+    if(!playing||!frames.length||!onFrameChange)return
+    const timer=window.setInterval(()=>{
+      onFrameChange((frameIndex+1)%frames.length)
+    },520)
+    return ()=>window.clearInterval(timer)
+  },[playing,frames.length,frameIndex,onFrameChange])
 
   useEffect(()=>{
     const m=current.current
@@ -1218,9 +1259,10 @@ export function LakeTerrain({cells=[],frameIndex=131,frameLabel='2025-12',onBack
       </div>
       <div className="dc-obs-pill-group" role="group" aria-label="图层与地形控制">
         {[1,2,3,5].map(x=><button key={x} type="button" aria-pressed={exaggeration===x} onClick={()=>setExaggeration(x)}>{x}×</button>)}
-        <button type="button" aria-pressed={showSat} onClick={()=>setShowSat(v=>!v)}>高清卫星 z19</button>
+        <button type="button" aria-pressed={satMode!=='offline'} onClick={()=>setSatMode(m=>m==='hybrid'?'hd':m==='hd'?'offline':'hybrid')} title="点击切换底图模式：智能融合 / 高清 z19 / 离线底图">{satLabels[satMode]}</button>
         <button type="button" aria-pressed={showCells} onClick={()=>setShowCells(v=>!v)}>281 格 FAI</button>
         <button type="button" disabled={!showCells} aria-pressed={extrude} onClick={()=>setExtrude(v=>!v)}>3D 柱体</button>
+        <button type="button" aria-pressed={showLandmarks} onClick={()=>setShowLandmarks(v=>!v)}>地标</button>
         <button type="button" aria-pressed={showWatershed} onClick={()=>setShowWatershed(v=>!v)}><Layers size={13}/>流域河网</button>
         <button type="button" disabled={!sites.length} onClick={()=>tilt(!pitch)}>{pitch?'切换 2D':'切换 3D'}</button>
         <button type="button" aria-pressed={fallback} onClick={()=>{setFallbackMsg('已切换为静态底图视图，便于低压环境浏览。');setFallback(true)}}>静态视图</button>
@@ -1233,6 +1275,13 @@ export function LakeTerrain({cells=[],frameIndex=131,frameLabel='2025-12',onBack
       <button type="button" title="缩小" aria-label="缩小" onClick={()=>current.current?.zoomOut({duration:250})}><Minus size={16}/></button>
       <button type="button" title={fullscreen?'退出全屏':'全屏观测'} aria-label={fullscreen?'退出全屏':'全屏观测'} onClick={()=>{if(fullscreen)void document.exitFullscreen();else void stageRef.current?.requestFullscreen?.()}}><Maximize size={15}/></button>
     </div>
+    {frames.length>0&&onFrameChange&&<div className="dc-obs-timebar" role="group" aria-label="三维月度时序演变">
+      <button type="button" aria-label={playing?'暂停月度演变':'播放月度演变'} onClick={()=>setPlaying(v=>!v)}>{playing?<Pause size={13}/>:<Play size={13}/>}{playing?'暂停':'回放'}</button>
+      <button type="button" aria-label="三维上一期" disabled={frameIndex<=0} onClick={()=>{setPlaying(false);onFrameChange(Math.max(0,frameIndex-1))}}>‹</button>
+      <input type="range" min={0} max={frames.length-1} value={Math.min(frameIndex,frames.length-1)} aria-label="三维观测月份滑块" onChange={e=>{setPlaying(false);onFrameChange(+e.target.value)}}/>
+      <button type="button" aria-label="三维下一期" disabled={frameIndex>=frames.length-1} onClick={()=>{setPlaying(false);onFrameChange(Math.min(frames.length-1,frameIndex+1))}}>›</button>
+      <strong>{frameLabel}</strong>
+    </div>}
     {showCells&&<div className="dc-obs-legend" aria-label="三维格网图例">
       <span>FAI 低</span><span className="dc-obs-legend-bar" aria-hidden="true"/><span>高 · 留白为缺测（不改变 250 m 实测尺度）</span>
     </div>}
@@ -1243,7 +1292,7 @@ export function LakeTerrain({cells=[],frameIndex=131,frameLabel='2025-12',onBack
       <span>Z <b>{hud.zoom.toFixed(2)}</b></span>
       <span>倾角 <b>{hud.pitch}°</b></span>
       <span>方位 <b>{hud.bearing}°</b></span>
-      <span>底图：<b>{showSat?'z19 高清卫星（离线回退 z13/z14）+ z12 DEM':'全湖 z13/z14 离线马赛克 + z12 Terrarium DEM'}</b></span>
+      <span>底图：<b>{satMode==='hybrid'?'智能融合（总览 EOx 无云 + 近岸 Esri z19）+ 无缝 DEM':satMode==='hd'?'高清 Esri z19 + 无缝 DEM':'全湖 z13/z14 无云马赛克 + 无缝 DEM'}</b></span>
     </div>
     {picked&&<div className="dc-obs-inspector" role="region" aria-label="格网实测读取">
       <header><strong>{picked.id} · {picked.sector}</strong><button type="button" aria-label="关闭格网详情" style={{padding:'2px 6px',minHeight:'26px'}} onClick={()=>setPicked(null)}><X size={14}/></button></header>
