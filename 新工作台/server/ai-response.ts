@@ -74,7 +74,7 @@ export function modelData(input:AIRequest){
   const {task,model,includeUsage,protocol,...data}=input
   if(input.task==='language-review')return {evidence:input.evidence,segments:quoteSlots(input.sentence)}
   if(input.task==='assistant-answer'&&protocol===3){
-    if(withheld(input.question))return {question:input.question,facts:[]}
+    if(withheld(input.question))return {question:input.question,facts:[],context:'范围、证据或所指对象不足，只能空选。'}
     return {question:input.question,facts:answerFacts(input.evidence).map(({key,text})=>({key,text}))}
   }
   if(input.task==='review-sentence'&&protocol===3){

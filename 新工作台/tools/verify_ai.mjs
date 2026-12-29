@@ -155,8 +155,8 @@ try{
     let tries=0
     globalThis.fetch=async(_,options)=>{
       const {messages,max_tokens}=JSON.parse(options.body)
-      assert.deepEqual(JSON.parse(messages[1].content),{question:q,facts:[]})
-      assert.equal(max_tokens,64)
+      assert.deepEqual(JSON.parse(messages[1].content),modelData(input))
+      assert.equal(max_tokens,600)
       tries++
       return Response.json({choices:[{finish_reason:'stop',message:{content:'{"select":["E1.1"]}'}}]})
     }
