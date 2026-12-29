@@ -1,11 +1,14 @@
 import { addProtocol } from 'maplibre-gl'
 import manifest from '../public/nearby/v1/manifest.json'
+import basinScene from '../public/nearby/v1/basin-scene.json'
 import { createTileCache } from './basin-tile-cache'
 
 export const nearbyPackages=manifest.packages
 export const nearbyVersion=manifest.version
+export const dianchiBasinScene=basinScene
 export const nearbyAsset=(file:string)=>{
-  const hash=nearbyPackages.flatMap(item=>[item.imagery,item.elevation]).find(asset=>asset.file===file)?.sha256
+  const all=[...nearbyPackages.flatMap(item=>[item.imagery,item.elevation]),basinScene.imagery,basinScene.elevation]
+  const hash=all.find(asset=>asset.file===file)?.sha256
   return new URL('nearby/v1/'+file+'?v='+(hash ?? nearbyVersion),new URL(import.meta.env.BASE_URL,window.location.href)).href
 }
 export const nearbyAt=(lon:number,lat:number)=>nearbyPackages.find(item=>{
@@ -13,8 +16,8 @@ export const nearbyAt=(lon:number,lat:number)=>nearbyPackages.find(item=>{
   return lon>=w && lon<=e && lat>=s && lat<=n
 })
 
-const readTile=createTileCache(4*1024*1024)
-const readAsset=createTileCache(4*1024*1024,6)
+const readTile=createTileCache(6*1024*1024)
+const readAsset=createTileCache(8*1024*1024,12)
 function loadAsset(asset:{file:string;sha256:string},signal:AbortSignal) {
   return readAsset(asset.sha256,signal,async sharedSignal=>{
     const response=await fetch(nearbyAsset(asset.file),{signal:sharedSignal})
@@ -32,10 +35,13 @@ export function nearbyProtocol() {
   installed=true
   addProtocol('jinsha-nearby',async(request,controller)=>{
     const match=/^jinsha-nearby:\/\/([a-z]+)\/(\d+)\/(\d+)\/(\d+)$/.exec(request.url)
-    const item=nearbyPackages.find(row=>row.id===match?.[1])
+    const id=match?.[1]
+    const item=id==='basin'?{id:'basin',elevation:basinScene.elevation}:nearbyPackages.find(row=>row.id===id)
     if(!match || !item)throw new Error('未登记的近景高程')
-    const [,id,zz,xx,yy]=match,z=Number(zz),x=Number(xx),y=Number(yy),asset=item.elevation
-    if(z!==asset.zoom || x<asset.x || x>=asset.x+asset.count || y<asset.y || y>=asset.y+asset.count)throw new Error('近景高程范围外')
+    const z=Number(match[2]),x=Number(match[3]),y=Number(match[4])
+    const asset=item.elevation as typeof basinScene.elevation & {countY?:number}
+    const countY=asset.countY ?? asset.count
+    if(z!==asset.zoom || x<asset.x || x>=asset.x+asset.count || y<asset.y || y>=asset.y+countY)throw new Error('近景高程范围外')
     const tile=await readTile(`${asset.sha256}/${id}/${z}/${x}/${y}`,controller.signal,async signal=>{
       const bitmap=await createImageBitmap(await loadAsset(asset,signal),{colorSpaceConversion:'none'})
       try {
@@ -53,4 +59,9 @@ export async function prefetchNearby(lon:number,lat:number,zoom:number,signal:Ab
   const item=nearbyAt(lon,lat)
   if(!item)return
   await Promise.all([item.imagery,...(zoom>=12?[item.elevation]:[])].map(asset=>loadAsset(asset,signal)))
+}
+
+export async function prefetchBasinScene(signal:AbortSignal) {
+  const core=[basinScene.imagery,basinScene.elevation,...nearbyPackages.flatMap(item=>[item.imagery,item.elevation])]
+  await Promise.all(core.map(asset=>loadAsset(asset,signal)))
 }

@@ -94,6 +94,12 @@ if(values.dianchi){
   for(const site of manifest.packages){
     for(const asset of [site.imagery,site.elevation])await copyAsset(nearby,asset.file,asset.sha256)
   }
+  const basinScenePath=join(assets,nearby,'basin-scene.json')
+  if(await exists(basinScenePath)){
+    const basinScene=await readJson(basinScenePath)
+    await copyAsset(nearby,'basin-scene.json')
+    for(const asset of [basinScene.imagery,basinScene.elevation])await copyAsset(nearby,asset.file,asset.sha256)
+  }
   for(const {result} of remote.areas){
     if(!/^[0-9a-f-]+$/.test(result.artifactId))throw new Error('成果编号无效')
     for(const [file,meta] of Object.entries(result.files))await copyAsset('remote-sensing/'+result.artifactId,file,meta.sha256)

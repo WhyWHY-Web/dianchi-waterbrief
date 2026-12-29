@@ -1,0 +1,42 @@
+{
+  "version": "dianchi-basin-v1",
+  "preparedAt": "2026-12-29T10:45:51.357794+00:00",
+  "crs": "EPSG:3857; bounds and camera in EPSG:4326",
+  "imagery": {
+    "file": "dianchi-lake-imagery.webp",
+    "zoom": 13,
+    "x": 6427,
+    "y": 3506,
+    "count": 10,
+    "countY": 10,
+    "bounds": [
+      102.4365234375,
+      24.68695241199915,
+      102.8759765625,
+      25.08559889706476
+    ],
+    "sha256": "62aa94a1151c64a0a2298b1811e69b793d7118849125ce109aed173d9a13084a",
+    "bytes": 2201774,
+    "attribution": "EOxCloudless 2024 (Contains modified Copernicus Sentinel data)",
+    "license": "CC BY-NC-SA 4.0",
+    "sourcesCount": 100
+  },
+  "elevation": {
+    "file": "dianchi-lake-elevation.png",
+    "zoom": 12,
+    "x": 3213,
+    "y": 1753,
+    "count": 6,
+    "countY": 6,
+    "bounds": [
+      102.392578125,
+      24.607069137709686,
+      102.919921875,
+      25.08559889706476
+    ],
+    "sha256": "06c3a3b34d92c1100e67a5d79a7c5d0142d12834f117b142eb3c95859279fa22",
+    "bytes": 1400833,
+    "attribution": "Mapzen Terrarium / SRTM",
+    "sourcesCount": 36
+  }
+}
