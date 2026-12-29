@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T15:08:34.200Z",
+  "generatedAt": "2026-12-29T01:30:34.571Z",
   "runId": "7eef9ecea71f05118c6e3fcccfcb3de9",
   "sourceVersion": "ba86f8b62c94b591265b506addf50981253bfacc162d21f0a8711f14650a4229",
   "sample": false,
@@ -47,8 +47,8 @@
     {
       "arm": "model",
       "sentences": 18,
-      "exact": 8,
-      "callsOk": 17,
+      "exact": 9,
+      "callsOk": 18,
       "hits": 6,
       "expected": 18,
       "predicted": 7,
@@ -59,7 +59,7 @@
       "implicitHits": 3,
       "implicitExpected": 10,
       "traceable": 5,
-      "withRewrite": 7,
+      "withRewrite": 6,
       "outside": 0
     },
     {
@@ -84,7 +84,7 @@
       "arm": "hybrid",
       "sentences": 18,
       "exact": 18,
-      "callsOk": 16,
+      "callsOk": 18,
       "hits": 18,
       "expected": 18,
       "predicted": 18,
@@ -691,7 +691,7 @@
         "missing": [],
         "quotes": 1,
         "exact": true,
-        "rewrite": "首次消退达线表明水华有所缓解，但不能确认水华已彻底根治。",
+        "rewrite": "首次消退达线表明水华暂时减弱，但不能确认水华已彻底根治。",
         "outside": [],
         "status": 200,
         "responseOk": true,
@@ -798,21 +798,12 @@
         "status": 200,
         "attempts": 1,
         "responseOk": true,
-        "proposedRisks": [
-          {
-            "code": "scope",
-            "quote": "雨季云遮缺测的地方全都没有水华"
-          },
-          {
-            "code": "missing",
-            "quote": "雨季云遮缺测的地方全都没有水华"
-          }
-        ],
+        "proposedRisks": [],
         "risks": [
           {
             "code": "missing",
             "quote": "雨季云遮缺测的地方全都没有水华",
-            "origin": "规则与模型"
+            "origin": "规则"
           }
         ]
       }
@@ -993,7 +984,7 @@
         "missing": [],
         "quotes": 0,
         "exact": true,
-        "rewrite": "监测数据显示，水华在首次消退后未再次出现，但缺乏足够证据支持水华永久消失的结论。",
+        "rewrite": "首达后未再反弹，水华未确认永久消失。",
         "outside": [],
         "status": 200,
         "responseOk": true,
@@ -1036,16 +1027,7 @@
         "status": 200,
         "attempts": 1,
         "responseOk": true,
-        "proposedRisks": [
-          {
-            "code": "scope",
-            "quote": "首达后再未反弹"
-          },
-          {
-            "code": "missing",
-            "quote": "水华已永久消失"
-          }
-        ],
+        "proposedRisks": [],
         "risks": [
           {
             "code": "continuity",
@@ -1138,10 +1120,10 @@
         "exact": true,
         "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
         "outside": [],
-        "status": 504,
+        "status": 200,
         "attempts": 1,
-        "responseOk": false,
-        "proposedRisks": null,
+        "responseOk": true,
+        "proposedRisks": [],
         "risks": []
       }
     },
@@ -1183,10 +1165,10 @@
         "exact": true,
         "rewrite": "草海与外海北岸 2015-01 到 2025-12，281 格、132 期。仅按 FAI 相对高值筛查，231 格首次消退达线，120 格首达后反弹，50 格缺测未定，不能确认水华发生或消失。不以表层变化认定水质达标或单项治理成效。",
         "outside": [],
-        "status": 504,
+        "status": 200,
         "attempts": 1,
-        "responseOk": false,
-        "proposedRisks": null,
+        "responseOk": true,
+        "proposedRisks": [],
         "risks": []
       }
     },
@@ -1202,7 +1184,7 @@
         "missing": [],
         "quotes": 0,
         "exact": true,
-        "rewrite": "局部观测数据不能代表全湖水质状况。",
+        "rewrite": "",
         "outside": [],
         "status": 200,
         "responseOk": true,
@@ -1251,11 +1233,11 @@
         "extra": [],
         "missing": [],
         "quotes": 0,
-        "exact": false,
+        "exact": true,
         "rewrite": "",
         "outside": [],
-        "status": 0,
-        "responseOk": false,
+        "status": 200,
+        "responseOk": true,
         "risks": []
       },
       "rules": {
@@ -1343,6 +1325,10 @@
         "proposedRisks": [
           {
             "code": "scope",
+            "quote": "断面总磷缺测时应另查原始月报"
+          },
+          {
+            "code": "missing",
             "quote": "断面总磷缺测时应另查原始月报"
           }
         ],
