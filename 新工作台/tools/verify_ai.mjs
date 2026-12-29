@@ -74,6 +74,8 @@ assert.equal((await invoke(assistant,site+'.invalid')).status,403)
 assert.equal((await worker.fetch(new Request('https://worker.example/',{method:'OPTIONS',headers:{Origin:site}}),env)).headers.get('Access-Control-Allow-Origin'),site)
 const preflight=await worker.fetch(new Request('https://worker.example/',{method:'OPTIONS',headers:{Origin:origin}}),env)
 assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),origin)
+assert.equal(preflight.headers.get('Access-Control-Max-Age'),'600')
+assert.equal(preflight.headers.get('Vary'),'Origin')
 for(const host of ['127.0.0.1','localhost']){
   for(const port of [8732,8761]){
     const native='http://'+host+':'+port
@@ -85,6 +87,7 @@ for(const host of ['127.0.0.1','localhost']){
 for(const source of ['http://127.0.0.1:8731','http://localhost:8762','http://localhost.example:8732','null']){
   const reply=await worker.fetch(new Request('https://worker.example/',{method:'OPTIONS',headers:{Origin:source}}),env)
   assert.equal(reply.status,403)
+  assert.ok(!reply.headers.has('Access-Control-Max-Age'))
   assert.ok(!reply.headers.has('Access-Control-Allow-Origin'))
 }
 assert.equal((await invoke(assistant,origin,{...env,AI_LIMIT:{limit:async()=>({success:false})}})).status,429)
@@ -158,6 +161,8 @@ try{
   }
   const repaired=await invoke({...assistant,includeUsage:true})
   assert.equal(repaired.status,200)
+  assert.equal(repaired.headers.get('Cache-Control'),'no-store')
+  assert.ok(!repaired.headers.has('Access-Control-Max-Age'))
   assert.equal(repaired.headers.get('X-Jinsha-Attempts'),'2')
   assert.equal(payloads.length,2)
   assert.match(payloads[1].messages[0].content,/更正上一轮.*key/)

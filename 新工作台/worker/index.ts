@@ -41,7 +41,9 @@ export default {
       {error:stage,status,code:code&&/^\d{3,6}$/.test(code)?code:undefined},
       {status:['incomplete','invalid-json','validation'].includes(stage)?422:stage==='timeout'?504:502,headers:responseHeaders()})
     if(new URL(request.url).pathname!=='/')return fail(404)
-    if(request.method==='OPTIONS')return fail(204)
+    // Cache only successful preflight permissions. Each POST still checks
+    // the origin, rate limit and payload, and its response remains no-store.
+    if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,'Access-Control-Max-Age':'600'}})
     if(request.method!=='POST')return fail(405)
     if(request.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')return fail(415)
     if(!env.JINSHA_ZHIPU_API_KEY?.trim())return fail(503)
