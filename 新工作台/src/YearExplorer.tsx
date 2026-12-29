@@ -307,7 +307,7 @@ function mean(values:(number|null|undefined)[]){
   const valid=values.filter((v):v is number=>typeof v==='number'&&Number.isFinite(v))
   return valid.length?valid.reduce((sum,x)=>sum+x,0)/valid.length:null
 }
-export function LakeYears({lake,station,onStation,years,onBack,onInspectCell}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void;onBack?:()=>void;onInspectCell?:(cellId:string,frameIndex:number)=>void}){
+export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,theme='dark'}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void;onBack?:()=>void;onInspectCell?:(cellId:string,frameIndex:number)=>void;theme?:'dark'|'light'}){
   const shore=useLake('shore')
   const water=useRecovery<{records?:Monthly[];lakeReports?:LakeReport[]}>('/api/water-quality')
   const climate=useRecovery<{source?:string;years?:Era5Year[]}>('/api/dianchi-climate')
@@ -398,7 +398,7 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell}:{y
         <small style={{margin:0,color:'var(--ui-ink-2)'}}>{base} 与 {year} 年岸带同格同月对比 · {common.length?common.length+' 对，NDVI 均值 '+mean(common.map(r=>r[0]))?.toFixed(5)+' → '+mean(common.map(r=>r[1]))?.toFixed(5):'所选河道缺少对应岸带格网，请选盘龙江、斗南湿地或捞鱼河。'}</small>
       </div>
       <Suspense fallback={<div className="dc-trends"><section className="dc-paper"><svg viewBox="0 0 1 1" style={{height:220}}/></section><section className="dc-paper"><svg viewBox="0 0 1 1" style={{height:220}}/></section><section className="dc-paper"><svg viewBox="0 0 1 1" style={{height:220}}/></section><section className="dc-paper"><svg viewBox="0 0 1 1" style={{height:220}}/></section></div>}>
-        <LakeCharts year={year} base={base} faiAnnual={faiAnnual} ndviAnnual={ndviAnnual} precipAnnual={precipAnnual} lakeReports={lakeReports} onSelectYear={setYear}/>
+        <LakeCharts theme={theme} year={year} base={base} faiAnnual={faiAnnual} ndviAnnual={ndviAnnual} precipAnnual={precipAnnual} lakeReports={lakeReports} onSelectYear={setYear}/>
       </Suspense>
       <details className="dc-paper"><summary>查看 {year} 年断面月报与来源</summary>
         {lakeReports.filter(r=>r.month.startsWith(String(year))).map(r=><p key={r.month}>{r.month} 湖体月报　全湖 {r.conditions['全湖']}　外海 {r.conditions['外海']}　草海 {r.conditions['草海']}　{r.trophic}　<a href={r.sourceUrl} target="_blank" rel="noreferrer">生态环境部原件 PDF（{r.publishedAt}）</a></p>)}

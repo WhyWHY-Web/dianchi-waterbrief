@@ -1,5 +1,5 @@
 {
-  "gitCommit": "56632d5e6875a36c10df07dca039d6f7aeb7f109",
+  "gitCommit": "d3c9e73573f3b9718ab31f7284f53ee8ed91e74a",
   "viewports": {
     "1440x900": {
       "h1Size": 48,
@@ -86,6 +86,11 @@
     "390x844": true,
     "360x800": true
   },
+  "tab0TrimmedPayloadVerified": true,
+  "lightThemeWcagVerified": true,
+  "longBriefSplitVerified": true,
+  "tab3ForestLeaksZero": true,
+  "cell3DInspectorVerified": true,
   "paginationSearchVerified": true,
   "practicalActionsVerified": true,
   "strangerChaosVerified": true,

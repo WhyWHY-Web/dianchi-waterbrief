@@ -111,6 +111,26 @@ function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:b
   </section>
 }
 
+function splitLongBrief(raw:string,maxLen=600){
+  const text=raw.replace(/\r\n/g,'\n').trim()
+  if(text.length<=maxLen)return [text]
+  const units=text.split(/(?<=[。！？!?；;\n])/).map(s=>s.trim()).filter(Boolean)
+  const out:string[]=[]
+  let buf=''
+  for(const u of units){
+    if(u.length>maxLen){
+      if(buf){out.push(buf);buf=''}
+      for(let i=0;i<u.length;i+=maxLen)out.push(u.slice(i,i+maxLen))
+      continue
+    }
+    const candidate=buf?(buf.endsWith('\n')?buf+u:buf+u):u
+    if(candidate.length<=maxLen)buf=candidate
+    else{out.push(buf);buf=u}
+  }
+  if(buf)out.push(buf)
+  return out.length?out:[text.slice(0,maxLen)]
+}
+
 function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,canAdjust,onAdjust}:{cx:Context;row:ClaimRow;parts:ClaimRow[];sentence:string;reviewer:string;pending?:boolean;save:(row:ClaimRow)=>void;edit:()=>void;discard?:()=>void;canAdjust?:boolean;onAdjust?:(patch:Partial<StructuredClaim>)=>void}){
   const [name,setName]=useState(()=>row.reviewer||reviewer||storedReviewer())
   const nameInput=useRef<HTMLInputElement>(null)
@@ -138,20 +158,33 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
   const missingFields=[!name.trim()?'填写复核人':'',decision==='待审'?'选择裁决':'',decision==='修改'&&!replacement.trim()?'填写修订句':'',!reason.trim()?'填写裁决理由':''].filter(Boolean)
   const quickAdopt=()=>{
     if(saved||blocked)return
+    const nextReason=reason.trim()||'已核对逐期格网读数与缺测记录，按证据口径采纳改写建议。'
+    if(name.trim()){
+      const useAiChoice=Boolean(canAdopt&&(useAI||!row.suggestion))
+      rememberReviewer(name)
+      save({...row,...(ai?{ai:{...ai,accepted:useAiChoice}}:{}),decision:'接受建议',reason:nextReason,reviewer:name.trim(),replacement:'',decidedAt:new Date().toISOString()})
+      return
+    }
     edit()
     if(canAdopt&&!row.suggestion)chooseAI(true)
     setDecision('接受建议')
-    if(!reason.trim())setReason('已核对逐期格网读数与缺测记录，按证据口径采纳改写建议。')
+    if(!reason.trim())setReason(nextReason)
     setRulingOpen(true)
-    if(!name.trim())requestAnimationFrame(()=>nameInput.current?.focus())
+    requestAnimationFrame(()=>nameInput.current?.focus())
   }
   const quickKeep=()=>{
     if(saved||blocked||row.verdict!=='支持')return
+    const nextReason=reason.trim()||'已核对逐期格网读数与范围，原句与证据一致，予以保留。'
+    if(name.trim()){
+      rememberReviewer(name)
+      save({...row,decision:'保留原句',reason:nextReason,reviewer:name.trim(),replacement:'',decidedAt:new Date().toISOString()})
+      return
+    }
     edit()
     setDecision('保留原句')
-    if(!reason.trim())setReason('已核对逐期格网读数与范围，原句与证据一致，予以保留。')
+    if(!reason.trim())setReason(nextReason)
     setRulingOpen(true)
-    if(!name.trim())requestAnimationFrame(()=>nameInput.current?.focus())
+    requestAnimationFrame(()=>nameInput.current?.focus())
   }
   return <form onChange={edit} onSubmit={e=>{
     e.preventDefault()
@@ -184,8 +217,8 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
     {!finding&&pending&&!ai&&<div aria-live="polite" className="claim-ai-box claim-ai-pending">
       <small>正在进行 AI 语义复核，可继续核对下方证据</small>
     </div>}
-    {!saved&&!blocked&&(row.suggestion||canAdopt)&&<button type="button" className="claim-quick-adopt" onClick={quickAdopt}>一键采纳建议并填理由</button>}
-    {!saved&&!blocked&&row.verdict==='支持'&&!row.suggestion&&!canAdopt&&<button type="button" className="claim-quick-adopt" onClick={quickKeep}>确认无误并保留</button>}
+    {!saved&&!blocked&&(row.suggestion||canAdopt)&&<button type="button" className="claim-quick-adopt" onClick={quickAdopt}>{name.trim()?'一键采纳并保存本句':'一键采纳建议并填理由'}</button>}
+    {!saved&&!blocked&&row.verdict==='支持'&&!row.suggestion&&!canAdopt&&<button type="button" className="claim-quick-adopt" onClick={quickKeep}>{name.trim()?'确认无误并保存本句':'确认无误并保留'}</button>}
     <details className="claim-ruling-box" open={saved||Boolean(discard)||rulingOpen||undefined}>
       <summary>人工裁决与留痕 · {row.decidedAt?'已记录（'+row.decision+'）':'展开填写或确认保存'}</summary>
       <div className="claim-ruling-inner">
@@ -244,6 +277,8 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [pending,setPending]=useState(false)
   const [langStatus,setLangStatus]=useState<LanguageStatus>({pending:false,succeeded:false,failed:false,extraCount:0,model:''})
   const [copiedKey,setCopiedKey]=useState('')
+  const [segments,setSegments]=useState<string[]>([])
+  const [segIdx,setSegIdx]=useState(0)
   useEffect(()=>{onChecking?.(pending);return ()=>onChecking?.(false)},[pending,onChecking])
   const cloudAvailable=isAiConfigured()
   const [cloudPref,setCloudPref]=useState(false)
@@ -280,7 +315,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const message=dirty&&selected?'第 '+selected.sentence+' 句的复核意见尚未保存':''
   useEffect(()=>onPending?.(message),[message,onPending])
   useEffect(()=>{
-    setIndex(0);setPending(false);setNotice('');setLiveSentCount(0);setLangStatus({pending:false,succeeded:false,failed:false,extraCount:0,model:''})
+    setIndex(0);setPending(false);setNotice('');setLiveSentCount(0);setLangStatus({pending:false,succeeded:false,failed:false,extraCount:0,model:''});setSegments([]);setSegIdx(0)
     return ()=>{generation.current++;active.current?.abort()}
   },[cx.selection])
   useEffect(()=>{
@@ -533,6 +568,18 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     ? ['滇池水华简报核查对照清单（'+cx.info.name+' · '+cx.info.event.start+' 至 '+cx.info.event.end+'）',
         ...rows.map(r=>`${r.sentence}. [${r.verdict}/${r.decision}] 原句：${r.text}${r.replacement||r.suggestion?'\n   建议：'+(r.replacement||r.suggestion):''}\n   证据：${r.refs.length?r.refs.length+' 条逐期格网':'批次级 '+cx.visible.length+' 格 × '+cx.info.frames.length+' 月'}${r.reason?'\n   裁决理由：'+r.reason:''}`)].join('\n\n')
     : ''
+  function loadIncomingText(raw:string,sourceLabel:string){
+    const trimmed=raw.replace(/\r\n/g,'\n').trim()
+    if(!trimmed){setNotice(sourceLabel+'为空，未导入。');return}
+    if(trimmed.length<=600){
+      setSegments([]);setSegIdx(0);edit(trimmed)
+      return
+    }
+    const parts=splitLongBrief(trimmed,600)
+    setSegments(parts);setSegIdx(0)
+    edit(parts[0])
+    setNotice(`长简报（${trimmed.length} 字）已自动分为 ${parts.length} 段（每段 ≤ 600 字），当前显示第 1 段，可按段依次核查。`)
+  }
   const locate=(cell:string,frame:number)=>cx.change({cell,frame})
   const reviewedDone=rows.filter(r=>r.decidedAt).length
   const statusLine=dirty?message+'，请先保存或放弃更改。':notice||(aiSucceeded?'':meta.notice)
@@ -562,28 +609,34 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
             {!hasRuling&&!issued&&<label className="claim-import-btn">导入 .txt/.md<input type="file" accept=".txt,.md,text/plain,text/markdown" disabled={dirty||revising} onChange={async e=>{
               const file=e.target.files?.[0];e.target.value=''
               if(!file)return
-              try{
-                const raw=(await file.text()).replace(/\r\n/g,'\n').trim()
-                if(!raw){setNotice('所选文件为空，未导入。');return}
-                edit(raw.slice(0,600))
-                if(raw.length>600)setNotice('文件超过 600 字，已截取前 600 字（每次核查最多 600 字）。')
-              }catch{setNotice('文件读取失败，请确认使用 UTF-8 编码的 .txt 或 .md 文件。')}
+              try{loadIncomingText(await file.text(),'所选文件')}
+              catch{setNotice('文件读取失败，请确认使用 UTF-8 编码的 .txt 或 .md 文件。')}
             }}/></label>}
           </span>
         </div>
-        <textarea aria-label="待审原文" rows={3} maxLength={600} value={draft} readOnly={hasRuling} disabled={dirty||revising} placeholder="粘贴一段脱敏初稿，或点击右上方导入 .txt/.md"
+        {segments.length>1&&<div className="claim-seg-bar" role="group" aria-label="长简报分段切换">
+          <small>长文分 {segments.length} 段（每段 ≤600 字）：</small>
+          {segments.map((seg,idx)=><button type="button" key={idx} aria-pressed={segIdx===idx} disabled={anyPending||dirty||revising||hasRuling} onClick={()=>{setSegIdx(idx);edit(seg)}}>第 {idx+1} 段</button>)}
+          <button type="button" disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0)}}>收起分段</button>
+        </div>}
+        <textarea aria-label="待审原文" rows={3} maxLength={600} value={draft} readOnly={hasRuling} disabled={dirty||revising} placeholder="粘贴一段脱敏初稿（超 600 字将自动分段），或导入 .txt/.md"
+          onPaste={e=>{
+            if(hasRuling||dirty||revising||issued)return
+            const pasted=e.clipboardData.getData('text/plain')
+            if(pasted.trim().length>600){e.preventDefault();loadIncomingText(pasted,'粘贴文本')}
+          }}
           onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!anyPending&&!dirty&&!hasRuling&&!revising){e.preventDefault();void run()}}}
           onChange={e=>edit(e.target.value)}/>
         {piiHint(draft)&&<small role="alert" className="claim-issue">{piiHint(draft)}</small>}
         {hasRuling?<><small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
           <button type="button" onClick={()=>void revise()} disabled={revisionLocked||anyPending||dirty||revising}>归档并另起审稿修订</button></>:
-          <><small>每次一段，最多 600 字。修改后请重新核查。</small>
+          <><small>每次一段，最多 600 字；超过自动分段。修改后请重新核查。</small>
           <div className="claim-samples" role="group" aria-label="公开构造测试样句">
-            <button type="button" disabled={anyPending||dirty||revising} onClick={()=>edit('草海水华暂时消退说明滇池水质已稳定达标。云遮缺测说明没有水华。斗南湿地复绿证明全流域都改善了。水华减少完全是补水工程的功劳。')}>四处越界 · 构造简报</button>
-            {examples.basic.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={anyPending||dirty||revising} onClick={()=>edit(s.text)}>{s.label}</button>)}
+            <button type="button" disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit('草海水华暂时消退说明滇池水质已稳定达标。云遮缺测说明没有水华。斗南湿地复绿证明全流域都改善了。水华减少完全是补水工程的功劳。')}}>四处越界 · 构造简报</button>
+            {examples.basic.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit(s.text)}}>{s.label}</button>)}
           </div>
           <details className="claim-more-examples"><summary>政务与口语示例</summary>
-            {examples.prose.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={anyPending||dirty||revising} onClick={()=>edit(s.text)}>{s.label}</button>)}
+            {examples.prose.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit(s.text)}}>{s.label}</button>)}
           </details></>}
         <div className="claim-ai-panel">
           <div className="claim-ai-controls">

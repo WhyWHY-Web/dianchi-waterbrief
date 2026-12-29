@@ -24,6 +24,8 @@
 .claim-result-actions button{width:auto;min-height:36px;padding:6px 12px;font-size:.9em}
 .claim-draft-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .claim-draft-tools{display:inline-flex;align-items:center;gap:8px}
+.claim-seg-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;border-radius:8px;background:var(--ui-soft);border:1px solid var(--ui-line)}
+.claim-seg-bar button{width:auto;min-height:28px!important;padding:2px 9px!important;font-size:12px!important}
 .claim-import-btn{position:relative;display:inline-flex!important;align-items:center;padding:3px 10px;border:1px solid var(--ui-edge);border-radius:6px;background:var(--ui-soft);font-size:12.5px!important;cursor:pointer;color:var(--ui-accent)}
 .claim-import-btn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%!important;min-height:0!important;margin:0!important}
 .claim-ref-search{min-height:34px!important;font-size:12.5px!important;padding:5px 10px!important}

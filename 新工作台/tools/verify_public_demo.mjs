@@ -52,6 +52,11 @@ const report = {
   gitCommit: release.gitCommit,
   viewports: {},
   mobileNoWrapVerified: {},
+  tab0TrimmedPayloadVerified: false,
+  lightThemeWcagVerified: false,
+  longBriefSplitVerified: false,
+  tab3ForestLeaksZero: false,
+  cell3DInspectorVerified: false,
   paginationSearchVerified: false,
   practicalActionsVerified: false,
   strangerChaosVerified: false,
@@ -81,6 +86,12 @@ try {
       page.setDefaultTimeout(15000)
       const pageErrors = []
       let expectMock502 = false
+      let requestedBasinWebpOnTab0 = false
+      page.on('request', req => {
+        if (width === 1440 && req.url().includes('dianchi-lake-imagery.webp') && new URL(page.url()).searchParams.get('pane') !== 'years') {
+          requestedBasinWebpOnTab0 = true
+        }
+      })
       page.on('pageerror', e => pageErrors.push('pageerror: ' + e.message))
       page.on('console', m => {
         if (m.type() === 'error') {
@@ -226,6 +237,57 @@ try {
       if (width !== 360) await page.screenshot({ path: join(shotDir, `tab0-home-${width}x${height}.png`) })
 
       if (width === 1440) {
+        assert.equal(requestedBasinWebpOnTab0, false, 'Tab 0 首屏不得加载 2.15 MB dianchi-lake-imagery.webp')
+        report.tab0TrimmedPayloadVerified = true
+
+        // Verify Light Theme toggle + WCAG AA >= 4.5:1 contrast + screenshot
+        await page.getByRole('button', { name: '切换浅色纸面' }).click()
+        await page.waitForTimeout(200)
+        assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light')
+        const lightContrast = await page.evaluate(() => {
+          function parseRgb(str) {
+            const m = str && str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/)
+            if (!m) return null
+            return { r: +m[1], g: +m[2], b: +m[3], a: m[4] == null ? 1 : +m[4] }
+          }
+          function lum(c) {
+            const ch = [c.r, c.g, c.b].map(v => {
+              const x = v / 255
+              return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)
+            })
+            return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+          }
+          function cr(a, b) { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05) }
+          function bgOf(el) {
+            let cur = el
+            while (cur) { const c = parseRgb(getComputedStyle(cur).backgroundColor); if (c && c.a > 0.85) return c; cur = cur.parentElement }
+            return { r: 243, g: 247, b: 246, a: 1 }
+          }
+          const low = []
+          const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+          let n
+          while ((n = w.nextNode())) {
+            if (!n.nodeValue || !n.nodeValue.trim()) continue
+            const el = n.parentElement
+            if (!el || el.closest('svg') || el.closest('.maplibregl-ctrl-attrib')) continue
+            const r = el.getBoundingClientRect()
+            if (r.width === 0 || r.height === 0) continue
+            const st = getComputedStyle(el)
+            if (st.visibility === 'hidden' || st.display === 'none') continue
+            const fg = parseRgb(st.color), bg = bgOf(el)
+            if (fg && fg.a > 0.8 && !el.closest('del')) {
+              const ratio = cr(fg, bg)
+              if (ratio < 4.5) low.push({ text: n.nodeValue.trim().slice(0, 24), ratio: Number(ratio.toFixed(2)) })
+            }
+          }
+          return low
+        })
+        assert.equal(lightContrast.length, 0, `浅色主题存在低对比度文本: ${JSON.stringify(lightContrast.slice(0, 5))}`)
+        report.lightThemeWcagVerified = true
+        await page.screenshot({ path: join(shotDir, 'tab0-home-light-1440x900.png') })
+        await page.getByRole('button', { name: '切换深岩暗色' }).click()
+        await page.waitForTimeout(150)
+
         // Test CTA focus jump + scrolled workspace screenshot
         await page.locator('.dc-hero-primary').click()
         await page.waitForTimeout(300)
@@ -267,6 +329,8 @@ try {
         assert.ok(tab3DefaultText.includes('示例台账 · 3 条已复核'), 'Tab 3 应展示示例台账 · 3 条已复核')
         assert.ok(tab3DefaultText.includes('V1 · 待签发'), 'Tab 3 标题应展示 V1 · 待签发')
         assert.equal(tab3DefaultText.includes('7/13'), false, 'Tab 3 默认展开态不得露出 Holdout 7/13')
+        assert.equal(/降水网格\s*#-1|同林型|MODIS|≥\s*−\s*首达/.test(tab3DefaultText), false, 'Tab 3 存在金沙江林地遗留字样')
+        report.tab3ForestLeaksZero = true
         assert.equal(forbiddenText.test(tab3DefaultText), false, 'Tab 3 含禁用自曝文案')
         await page.screenshot({ path: join(shotDir, 'tab3-audit-1440x900.png') })
         await page.locator('.audit-appendix > summary').click()
@@ -418,6 +482,19 @@ try {
         assert.equal(after502Text.includes('输出未通过证据校验'), false)
         expectMock502 = false
 
+        // Long brief >600 chars auto-split verification + check Segment 2
+        await aiPage.getByRole('button', { name: '从空白开始' }).click()
+        const longSample = '草海水华暂时消退说明滇池水质已稳定达标。'.repeat(22) + '云遮缺测说明没有水华。'.repeat(22)
+        await aiPage.locator('textarea[aria-label="待审原文"]').evaluate((el, txt) => {
+          const dt = new DataTransfer()
+          dt.setData('text/plain', txt)
+          el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+        }, longSample)
+        await aiPage.getByRole('button', { name: '第 2 段' }).click()
+        await aiPage.getByRole('button', { name: '逐句核查' }).click()
+        await aiPage.locator('.claim-parts button').first().waitFor()
+        report.longBriefSplitVerified = true
+
         // "Stranger random-click" chaos regression
         await aiPage.getByRole('button', { name: '从空白开始' }).click()
         await aiPage.locator('.dc-hero-primary').click()
@@ -510,6 +587,26 @@ try {
     await page.waitForLoadState('networkidle')
     await page.waitForTimeout(1500)
     await page.screenshot({ path: join(shotDir, 'tab1-extrude-1440x900.png') })
+
+    // Verify 3D cell click inspector on Haigeng north water cells
+    await page.getByRole('button', { name: '3D 柱体' }).click()
+    await page.getByRole('button', { name: '海埂北岸' }).click()
+    await page.waitForLoadState('networkidle')
+    await page.waitForTimeout(1200)
+    const box = await page.locator('.dc-obs-canvas').boundingBox()
+    for (const [fx, fy] of [[0.25, 0.75], [0.35, 0.75], [0.25, 0.65]]) {
+      await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy)
+      await page.waitForTimeout(250)
+      if ((await page.locator('.dc-obs-inspector').count()) > 0) break
+    }
+    assert.ok((await page.locator('.dc-obs-inspector').count()) > 0, '点击海埂北岸 3D 水域格网应弹出实测读取卡')
+    const inspBefore = await page.locator('.dc-obs-inspector').innerText()
+    assert.ok(/草海|外海北岸/.test(inspBefore), '格网读取卡应显示中文分区名')
+    await page.getByRole('button', { name: '三维上一期' }).click()
+    await page.waitForTimeout(150)
+    const inspAfter = await page.locator('.dc-obs-inspector').innerText()
+    assert.notEqual(inspAfter, inspBefore, '切换月份时格网实测读取卡应实时更新读数')
+    report.cell3DInspectorVerified = true
   } finally {
     await onlineBrowser.close()
   }

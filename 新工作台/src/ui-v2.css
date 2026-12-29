@@ -38,6 +38,86 @@
   --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+:root[data-ui="v2"][data-theme="light"] {
+  --ui-ground: #f3f7f6;
+  --ui-paper: #ffffff;
+  --ui-soft: #eaf1ef;
+  --ui-deep: #e2ecea;
+  --ui-glass: rgba(12, 22, 28, 0.92);
+
+  --ui-ink: #0f2027;
+  --ui-ink-2: #243b42;
+  --ui-muted: #455f64;
+
+  --ui-line: rgba(15, 32, 39, 0.14);
+  --ui-edge: rgba(15, 32, 39, 0.24);
+  --ui-edge-strong: rgba(15, 32, 39, 0.36);
+
+  --ui-accent: #0f6b62;
+  --ui-action: #0f766e;
+  --ui-action-hover: #0d5c56;
+  --ui-on-accent: #ffffff;
+  --ui-focus: #0f766e;
+  --ui-active: rgba(15, 118, 110, 0.12);
+  --ui-accent-edge: rgba(15, 118, 110, 0.44);
+  --ui-hover: rgba(15, 32, 39, 0.06);
+
+  --ui-blue: #0369a1;
+  --ui-alert: #9a3412;
+  --ui-negative: #b91c1c;
+  --ui-negative-text: #991b1b;
+  --ui-negative-bg: rgba(185, 28, 28, 0.1);
+  --ui-warning: rgba(180, 83, 9, 0.1);
+  --ui-warning-line: rgba(180, 83, 9, 0.38);
+  --ui-shadow: 0 8px 24px rgba(15, 32, 39, 0.1);
+}
+
+:root[data-ui="v2"][data-theme="light"] body:has(.dc-app) {
+  color-scheme: light;
+}
+
+:root[data-ui="v2"][data-theme="light"] .dc-app {
+  background: var(--ui-ground);
+}
+
+:root[data-ui="v2"][data-theme="light"] :is(.dc-map-overlay-bar, .dc-map-scale, .dc-rs-viewport, .dc-obs-stage) {
+  --ui-ink: #eef5f4;
+  --ui-ink-2: #c6d8d5;
+  --ui-muted: #98b5b2;
+  --ui-accent: #38d9b8;
+  --ui-deep: #0d171d;
+  --ui-paper: #111c23;
+  --ui-line: rgba(196, 222, 218, 0.18);
+  --ui-edge: rgba(196, 222, 218, 0.28);
+  --ui-active: rgba(56, 217, 184, 0.18);
+  --ui-accent-edge: rgba(56, 217, 184, 0.48);
+  color: #eef5f4;
+}
+
+:root[data-ui="v2"][data-theme="light"] .dc-obs-stage button,
+:root[data-ui="v2"][data-theme="light"] .dc-map-overlay-bar button {
+  color: #eef5f4;
+  background: rgba(12, 22, 28, 0.9);
+  border-color: rgba(196, 222, 218, 0.3);
+}
+
+:root[data-ui="v2"][data-theme="light"] .dc-obs-fallback,
+:root[data-ui="v2"][data-theme="light"] .dc-obs-fallback-copy {
+  background: var(--ui-paper);
+  color: #0f2027;
+}
+
+:root[data-ui="v2"][data-theme="light"] .dc-obs-fallback-copy button {
+  color: #0f2027;
+  background: #eaf1ef;
+  border-color: rgba(15, 32, 39, 0.24);
+}
+
+:root[data-ui="v2"][data-theme="light"] .dc-obs-fallback-copy button.claim-action {
+  color: #ffffff;
+  background: #0f766e;
+}
+
 [data-ui="v2"] .dc-app {
   font: 15px/1.62 "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   background: var(--ui-ground);

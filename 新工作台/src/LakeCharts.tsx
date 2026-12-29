@@ -13,24 +13,29 @@ export type LakeReportItem={month:string;publishedAt:string;sourceUrl:string;con
 
 const qualityScore:Record<string,number>={'优':1,'良好':2,'轻度污染':3,'中度污染':4,'重度污染':5}
 const gradeNames:Record<number,string>={1:'优',2:'良好',3:'轻度',4:'中度',5:'重度'}
-const tipBase={
-  backgroundColor:'rgba(9,17,22,0.94)',
-  borderColor:'rgba(56,217,184,0.35)',
-  borderWidth:1,
-  textStyle:{color:'#eaf4f2',fontSize:12.5},
-  confine:true,
-}
-const axisLabel={color:'#98b5b2',fontSize:11.5}
-const splitLine={lineStyle:{color:'rgba(168,212,206,0.10)',type:'dashed' as const}}
 
-export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,lakeReports,onSelectYear}:{
+export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,lakeReports,onSelectYear,theme='dark'}:{
   year:number;base:number
   faiAnnual:FaiPoint[]
   ndviAnnual:NdviPoint[]
   precipAnnual:PrecipPoint[]
   lakeReports:LakeReportItem[]
   onSelectYear:(y:number)=>void
+  theme?:'dark'|'light'
 }){
+  const isLight=theme==='light'
+  const ink=isLight?'#334e54':'#98b5b2'
+  const inkStrong=isLight?'#0f2027':'#c6d8d5'
+  const axisBorder=isLight?'rgba(15,32,39,0.22)':'rgba(168,212,206,0.18)'
+  const tipBase={
+    backgroundColor:isLight?'rgba(255,255,255,0.98)':'rgba(9,17,22,0.94)',
+    borderColor:isLight?'rgba(15,118,110,0.4)':'rgba(56,217,184,0.35)',
+    borderWidth:1,
+    textStyle:{color:isLight?'#0f2027':'#eaf4f2',fontSize:12.5},
+    confine:true,
+  }
+  const axisLabel={color:ink,fontSize:11.5}
+  const splitLine={lineStyle:{color:isLight?'rgba(15,32,39,0.10)':'rgba(168,212,206,0.10)',type:'dashed' as const}}
   const curFai=faiAnnual[year-2015]
   const curNdvi=ndviAnnual[year-2015]
   const curPrecip=precipAnnual[year-2015]
@@ -50,11 +55,11 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         return `<b>${d.year} 年（表层光学筛查）</b><br/>FAI ≥ P80 占比：${d.value!=null?d.value.toFixed(1)+'%':'缺测'}<br/>有效覆盖率：${d.coverage!=null?d.coverage.toFixed(1)+'%':'—'}<br/>超 P80 格期：${d.highCount} / ${d.validCount}`
       },
     },
-    legend:{top:0,left:'center',itemWidth:12,itemHeight:6,textStyle:{color:'#98b5b2',fontSize:11.5}},
-    xAxis:{type:'category',data:faiAnnual.map(d=>String(d.year)),axisLabel,axisLine:{lineStyle:{color:'rgba(168,212,206,0.18)'}},axisTick:{show:false}},
+    legend:{top:0,left:'center',itemWidth:12,itemHeight:6,textStyle:{color:ink,fontSize:11.5}},
+    xAxis:{type:'category',data:faiAnnual.map(d=>String(d.year)),axisLabel,axisLine:{lineStyle:{color:axisBorder}},axisTick:{show:false}},
     yAxis:[
-      {type:'value',name:'%',nameGap:8,nameTextStyle:{color:'#98b5b2',fontSize:11},axisLabel,splitLine,min:0},
-      {type:'value',name:'覆盖%',nameGap:8,nameTextStyle:{color:'#98b5b2',fontSize:11},axisLabel,splitLine:{show:false},min:0,max:100},
+      {type:'value',name:'%',nameGap:8,nameTextStyle:{color:ink,fontSize:11},axisLabel,splitLine,min:0},
+      {type:'value',name:'覆盖%',nameGap:8,nameTextStyle:{color:ink,fontSize:11},axisLabel,splitLine:{show:false},min:0,max:100},
     ],
     series:[
       {
@@ -82,7 +87,7 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         data:faiAnnual.map(d=>d.coverage),
       },
     ],
-  }),[faiAnnual,year])
+  }),[faiAnnual,year,isLight])
 
   const ndviOption=useMemo<EChartsOption>(()=>({
     animationDuration:360,
@@ -98,7 +103,7 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         return `<b>${d.year} 年岸带 NDVI</b><br/>均值：${d.value!=null?d.value.toFixed(5):'该河道无对应岸带格网'}<br/>口径：Sentinel-2 20 m（同像元对照）`
       },
     },
-    xAxis:{type:'category',data:ndviAnnual.map(d=>String(d.year)),axisLabel,axisLine:{lineStyle:{color:'rgba(168,212,206,0.18)'}},axisTick:{show:false}},
+    xAxis:{type:'category',data:ndviAnnual.map(d=>String(d.year)),axisLabel,axisLine:{lineStyle:{color:axisBorder}},axisTick:{show:false}},
     yAxis:{type:'value',axisLabel:{...axisLabel,formatter:(v:number)=>v.toFixed(2)},splitLine,scale:true},
     series:[
       {
@@ -107,14 +112,14 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         smooth:0.28,
         symbol:'circle',
         symbolSize:7,
-        lineStyle:{color:'#38d9b8',width:2.4},
+        lineStyle:{color:isLight?'#0f766e':'#38d9b8',width:2.4},
         areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:'rgba(56,217,184,0.32)'},{offset:1,color:'rgba(56,217,184,0.02)'}]}},
-        itemStyle:{color:(p:{dataIndex:number})=>{const y=ndviAnnual[p.dataIndex]?.year;return y===year?'#f0a34b':y===base?'#58b4e8':'#38d9b8'}},
+        itemStyle:{color:(p:{dataIndex:number})=>{const y=ndviAnnual[p.dataIndex]?.year;return y===year?'#d97706':y===base?'#2563eb':isLight?'#0f766e':'#38d9b8'}},
         data:ndviAnnual.map(d=>d.value),
         markLine:{
           silent:true,
           symbol:'none',
-          label:{color:'#c6d8d5',fontSize:11,formatter:'{b}'},
+          label:{color:inkStrong,fontSize:11,formatter:'{b}'},
           lineStyle:{type:'dashed',width:1.2},
           data:[
             ...(base>=2015&&base<=2025?[{name:`对照 ${base}`,xAxis:String(base),lineStyle:{color:'#58b4e8'}}]:[]),
@@ -123,7 +128,7 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         },
       },
     ],
-  }),[ndviAnnual,year,base])
+  }),[ndviAnnual,year,base,isLight])
 
   const climateOption=useMemo<EChartsOption>(()=>({
     animationDuration:360,
@@ -139,11 +144,11 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         return `<b>${d.year} 年气象对账</b><br/>ERA5-Seamless 降水：${d.value!=null?d.value.toFixed(1)+' mm':'缺测'}<br/>ERA5-Seamless 均温：${d.temp!=null?d.temp.toFixed(2)+' °C':'缺测'}<br/>NOAA 昆明站：${d.ghcn!=null?d.ghcn.toFixed(1)+' mm':'当年非完整年不补'}`
       },
     },
-    legend:{top:0,left:'center',itemWidth:12,itemHeight:6,textStyle:{color:'#98b5b2',fontSize:11.5}},
-    xAxis:{type:'category',data:precipAnnual.map(d=>String(d.year)),axisLabel,axisLine:{lineStyle:{color:'rgba(168,212,206,0.18)'}},axisTick:{show:false}},
+    legend:{top:0,left:'center',itemWidth:12,itemHeight:6,textStyle:{color:ink,fontSize:11.5}},
+    xAxis:{type:'category',data:precipAnnual.map(d=>String(d.year)),axisLabel,axisLine:{lineStyle:{color:axisBorder}},axisTick:{show:false}},
     yAxis:[
-      {type:'value',name:'mm',nameGap:8,nameTextStyle:{color:'#98b5b2',fontSize:11},axisLabel,splitLine,min:0},
-      {type:'value',name:'°C',nameGap:8,nameTextStyle:{color:'#98b5b2',fontSize:11},axisLabel,splitLine:{show:false},scale:true},
+      {type:'value',name:'mm',nameGap:8,nameTextStyle:{color:ink,fontSize:11},axisLabel,splitLine,min:0},
+      {type:'value',name:'°C',nameGap:8,nameTextStyle:{color:ink,fontSize:11},axisLabel,splitLine:{show:false},scale:true},
     ],
     series:[
       {
@@ -174,7 +179,7 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         data:precipAnnual.map(d=>d.ghcn),
       },
     ],
-  }),[precipAnnual,year])
+  }),[precipAnnual,year,isLight])
 
   const meeOption=useMemo<EChartsOption>(()=>({
     animationDuration:360,
@@ -190,8 +195,8 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         return `<b>${r.month} 生态环境部月报</b><br/>全湖：${r.conditions['全湖']} · 外海：${r.conditions['外海']}<br/>草海：${r.conditions['草海']} · 营养状态：${r.trophic}<br/>发布日期：${r.publishedAt}`
       },
     },
-    legend:{top:0,left:'center',itemWidth:12,itemHeight:6,textStyle:{color:'#98b5b2',fontSize:11.5}},
-    xAxis:{type:'category',data:lakeReports.map(r=>r.month),axisLabel:{...axisLabel,formatter:(v:string)=>v.slice(2,7)},axisLine:{lineStyle:{color:'rgba(168,212,206,0.18)'}},axisTick:{show:false}},
+    legend:{top:0,left:'center',itemWidth:12,itemHeight:6,textStyle:{color:ink,fontSize:11.5}},
+    xAxis:{type:'category',data:lakeReports.map(r=>r.month),axisLabel:{...axisLabel,formatter:(v:string)=>v.slice(2,7)},axisLine:{lineStyle:{color:axisBorder}},axisTick:{show:false}},
     yAxis:{type:'value',min:1,max:5,interval:1,axisLabel:{...axisLabel,formatter:(v:number)=>gradeNames[v]??''},splitLine},
     series:[
       {
@@ -200,8 +205,8 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         step:'end',
         symbol:'circle',
         symbolSize:6,
-        lineStyle:{color:'#38d9b8',width:2.3},
-        itemStyle:{color:(p:{dataIndex:number})=>Number(lakeReports[p.dataIndex]?.month.slice(0,4))===year?'#ffd166':'#38d9b8'},
+        lineStyle:{color:isLight?'#0f766e':'#38d9b8',width:2.3},
+        itemStyle:{color:(p:{dataIndex:number})=>Number(lakeReports[p.dataIndex]?.month.slice(0,4))===year?'#d97706':isLight?'#0f766e':'#38d9b8'},
         data:lakeReports.map(r=>qualityScore[r.conditions['全湖']]??null),
       },
       {
@@ -210,12 +215,12 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         step:'end',
         symbol:'circle',
         symbolSize:5,
-        lineStyle:{color:'#f0a34b',width:1.8,type:'dashed'},
-        itemStyle:{color:'#f0a34b'},
+        lineStyle:{color:isLight?'#c2410c':'#f0a34b',width:1.8,type:'dashed'},
+        itemStyle:{color:isLight?'#c2410c':'#f0a34b'},
         data:lakeReports.map(r=>qualityScore[r.conditions['草海']]??null),
       },
     ],
-  }),[lakeReports,year])
+  }),[lakeReports,year,isLight])
 
   const hasFai=faiAnnual.some(d=>d.value!==null)
   const hasNdvi=ndviAnnual.some(d=>d.value!==null)

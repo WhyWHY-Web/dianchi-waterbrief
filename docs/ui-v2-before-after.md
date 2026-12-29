@@ -8,7 +8,7 @@
 
 | 视图 | 改造前 (`before/`) | 改造后 (`after/`) | 关键变化摘要 |
 |---|---|---|---|
-| Tab 0 首屏 `1440×900` | [before/tab0-home-1440x900.png](screenshots/before/tab0-home-1440x900.png) | [after/tab0-home-1440x900.png](screenshots/after/tab0-home-1440x900.png) | 删除 5 张 KPI 等权指标大卡；顶部呈现 48px Hero 痛点文案 + 2025-10 官方月报对照卡 + 4/4 示例已核查；下方直接进入卫星底图叠加的 281 格会审与简报核查 |
+| Tab 0 首屏 `1440×900` | [before/tab0-home-1440x900.png](screenshots/before/tab0-home-1440x900.png) | [after/tab0-home-1440x900.png](screenshots/after/tab0-home-1440x900.png)（[浅色纸面](screenshots/after/tab0-home-light-1440x900.png)） | 删除 5 张 KPI 等权指标大卡；支持浅色纸面/深岩暗色切换且均过 WCAG AA；去掉 2.15 MB 全湖冗余图使首屏带宽降负 >70% |
 | Tab 0 核心工作区 `1440×900` | — | [after/tab0-workspace-1440x900.png](screenshots/after/tab0-workspace-1440x900.png) | 281 格 SVG 精确叠加 z13/z14 卫星底图与地名注记（西山、草海、海埂大坝、盘龙江口、外海北岸）及 1 km 比例尺；右侧显示第 1 句 401 条逐期证据、19,096 条分页检索与 AI 语义复核区 |
 | Tab 0 `1920×1080` 大屏 | [before/tab0-home-1920x1080.png](screenshots/before/tab0-home-1920x1080.png) | [after/tab0-home-1920x1080.png](screenshots/after/tab0-home-1920x1080.png) | 居中 `max-width: 1480px`，Hero + 地图 + 核查双栏比例稳健，投影可读 |
 | Tab 0 `390×844` 移动端 | [before/tab0-home-390x844.png](screenshots/before/tab0-home-390x844.png) | [after/tab0-home-390x844.png](screenshots/after/tab0-home-390x844.png) | 移动端 H1 固定不拆中文词（390 / 360 双档零拆行），导航与主行动按钮均 ≥ 44px，`scrollWidth === 390` 无横向溢出 |

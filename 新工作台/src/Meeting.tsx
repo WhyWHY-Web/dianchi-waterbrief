@@ -6,7 +6,7 @@ import {studyWindow,windowLabel} from '../server/study-window.ts'
 import {outcomeText} from '../server/brief-facts.ts'
 import {canReplace,readBatch,scoped,startMeeting,storeBatch,type MeetingState} from './meeting-storage.ts'
 import {demoClaimState,isDemoClaims,PUBLIC_DEMO_DRAFT} from './demo-seed.ts'
-import {dianchiBasinScene,nearbyAsset,nearbyPackages} from './nearby-assets.ts'
+import {nearbyAsset,nearbyPackages} from './nearby-assets.ts'
 import {briefExamples,type PendingDraft} from './brief-examples.ts'
 import {isAiConfigured} from './ai-client.ts'
 import {piiHint} from './pii.ts'
@@ -241,16 +241,13 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,onOpenDeliver
                 <clipPath id="dc-map-clip"><rect x="-110" y="-50" width={width+150} height={height+30}/></clipPath>
               </defs>
               <g clipPath="url(#dc-map-clip)">
+                <rect x="-110" y="-50" width={width+150} height={height+30} fill="#0b171f"/>
                 {showSatBg&&<>
-                  {(()=>{
-                    const [bw,bs,be,bn]=dianchiBasinScene.imagery.bounds
-                    return <image href={nearbyAsset(dianchiBasinScene.imagery.file)} x={x(bw)} y={y(bn)} width={x(be)-x(bw)} height={y(bs)-y(bn)} preserveAspectRatio="none" opacity={0.82}/>
-                  })()}
                   {satPackages.map(pkg=>{
                     const [pw,ps,pe,pn]=pkg.imagery.bounds
-                    return <image key={pkg.id} href={nearbyAsset(pkg.imagery.file)} x={x(pw)} y={y(pn)} width={x(pe)-x(pw)} height={y(ps)-y(pn)} preserveAspectRatio="none" opacity={0.88}/>
+                    return <image key={pkg.id} href={nearbyAsset(pkg.imagery.file)} x={x(pw)} y={y(pn)} width={x(pe)-x(pw)} height={y(ps)-y(pn)} preserveAspectRatio="none" opacity={0.9}/>
                   })}
-                  <rect x="-110" y="-50" width={width+150} height={height+30} fill="rgba(7,14,19,0.28)"/>
+                  <rect x="-110" y="-50" width={width+150} height={height+30} fill="rgba(7,14,19,0.22)"/>
                 </>}
                 {basinPaths.map((d,i)=><path key={'b'+i} d={d} fill="rgba(56,217,184,0.05)" stroke="rgba(164,239,223,0.45)" strokeWidth="2.2" vectorEffect="non-scaling-stroke"/>)}
                 {riverPaths.map((d,i)=><path key={'r'+i} d={d} fill="none" stroke="rgba(96,184,234,0.68)" strokeWidth="1.8" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>)}

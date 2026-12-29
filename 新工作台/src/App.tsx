@@ -1,5 +1,5 @@
 import {lazy,Suspense,useEffect,useRef,useState} from 'react'
-import {BookOpenCheck, ChartSpline, Satellite, Files, Waves, MessageSquareText, X} from 'lucide-react'
+import {BookOpenCheck, ChartSpline, Satellite, Files, Waves, MessageSquareText, Moon, Sun, X} from 'lucide-react'
 import {LakeWorkspace,useLake} from './Meeting'
 import {Hero} from './Hero'
 import type {AgentReply} from './ecology-types'
@@ -40,6 +40,15 @@ export default function App(){
   const [years,setYears]=useState({year:2025,base:2018})
   const [inspectTick,setInspectTick]=useState(0)
   const [focusTarget,setFocusTarget]=useState<{cell:string;frame:number;tick:number}|null>(null)
+  const [theme,setTheme]=useState<'dark'|'light'>(()=>{
+    try{return typeof localStorage!=='undefined'&&localStorage.getItem('dianchi-theme')==='light'?'light':'dark'}catch{return 'dark'}
+  })
+  useEffect(()=>{
+    if(typeof document==='undefined')return
+    if(theme==='light')document.documentElement.dataset.theme='light'
+    else delete document.documentElement.dataset.theme
+    try{if(typeof localStorage!=='undefined')localStorage.setItem('dianchi-theme',theme)}catch{}
+  },[theme])
   const content=useRef<HTMLElement>(null)
   const shell=useRef<HTMLDivElement>(null)
   useObservatoryFx(shell)
@@ -110,6 +119,7 @@ export default function App(){
       <div className="dc-brand"><Waves size={20}/>滇池水华简报核查台<span>河湖生态智能评估 · 证据审读与交接</span></div>
       <nav aria-label="主导航">{tabs.map(([title,short,Icon],i)=><button key={title} aria-label={title} aria-current={page===i?'page':undefined} onClick={()=>go(i)}><Icon size={16}/><span>{title}</span><b>{short}</b></button>)}</nav>
       <div className="dc-row">
+        <button type="button" onClick={()=>setTheme(t=>t==='light'?'dark':'light')} aria-label={theme==='light'?'切换深岩暗色':'切换浅色纸面'}>{theme==='light'?<Moon size={16}/>:<Sun size={16}/>}{theme==='light'?'暗色':'浅色'}</button>
         <button className="site-update" onClick={()=>{if(!pending)window.dispatchEvent(new Event('jinsha-apply-update'))}}>更新</button>
         <button aria-label="证据助手" aria-expanded={agent} onClick={()=>toggle(!agent)}><MessageSquareText size={16}/>助手</button>
         <span className="dc-ai">部分 AI 生成</span>
@@ -123,7 +133,7 @@ export default function App(){
           <details><summary>口径与边界</summary><p>2015–2025 年为研究窗口。按实载日期展示，缺测不插值。表层水华与断面水质分开核查，预报风温只作观测参考。助手建议须经人工复核。</p></details></div>}
           <Suspense fallback={<p role="status" style={{padding:'24px'}}>正在准备资料…</p>}>
             {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} focusTarget={focusTarget} onOpenDelivery={()=>go(3)} onUnsaved={guard} review={()=>go(0)}/>}
-            {page===1&&<Years years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}}/>}
+            {page===1&&<Years theme={theme} years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}}/>}
             {page===2&&<Monitoring/>}
             {page===3&&<Compliance showEvaluation={showEvaluation} onModels={()=>{evaluate(false);content.current?.scrollTo(0,0)}}/>}
           </Suspense>

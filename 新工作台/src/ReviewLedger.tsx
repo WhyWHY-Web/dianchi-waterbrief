@@ -11,7 +11,7 @@ import './review-ledger.css'
 type Props={cx:Context;state:LedgerState;onChange:(s:LedgerState)=>void;onPending?:(cell?:string)=>void;disabled?:boolean}
 type Draft={task:LedgerTask;reviewer:string;opinion:string}
 
-function SceneFields({check,edit}:{check:SceneCheck;edit:(patch:Partial<SceneCheck>)=>void}){
+function SceneFields({check,edit,isLake}:{check:SceneCheck;edit:(patch:Partial<SceneCheck>)=>void;isLake?:boolean}){
   const c=check
   return <div className="rl-fields">
     {c.candidate&&<div className="rl-wide rl-candidate"><strong>原始候选 · {c.result==='待查'?'待判':c.result==='查无可用资料'?'人工登记无可用资料':c.scene===c.candidate.scene?'人工登记采用':'人工登记另景替换'}</strong>
@@ -19,7 +19,7 @@ function SceneFields({check,edit}:{check:SceneCheck;edit:(patch:Partial<SceneChe
       <details><summary>冻结来源与版本</summary><p>{c.candidate.mask}；{c.candidate.resolution}</p>
         <p>运行 {c.candidate.runId} · 源版本 {c.candidate.sourceVersion} · 带入 {c.candidate.importedAt}</p>
         <a href={c.candidate.url} rel="noreferrer" target="_blank">原景目录</a></details>
-      <small>下方是人工处理记录。采用、换景或查无资料均需写明理由；原候选保留，原始 MODIS 缺测不变。</small>
+      <small>下方是人工处理记录。采用、换景或查无资料均需写明理由；原候选保留，{isLake?'原始 Sentinel-2':'原始 MODIS'} 缺测不变。</small>
     </div>}
     <label>第 {c.step} 期检索结果
       <select value={c.result} onChange={e=>edit({result:e.target.value as SceneCheck['result']})}>
@@ -82,7 +82,8 @@ export default function ReviewLedger({cx,state,onChange,onPending,disabled=false
     }catch{warn('会审台账生成失败，请核对资料和网络后重试。')}
     finally{setExporting(false)}
   }
-  if(!saved||!c)return <section className="review-ledger">{header}<p>当前筛选下没有任务。选择持续下降林格查看。</p></section>
+  const isLake=cx.info.spec.area==='dianchi'||cx.info.spec.area==='shore'
+  if(!saved||!c)return <section className="review-ledger">{header}<p>当前筛选下没有任务。{isLake?'选择左侧水域格网查看。':'选择持续下降林格查看。'}</p></section>
   const key=saved.key
   const draft=drafts[key]??{task:saved,reviewer:'',opinion:''}
   const {task:t}=draft
@@ -131,11 +132,11 @@ export default function ReviewLedger({cx,state,onChange,onPending,disabled=false
   return <section ref={start} className="review-ledger" aria-label="会审任务台账">
     {header}
     <div className="rl-row">
-      <select aria-label="切换台账林格" value={c.id} onChange={e=>pick(e.target.value)}>
+      <select aria-label={isLake?'切换台账格网':'切换台账林格'} value={c.id} onChange={e=>pick(e.target.value)}>
         {visible.map(row=><option value={row.cellId} key={row.key}>{row.number} · {row.cellId}{drafts[row.key]?' · 未保存':''}</option>)}
       </select>
       <strong>{t.job} · {t.stage} · v{t.revision}</strong>
-      <span>{c.confirm===null?statusNames[c.status]:'随访第 '+c.confirm+' 期首达'} · 降水网格 #{c.rainId}</span>
+      <span>{c.confirm===null?statusNames[c.status]:isLake?'第 '+c.confirm+' 期首次消退达线':'随访第 '+c.confirm+' 期首达'}{c.rainId>=0?' · 降水网格 #'+c.rainId:''}</span>
     </div>
     {check?<div className="rl-gap">
       <div className="rl-row" role="group" aria-label="按随访期补查">
@@ -144,9 +145,9 @@ export default function ReviewLedger({cx,state,onChange,onPending,disabled=false
         </button>)}
       </div>
       <p><strong>{check.start} 至 {check.end}</strong> · 有效子格 {periods.find(p=>p.step===check.step)?.valid}/4。
-        按林格边界查同期 Sentinel-2 地表反射率或档案。补证独立记录，保留原缺测。</p>
+        {isLake?'按水域格网边界查同期 Sentinel-2 原始影像或档案。补证独立记录，保留原缺测。':'按林格边界查同期 Sentinel-2 地表反射率或档案。补证独立记录，保留原缺测。'}</p>
     </div>:<div className="rl-periods">
-      <span>同季偏差 · 连续两期 ≥ −{cx.info.spec.tolerance} 首达</span>
+      <span>{isLake?'250 m FAI 表层光学观测 · 缺测不插值':'同季偏差 · 连续两期 ≥ −'+cx.info.spec.tolerance+' 首达'}</span>
       {periods.map(p=><span key={p.step} data-hit={c.confirm!==null&&(p.step===c.confirm||p.step===c.confirm-1)}>
         第 {p.step} 期 · {p.delta??'缺测'}<small>{p.start} 至 {p.end}</small>
       </span>)}
@@ -164,13 +165,15 @@ export default function ReviewLedger({cx,state,onChange,onPending,disabled=false
           <input maxLength={300} value={t.source} placeholder={check?'资料库、产品版本和检索范围':'影像编号或逐期记录位置'} onChange={e=>update({source:e.target.value})}/>
         </label>
       </div>
-      {check&&<SceneFields check={check} edit={patch=>update({checks:t.checks.map(p=>p===check?{...p,...patch}:p)})}/>}
+      {check&&<SceneFields check={check} isLake={isLake} edit={patch=>update({checks:t.checks.map(p=>p===check?{...p,...patch}:p)})}/>}
       <label>{check?'整格说明（选填）':'判读依据与后续限制'}
         <textarea rows={2} maxLength={800} placeholder={check?'有冲突请写明来源和处理建议':'注明确认期、后来是否再次走低、缺口或其他限制'}
           value={t.note} onChange={e=>update({note:e.target.value})}/>
       </label>
     </fieldset>
-    <p>对照候选 {comparison?.id??'暂无匹配'} · 同事件、同雨格、同林型、同坡向和黏粒组中未持续下降的林格。{c.change&&'地类或质量变化自 '+c.change+'。'}</p>
+    <p>{isLake
+      ?'水域格网按 250 m FAI 逐月观测与国考断面月报分开核查；原始缺测不插值。'
+      :`对照候选 ${comparison?.id??'暂无匹配'} · 同事件、同雨格、同林型、同坡向和黏粒组中未持续下降的林格。${c.change?'地类或质量变化自 '+c.change+'。':''}`}</p>
     {latest&&<p className="rl-opinion">v{latest.revision} · {latest.reviewer} 于 {new Date(latest.at).toLocaleString('zh-CN')} {latest.verdict} · {latest.opinion}</p>}
     {!!t.history?.length&&<details><summary>经办与复核修订历史 · {t.history.length} 版</summary>
       {t.history.map(h=><div key={h.revision} className="rl-candidate">
@@ -211,7 +214,7 @@ export default function ReviewLedger({cx,state,onChange,onPending,disabled=false
     </div>}
     <div className="rl-list" tabIndex={0}>
       <table>
-        <thead><tr>{['任务','林格','岗位','领取人','期限','依据','任务状态','版本'].map(text=><th key={text}>{text}</th>)}</tr></thead>
+        <thead><tr>{['任务',isLake?'格网':'林格','岗位','领取人','期限','依据','任务状态','版本'].map(text=><th key={text}>{text}</th>)}</tr></thead>
         <tbody>{visible.map(row=><tr key={row.key} data-selected={row.key===key}>
           <td>{row.number}</td><th scope="row"><button type="button" aria-pressed={row.key===key} onClick={()=>pick(row.cellId)}>{row.cellId}</button></th>
           <td>{row.job}</td><td>{row.owner||'待领取'}</td><td>{row.due||'待定'}</td><td>{evidenceLabel(row)}</td>
