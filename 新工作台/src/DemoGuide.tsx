@@ -53,7 +53,7 @@ export default function DemoGuide({onStep,onClose,compact}:{onStep:(step:DemoTar
           {item.label}
         </button>)}
       </div>
-      <p className="demo-guide-cue"><b>{step.window}</b> · {step.cue} <a href="https://x-static.lanqiao.cn/upload/202611/courseimg/ad5f514e-91e6-480f-9e19-76efaf2a2f5a.rar" target="_blank" rel="noreferrer">赛事原件（RAR）</a></p>
+      <p className="demo-guide-cue"><b>{step.window}</b> · {step.cue}</p>
     </>}
   </aside>
 }

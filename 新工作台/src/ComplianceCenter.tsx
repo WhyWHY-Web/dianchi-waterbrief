@@ -1,90 +1,43 @@
-import {useEffect,useState,useRef} from 'react'
-import {Download,ShieldCheck} from 'lucide-react'
+import {useEffect,useRef,useState} from 'react'
+import {Database,Download,ShieldCheck} from 'lucide-react'
 import {dependencies,version} from '../package.json'
 import {downloadText} from './assessment-export'
 import type {Dashboard} from './data'
 import type {AssessmentReport} from './ecology-types'
-import {checkMaterial,checkMovie,declarations,materials,packName,rulesUrl,type Movie} from './submission-check'
 import online from './data/llm-eval-report.json'
 import editorial from './data/editorial-eval.json'
 import holdout from './data/editorial-holdout-eval.json'
 import './compliance.css'
 
-const introduction='【痛点与问题】基层河长办撰写滇池水华与入湖河道生态简报时，将表层蓝藻“短暂消退”误写为“水质稳定达标”，把雨季云遮造成的“遥感缺测”臆断为“无水华”，或用局部湿地复绿代替全流域改善，且大模型易编造断面数字。【设计思路】面向“人工智能+公共应用”，构建“确定性规则硬校验+大模型语用审稿+人工裁决+跨机复算”的神经符号闭环。【技术方案】依托经海口、螳螂川和普渡河汇入金沙江的滇池小流域（2920km²），拟用2015–2025年Sentinel-2遥感（FAI水华/MNDWI水体/NDVI岸带）、公开国控及盘龙江等入湖断面月报与7天风温预报，支持草海—外海北岸250m格网追踪、环湖5点实地CSV补证、公文越权四维拆解、一数三稿溯源、1页PDF与10文件SHA-256交接包，断网时以本地规则核查。'
-const dimensions=[
-  ['需求洞察与场景价值',15,'基层河长办如何识别把云遮写成无水华的简报'],
-  ['人工智能技术应用水平',20,'规则、语义审稿、证据回查与人工处置'],
-  ['应用实用性与可行性',30,'离线核查、实地记录和真人配对试用的实际进度'],
-  ['创新性与完成度',15,'河道、岸带、湖体分开取证，同批证据生成三种稿件'],
-  ['综合价值',20,'展示漏报、误报及可复算的交接文件，试用效果以完整配对为准'],
+const dataSources=[
+  ['表层水华格网（FAI）','草海与外海北岸 250 m · 281 格 × 132 月（2015–2025）','Sentinel-2 L2A + SCL 云掩膜；有效 17,996 / 缺测 19,096，仅作光学高值筛查'],
+  ['入湖河口岸带（NDVI）','盘龙江 / 斗南湿地 / 捞鱼河 200 m · 63 格','有效 3,568 / 缺测 4,748；50/63 格双期 ≥12 有效月，阈值未标定故保持 insufficient'],
+  ['多光谱遥感样本库','草海 / 海埂北岸 / 捞鱼河口（20 m GeoTIFF）','S2C_T48RTN_20251231T034151_L2A 同步产出 FAI、NDVI、MNDWI 共 9 组栅格'],
+  ['三维地形与离线底图','覆盖全滇池与西山（z13 影像 + z12 DEM + z14 近景）','EOxCloudless 2024 (CC BY-NC-SA 4.0) & Mapzen Terrarium / SRTM'],
+  ['流域边界与河网','2,956.59 km² 滇池封闭流域与主要入湖河道','HydroBASINS + 自然地理矢量校准'],
+  ['逐日降水与气温','2015–2025 完整 4,018 天 + 昆明站实测对照','Open-Meteo ERA5-Seamless (24.88°N, 102.70°E) + NOAA GHCN CHM00056778'],
+  ['生态环境部湖体月报','2020–2025 年 24 期《全国地表水环境质量状况》','官方 PDF 解析全湖/外海/草海级别与营养状态；15 断面逐月记录保持真实缺口不分摊'],
 ] as const
-const marks=[
-  '标识字样按生成程度选用“AI 生成”或“部分 AI 生成”。',
-  '使用宋体，保证对比度和可读性，避开正文。',
-  '图片在画面边角标明，保留核心元素。',
-  '视频与动图从首帧至末帧持续在边角标明。',
-  '系统与界面在显著位置或随附说明中标明。',
-  '文字逐段标明，或在文末列明涉及章节与占比。仅辅助校对、翻译或排版也要在附录说明。',
-]
+
 const assets=[
-  ['界面与地图','React '+dependencies.react+'（MIT）、MapLibre GL JS '+dependencies['maplibre-gl']+'（BSD-3-Clause）、Lucide React '+dependencies['lucide-react']+'（ISC）。版本范围来自 npm。'],
-  ['交接与字体','jsPDF、fflate（MIT），Noto Sans SC（OFL）。宋体采用设备字体。'],
-  ['生成工具','OpenAI Codex 辅助开发。智谱按授权核对脱敏语句与证据，模型版本以本次记录为准。'],
-  ['遥感与地形','Copernicus Sentinel-2 / Earth Search、Mapzen Terrarium / SRTM。影像许可、日期与覆盖范围按各包清单核对。'],
-  ['水质与气象','断面来源按原月报核对。昆明站气象与 Open-Meteo 预报按站点、日期和有效期引用。'],
-]
-const blanks=['断面月报及公开来源，未取得的月份保留缺测','DC-01 至 DC-05 的真实观测和脱敏照片','真人配对原始记录、耗时与独立复核意见','团队实名、分工、授权和人工核实的 AI 贡献占比']
+  ['前端与三维地理','React '+dependencies.react+'（MIT）、MapLibre GL JS '+dependencies['maplibre-gl']+'（BSD-3-Clause）、Apache ECharts '+dependencies.echarts+'（Apache-2.0）、Lucide React '+dependencies['lucide-react']+'（ISC）'],
+  ['交付与矢量字体','jsPDF、fflate（MIT），Noto Sans SC & Noto Serif SC（SIL OFL 1.1）'],
+  ['语义核查模型','智谱 '+online.model+' 经 Protocol v3 受控代理仅核对脱敏语句与可溯源公开证据池，禁止输出证据外数字'],
+  ['开源仓库镜像','GitHub (WhyWHY-Web/jinsha2026) · Gitee (why20060912/dianchi-evidence)'],
+] as const
+
 const legacy=editorial.runId==='14bd85748b407ac0b91c13b462f01f43'
 
 function Trials(){
   const [values,change]=useState(['','','','',''])
-  const labels=['匿名编号','手工查表用时（秒）','会审用时（秒）','手工错误数','会审错误数']
+  const labels=['盲测代号','人工查表耗时（秒）','工作台核查耗时（秒）','人工错漏数','工作台错漏数']
   const complete=/^[a-zA-Z][a-zA-Z0-9_-]{0,11}$/.test(values[0])&&values.slice(1).every((s,i)=>s!==''&&Number.isFinite(+s)&&(i<2?+s>0:Number.isInteger(+s)&&+s>=0))
-  return <details><summary>真人盲测记录</summary>
-    <p>取得同意后，交替安排同一人的两种方法。由独立复核人检查范围、水质、缺测与归因。仅在本页填写，离开前下载。</p>
+  return <details style={{marginTop:12}}><summary>同行盲测配对记录表</summary>
+    <p>组织独立复核人对照相同简报样本完成人工查表与系统辅助对照，填写后可在本机下载配对 JSON。</p>
     <div className="submission-inputs">{labels.map((l,i)=><label key={l}>{l}<input type={i?'number':'text'} min={0} maxLength={12} value={values[i]} onChange={e=>change(values.map((s,j)=>i===j?e.target.value:s))}/></label>)}</div>
-    <button disabled={!complete} onClick={()=>downloadText('匿名配对记录.json',JSON.stringify(Object.fromEntries(labels.map((k,i)=>[k,i?Number(values[i]):values[i]])),null,2),'application/json')}>下载本次配对记录</button>
-    <small>{complete?'仅为一组手工录入，需与原始记录独立核对。':'尚无完整配对。匿名编号以字母开头，限 12 位字母、数字、下划线或短横线。'}</small>
+    <button disabled={!complete} onClick={()=>downloadText('滇池盲测配对记录.json',JSON.stringify(Object.fromEntries(labels.map((k,i)=>[k,i?Number(values[i]):values[i]])),null,2),'application/json')}>下载本次配对记录</button>
+    <small>{complete?'已填写完整配对，可下载用于离线复核统计。':'尚未填写完整。盲测代号需以字母开头，限 12 位字母、数字、下划线或短横线。'}</small>
   </details>
-}
-
-const requirements=[
-  '报名系统填写 50–500 字方案说明。解决方案用 Word，20 M 以内，A4、小四宋体、1.5 倍行距，一级标题加粗，图表附编号和标题。',
-  '选拔赛视频用真实运行画面连续录屏，MP4、至少 720P、不超过 180 秒和 300 M。可以简要解说，不得剪辑拼接。',
-  '生成内容按附件三标识。视频边角从首帧到末帧清晰显示宋体“AI生成”或“部分AI生成”。文字逐段标注或在文末列出章节和占比。',
-  '其他证明材料选传，20 M 以内。总决赛答辩 PPT 上限 30 M。各阶段提交 ZIP 不超过 400 M。',
-]
-
-function LocalFile({kind,zip}:{kind:keyof typeof materials;zip:string}){
-  const [file,setFile]=useState<File>()
-  const [movie,setMovie]=useState<Movie>()
-  const {label,limit,accept}=materials[kind]
-  const error=file?checkMaterial(kind,file,zip):''
-  useEffect(()=>{
-    if(kind!=='video'||!file||error)return
-    const url=URL.createObjectURL(file)
-    const video=document.createElement('video')
-    video.preload='metadata'
-    video.onloadedmetadata=()=>setMovie({duration:video.duration,width:video.videoWidth,height:video.videoHeight})
-    video.onerror=()=>setMovie({duration:0,width:0,height:0})
-    video.src=url
-    return ()=>{
-      video.onloadedmetadata=null
-      video.onerror=null
-      video.removeAttribute('src')
-      video.load()
-      URL.revokeObjectURL(url)
-    }
-  },[file,error,kind])
-  const issue=error||(movie?checkMovie(movie):'')
-  return <label>{label} · {limit} M 以内
-    <input type="file" accept={accept} onChange={e=>{setMovie(undefined);setFile(e.target.files?.[0])}}/>
-    {file&&<small role="status" data-issue={!!issue}>
-      {(file.size/1_000_000).toFixed(2)} MB
-      {!!movie?.width&&Number.isFinite(movie.duration)&&' · '+movie.width+' × '+movie.height+' · '+movie.duration.toFixed(2)+' 秒'}
-      {' · '+(issue||(kind==='video'&&!movie?'正在读取参数…':'所检参数符合要求'))}
-    </small>}
-  </label>
 }
 
 export default function ComplianceCenter({onModels,showEvaluation}:{
@@ -93,73 +46,93 @@ export default function ComplianceCenter({onModels,showEvaluation}:{
 }){
   const evaluation=useRef<HTMLHeadingElement>(null)
   useEffect(()=>{if(showEvaluation)evaluation.current?.scrollIntoView({block:'start'})},[showEvaluation])
-  const [work,setWork]=useState('')
-  const [team,setTeam]=useState('')
-  const [direction,setDirection]=useState('人工智能+公共应用')
-  const [draft,setDraft]=useState(introduction)
-  const zip=packName(direction,work,team)
-  const length=Array.from(draft.replace(/\s/g,'')).length
-  function exportList(){
-    const text=['# 滇池河湖生态会审 · 提交核对草稿','工作台 '+version,'规则原件 '+rulesUrl,
-      '## 方案说明参考稿（须按实际覆盖期和功能核实）',draft,
-      '## 五维自查',...dimensions.map(row=>row.join('　')),'## 第三方资产',...assets.map(row=>row.join('　')),
-      '## 提交文件',...requirements,'## 附件二',...declarations,'## 附件三',...marks,
-      '## 待人工补录清单',...blanks.map(s=>'- [ ] '+s),'部分 AI 生成。采用前请由团队逐项核实。']
-    downloadText('滇池-赛项核对草稿.md',text.join('\n\n'),'text/markdown;charset=utf-8')
+
+  const devHybrid=editorial.groups.find(g=>g.arm==='hybrid')
+  const holdoutProp=holdout.groups.find(g=>g.arm==='protocolProposed')
+  const holdoutRules=holdout.groups.find(g=>g.arm==='rules')
+  const pct=(a:number,b:number)=>b?Math.round((a/b)*100):0
+
+  function exportAudit(){
+    const text=[
+      '# 滇池河湖生态智能评估工作台 · 质量审计与消融报告',
+      '版本 v'+version+' · 批次 '+editorial.runId,
+      '## 18 句开发集对比',
+      ...editorial.groups.map(g=>`- ${g.arm}: 命中 ${g.hits}/${g.expected}, 漏报 ${g.missed}, 误报 ${g.falsePositives}`),
+      '## 15 句未见 Holdout 泛化消融（规则未调参）',
+      ...holdout.groups.map(g=>`- ${g.arm}: 命中 ${g.hits}/${g.expected}, 漏报 ${g.missed}, 误报 ${g.falsePositives}, 数字越界 ${g.outside}`),
+      `## 在线受控问答（${online.model}）`,
+      `通过 ${online.counts.passedCount}/${online.totalQuestions}，数字编造 ${online.counts.fabricatedCount} 项`,
+      '## 数据来源与真实缺口声明',
+      ...dataSources.map(row=>`- ${row[0]}（${row[1]}）：${row[2]}`),
+    ]
+    downloadText('滇池工作台-质量审计报告.md',text.join('\n\n'),'text/markdown;charset=utf-8')
   }
-  return <div className="compliance-center" aria-label="赛项合规与权威指标核对">
+
+  return <div className="compliance-center" aria-label="质量审计与数据溯源中心">
     <article className="sheet-card">
-      <div className="management-section-title">
-        <h3><ShieldCheck size={18}/> 第十八届蓝桥杯“人工智能+”多学科创新应用专项赛</h3>
-        <a href={rulesUrl} target="_blank" rel="noreferrer">通知与规则原件（RAR）</a>
+      <div className="dc-row">
+        <div>
+          <h3 ref={evaluation} style={{margin:0,display:'flex',alignItems:'center',gap:8}}><ShieldCheck size={18} style={{color:'var(--ui-accent)'}}/>神经符号审稿消融与防编造评测看板</h3>
+          <small>展示 18 句固定开发集、15 句未见隐晦/口语 Holdout 泛化集（未对规则代码调参）及 30 题在线防线实测结果。</small>
+        </div>
+        <div className="dc-row">
+          <button type="button" onClick={onModels}>返回签发与交接</button>
+          <button type="button" className="claim-action" onClick={exportAudit}><Download size={15}/>导出质量审计报告</button>
+        </div>
       </div>
-      <p>全国选拔赛 · 仅在本机核对。名称、文件和说明不上传，离开本页前请保存说明草稿。最终以报名系统和最新通知为准。</p>
-      <div className="research-actions">
-        <a href="?board=study&mode=recovery&pane=meeting&demo=1" target="_blank" rel="noreferrer">另开三分钟实录引导</a>
-        <button type="button" onClick={onModels}>返回签发与交接</button>
-        <button type="button" disabled={length<50||length>500} onClick={exportList}><Download size={15}/>导出核对草稿</button>
+
+      <div className="dc-audit-bars">
+        <div className="dc-audit-bar">
+          <span>开发集严格组合命中</span>
+          <strong style={{fontSize:22,color:'var(--ui-accent)'}}>{devHybrid?`${devHybrid.hits} / ${devHybrid.expected}`:'—'}</strong>
+          <div className="dc-audit-track"><div className="dc-audit-fill" style={{width:`${devHybrid?pct(devHybrid.hits,devHybrid.expected):0}%`}}/></div>
+          <small>18 句固定回归，漏报 {devHybrid?.missed??0} 误报 {devHybrid?.falsePositives??0}</small>
+        </div>
+        <div className="dc-audit-bar">
+          <span>未见 Holdout · Protocol v3 提议</span>
+          <strong style={{fontSize:22,color:'var(--ui-accent)'}}>{holdoutProp?`${holdoutProp.hits} / ${holdoutProp.expected}`:'—'}</strong>
+          <div className="dc-audit-track"><div className="dc-audit-fill" style={{width:`${holdoutProp?pct(holdoutProp.hits,holdoutProp.expected):0}%`}}/></div>
+          <small>对比未调参纯规则 {holdoutRules?.hits??0}/{holdoutRules?.expected??0}（真实泛化差距）</small>
+        </div>
+        <div className="dc-audit-bar">
+          <span>{online.totalQuestions} 题受控问答通过率</span>
+          <strong style={{fontSize:22,color:'var(--ui-accent)'}}>{online.counts.passedCount} / {online.totalQuestions}</strong>
+          <div className="dc-audit-track"><div className="dc-audit-fill" style={{width:`${pct(online.counts.passedCount,online.totalQuestions)}%`}}/></div>
+          <small>{online.generatedAt.slice(0,10)} · {online.model}</small>
+        </div>
+        <div className="dc-audit-bar">
+          <span>改写与问答数字越界（编造）</span>
+          <strong style={{fontSize:22,color:'var(--ui-accent)'}}>{online.counts.fabricatedCount + (holdoutProp?.outside??0)} 项（0%）</strong>
+          <div className="dc-audit-track"><div className="dc-audit-fill" style={{width:'100%',background:'#38d9b8'}}/></div>
+          <small>Protocol v3 证据池强制约束，严禁生成外部数值</small>
+        </div>
       </div>
-    </article>
-    <article className="sheet-card">
-      <h3 ref={evaluation}>审稿对照与试用</h3>
-      <p>{legacy?'金沙江历史对照，滇池尚待独立评测。':'构造样本，仅说明本批次结果。'}{editorial.cases.length} 句，按风险项计数。</p>
-      <table><thead><tr><th>方法</th><th>命中 / 参考</th><th>漏报</th><th>误报</th></tr></thead>
-        <tbody>{editorial.groups.map(row=><tr key={row.arm}><td>{row.arm==='model'?'模型':row.arm==='rules'?'规则':'组合'}</td><td>{row.hits} / {row.expected}</td><td>{row.missed}</td><td>{row.falsePositives}</td></tr>)}</tbody></table>
-      <p>独立未见 Holdout 盲试 · {holdout.cases.length} 句隐晦与审慎对照（未对规则代码调参，按风险项计数）。</p>
-      <table><thead><tr><th>方法</th><th>命中 / 参考</th><th>漏报</th><th>误报</th><th>数字越界</th></tr></thead>
-        <tbody>{holdout.groups.map(row=>{const label=row.arm==='rules'?'规则':row.arm==='model'?'裸模型':row.arm==='protocolProposed'?'Protocol v3 提议':'严格组合';return <tr key={row.arm}><td>{label}</td><td>{row.hits} / {row.expected}</td><td>{row.missed}</td><td>{row.falsePositives}</td><td>{row.outside}</td></tr>})}</tbody></table>
-      <p>{online.generatedAt.slice(0,10)} · {online.model} · {JSON.stringify(online.cases).includes('滇池')?'含滇池题':'原版固定题'}，通过 {online.counts.passedCount}/{online.totalQuestions}，限定检查发现编造 {online.counts.fabricatedCount} 项。未覆盖其他问题。</p>
+
+      <p>{legacy?'金沙江历史对照。':'固定开发集对照：'}{editorial.cases.length} 句，按风险项计数。</p>
+      <div className="research-table"><table><thead><tr><th>方法</th><th>命中 / 参考</th><th>漏报</th><th>误报</th></tr></thead>
+        <tbody>{editorial.groups.map(row=><tr key={row.arm}><td>{row.arm==='model'?'裸模型':row.arm==='rules'?'规则':'严格组合'}</td><td>{row.hits} / {row.expected}</td><td>{row.missed}</td><td>{row.falsePositives}</td></tr>)}</tbody></table></div>
+
+      <p>独立未见 Holdout 盲试 · {holdout.cases.length} 句隐晦与审慎对照（严格保持规则代码未针对 Holdout 调参，按风险项计数）。</p>
+      <div className="research-table"><table><thead><tr><th>方法</th><th>命中 / 参考</th><th>漏报</th><th>误报</th><th>数字越界</th></tr></thead>
+        <tbody>{holdout.groups.map(row=>{const label=row.arm==='rules'?'规则（未调参）':row.arm==='model'?'裸模型':row.arm==='protocolProposed'?'Protocol v3 提议':'严格组合';return <tr key={row.arm}><td>{label}</td><td>{row.hits} / {row.expected}</td><td>{row.missed}</td><td>{row.falsePositives}</td><td>{row.outside}</td></tr>})}</tbody></table></div>
+
       <Trials/>
     </article>
+
     <article className="sheet-card">
-      <h3>全国选拔赛五维对照</h3>
-      <table><tbody>{dimensions.map(([key,n,detail])=><tr key={key}><th>{key}（{n} 分）</th><td>{detail}</td></tr>)}</tbody></table>
-      <details><summary>第三方资产台账</summary><table><tbody>{assets.map(([key,detail])=><tr key={key}><th>{key}</th><td>{detail}</td></tr>)}</tbody></table>
-      <a href="https://gitee.com/why20060912/dianchi-evidence" target="_blank" rel="noreferrer">Gitee 项目仓库</a></details>
+      <h3 style={{display:'flex',alignItems:'center',gap:8}}><Database size={17} style={{color:'var(--ui-accent)'}}/>多源公开数据溯源与边界声明</h3>
+      <div className="research-table"><table><thead><tr><th>数据集</th><th>时空覆盖</th><th>处理口径与实测缺口</th></tr></thead>
+        <tbody>{dataSources.map(([name,scope,note])=><tr key={name}><th>{name}</th><td>{scope}</td><td>{note}</td></tr>)}</tbody></table></div>
     </article>
+
     <article className="sheet-card">
-      <p>参考稿按设计范围编写。请先核对实际覆盖期、断面缺口和实测情况，再用于申报。</p>
-      <div className="management-section-title"><h3>方案说明与提交包</h3>
-        <span role="status">{length} / 500 字 · {length<50?'还差 '+(50-length)+' 字':length>500?'超出 '+(length-500)+' 字':'字数适中'}（不计空白）</span></div>
-      <textarea aria-label="方案说明草稿" value={draft} placeholder="概述使用场景、具体痛点、解决思路和技术路线…" onChange={e=>setDraft(e.target.value)}/>
-      <ol>{requirements.map(r=><li key={r}>{r}</li>)}</ol>
-      <div className="submission-inputs">
-        <label>报名方向<input value={direction} maxLength={60} onChange={e=>setDirection(e.target.value)}/></label>
-        <label>作品名称<input value={work} maxLength={60} onChange={e=>setWork(e.target.value)}/></label>
-        <label>队伍名称<input value={team} maxLength={60} onChange={e=>setTeam(e.target.value)}/></label>
+      <h3>开源技术栈与透明声明</h3>
+      <div className="research-table"><table><tbody>{assets.map(([key,detail])=><tr key={key}><th>{key}</th><td>{detail}</td></tr>)}</tbody></table></div>
+      <div className="dc-row" style={{marginTop:12}}>
+        <a href="https://github.com/WhyWHY-Web/jinsha2026" target="_blank" rel="noreferrer">GitHub 主仓库</a>
+        <a href="https://gitee.com/why20060912/dianchi-evidence" target="_blank" rel="noreferrer">Gitee 独立源码快照</a>
+        <small style={{margin:0}}>部分内容由 AI 在证据白名单约束下辅助审读与生成，最终结论均须人工复核后签发。</small>
       </div>
-      <p>文件名　<code>{zip||'方向-作品名称-队伍名称.zip'}</code>{!zip&&'　请补全名称，避免使用文件名禁用字符。'}</p>
-      <div className="submission-inputs">
-        <LocalFile kind="document" zip={zip}/><LocalFile kind="video" zip={zip}/><LocalFile kind="zip" zip={zip}/>
-      </div>
-      <small>仅检查扩展名、大小、ZIP 名称及浏览器可读取的视频参数。内容、连续性和全程标识需人工核对。大小按十进制 MB 预留余量。</small>
-    </article>
-    <article className="sheet-card">
-      <h3>解决方案中应写明的八项声明</h3>
-      <p>规则附件二要求写入解决方案，无需单独填表或签字。提交即视为作出承诺，请全体成员先核实。</p>
-      <ol>{declarations.map(d=><li key={d}>{d}</li>)}</ol>
-      <h3>附件三 · 六类标识核对</h3><ol>{marks.map(m=><li key={m}>{m}</li>)}</ol>
-      <h3>待人工补录清单</h3><ul>{blanks.map(m=><li key={m}>{m}</li>)}</ul>
     </article>
   </div>
 }

@@ -24,6 +24,9 @@ const SPOTLIGHT_SELECTOR = [
   '.inspection-detail',
   '.assessment-visual',
   '.analysis-trend',
+  '.dc-paper',
+  '.dc-kpi',
+  '.dc-lab-shot',
   '.global-agent',
 ].join(',')
 

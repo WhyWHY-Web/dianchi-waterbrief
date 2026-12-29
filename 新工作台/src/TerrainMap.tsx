@@ -1,7 +1,7 @@
 import {observeFrame} from './resize-frame.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isPublishedSnapshot } from './live-state'
-import { ChevronDown, Compass, LocateFixed, Maximize, Minus, Plus } from 'lucide-react'
+import { ChevronDown, Compass, Layers, LocateFixed, Maximize, Minus, Mountain, Pause, Play, Plus, X } from 'lucide-react'
 import { Map as MapLibreMap, Marker, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type ImageSource, type StyleSpecification, type PaddingOptions } from 'maplibre-gl'
 import type { FeatureCollection, Point as GeoPoint } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -12,7 +12,7 @@ import type { CameraView } from './view-query'
 import {backdropUrl} from './terrain-backdrop'
 import { basinProtocol } from './basin-protocol'
 import { MODEL_DETAIL_ZOOM,terrainZoomLevel } from './basin-model'
-import { nearbyAt,nearbyAsset,nearbyPackages,nearbyProtocol,prefetchNearby } from './nearby'
+import { dianchiBasinScene,nearbyAt,nearbyAsset,nearbyPackages,nearbyProtocol,prefetchBasinScene,prefetchNearby } from './nearby'
 import './basin-model.css'
 
 setWorkerUrl(terrainWorker)
@@ -951,59 +951,280 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
   </div>
 }
 
-export function LakeTerrain(){
+type LakeCellInput={id:string;sector?:string;status?:string;high?:number|null;level:(number|null)[];coverage?:number[];polygon:[number,number][]}
+const lakePresets=[
+  {id:'basin',name:'全湖流域',center:[102.665,24.892] as [number,number],zoom:11.35,pitch:56,bearing:-24},
+  {id:'caohai',name:'西山·草海',center:[102.646,24.985] as [number,number],zoom:13.35,pitch:62,bearing:-38},
+  {id:'haigeng',name:'海埂北岸',center:[102.658,24.956] as [number,number],zoom:13.55,pitch:56,bearing:-14},
+  {id:'laoyuhe',name:'捞鱼河口',center:[102.771,24.841] as [number,number],zoom:13.45,pitch:54,bearing:28},
+] as const
+
+export function LakeTerrain({cells=[],frameIndex=131,frameLabel='2025-12'}:{cells?:LakeCellInput[];frameIndex?:number;frameLabel?:string}={}){
   const sites=nearbyPackages.filter(p=>p.center[0]>102.4&&p.center[0]<103.1&&p.center[1]>24.4&&p.center[1]<25.5)
-  const [index,setIndex]=useState(0),[pitch,tilt]=useState(true),[basinView,setBasinView]=useState(false)
+  const [preset,setPreset]=useState<string>('basin')
+  const [pitch,tilt]=useState(true)
+  const [exaggeration,setExaggeration]=useState(2)
+  const [showSat,setShowSat]=useState(()=>document.documentElement.dataset.jinshaMode!=='public'&&new URLSearchParams(location.search).get('online')!=='0')
+  const [showCells,setShowCells]=useState(true)
+  const [extrude,setExtrude]=useState(false)
+  const [showWatershed,setShowWatershed]=useState(true)
+  const [orbit,setOrbit]=useState(false)
+  const [fullscreen,setFullscreen]=useState(false)
+  const [picked,setPicked]=useState<{id:string;sector:string;value:number|null;coverage:number|null;status:string}|null>(null)
+  const [hud,setHud]=useState({lon:102.665,lat:24.892,zoom:10.85,pitch:58,bearing:-24})
   const [error,setError]=useState('')
-  const surface=useRef<HTMLDivElement>(null),current=useRef<MapLibreMap|null>(null)
-  const site=sites[index]
+  const stageRef=useRef<HTMLElement>(null),surface=useRef<HTMLDivElement>(null),current=useRef<MapLibreMap|null>(null)
+
+  const cellsGeo=useMemo<FeatureCollection>(()=>{
+    const valid=cells.map(c=>c.level[frameIndex]).filter((v):v is number=>v!=null&&Number.isFinite(v))
+    const lo=valid.length?Math.min(...valid):0,hi=valid.length?Math.max(...valid):1
+    return {
+      type:'FeatureCollection',
+      features:cells.map(c=>{
+        const v=c.level[frameIndex]
+        const cov=c.coverage?.[frameIndex]??null
+        const norm=v!=null&&Number.isFinite(v)?Math.max(0,Math.min(1,(v-lo)/(hi-lo||1))):null
+        const ring=[...c.polygon,c.polygon[0]]
+        return {
+          type:'Feature' as const,
+          geometry:{type:'Polygon' as const,coordinates:[ring]},
+          properties:{
+            id:c.id,
+            sector:c.sector??'滇池北岸',
+            status:c.status??'observed',
+            value:v??-999,
+            hasValue:v!=null&&Number.isFinite(v)?1:0,
+            coverage:cov!=null?Math.round(cov*1000)/10:-1,
+            norm:norm??-1,
+            height:norm!=null?Math.round(35+norm*340):0,
+          },
+        }
+      }),
+    }
+  },[cells,frameIndex])
+
+  const cellsGeoRef=useRef(cellsGeo)
+  cellsGeoRef.current=cellsGeo
+
   useEffect(()=>{
-    if(!surface.current||!site)return
+    const onFs=()=>setFullscreen(document.fullscreenElement===stageRef.current)
+    document.addEventListener('fullscreenchange',onFs)
+    return ()=>document.removeEventListener('fullscreenchange',onFs)
+  },[])
+
+  useEffect(()=>{
+    if(!surface.current||!sites.length)return
     let alive=true
     const stop=new AbortController()
     setError('')
     nearbyProtocol()
-    const [w,s,e,n]=site.imagery.bounds
-    const dem=site.elevation
+    const basinImg=dianchiBasinScene.imagery
+    const basinDem=dianchiBasinScene.elevation
+    const [bw,bs,be,bn]=basinImg.bounds
     Promise.all([
-      prefetchNearby(...(site.center as [number,number]),13,stop.signal),
+      prefetchBasinScene(stop.signal),
       fetch('/api/layers/basin',{signal:stop.signal}).then(r=>r.ok?r.json():null).catch(()=>null),
       fetch('/api/layers/river-network',{signal:stop.signal}).then(r=>r.ok?r.json():null).catch(()=>null),
     ]).then(([,basinData,riverData])=>{
       if(!alive||!surface.current)return
-      const empty={type:'FeatureCollection',features:[]}
-      const map=current.current=new MapLibreMap({container:surface.current,center:site.center as [number,number],
-        zoom:12.7,minZoom:8.5,pitch:0,maxZoom:15,attributionControl:false,
-        style:{version:8,sources:{
-          scene:{type:'image',url:nearbyAsset(site.imagery.file),coordinates:[[w,n],[e,n],[e,s],[w,s]]},
-          dem:{type:'raster-dem',tiles:['jinsha-nearby://'+site.id+'/{z}/{x}/{y}'],encoding:'terrarium',tileSize:256,minzoom:dem.zoom,maxzoom:dem.zoom,bounds:dem.bounds as [number,number,number,number]},
-          basin:{type:'geojson',data:basinData??empty},
-          rivers:{type:'geojson',data:riverData??empty}
-        },layers:[
-          {id:'land',type:'background',paint:{'background-color':'#e2eeec'}},
-          {id:'basin-fill',type:'fill',source:'basin',paint:{'fill-color':'#0f766e','fill-opacity':.06}},
-          {id:'lake',type:'raster',source:'scene',paint:{'raster-fade-duration':0}},
-          {id:'basin-glow',type:'line',source:'basin',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#38b2ac','line-width':5,'line-blur':4,'line-opacity':.34}},
-          {id:'basin-outline',type:'line',source:'basin',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#0f766e','line-width':2.2,'line-opacity':.92,'line-dasharray':[4,2]}},
-          {id:'basin-rivers',type:'line',source:'rivers',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#0284c7','line-width':['case',['==',['get','role'],'main'],2.4,1.2],'line-opacity':.78}}
-        ]}})
-      map.on('error',e=>{if(alive&&!(e.error instanceof DOMException&&e.error.name==='AbortError'))setError('部分地形未能加载，请核对随包文件。')})
-      map.once('load',()=>{if(alive){map.setTerrain({source:'dem',exaggeration:1});map.setPitch(surface.current?.dataset.pitch==='true'?55:0)}})
+      const empty:FeatureCollection={type:'FeatureCollection',features:[]}
+      const aoiBoxes:FeatureCollection={
+        type:'FeatureCollection',
+        features:sites.map(p=>{
+          const [w,s,e,n]=p.imagery.bounds
+          return {type:'Feature',geometry:{type:'Polygon',coordinates:[[[w,s],[e,s],[e,n],[w,n],[w,s]]]},properties:{name:p.name}}
+        }),
+      }
+      const sources:StyleSpecification['sources']={
+        'basin-img':{type:'image',url:nearbyAsset(basinImg.file),coordinates:[[bw,bn],[be,bn],[be,bs],[bw,bs]]},
+        'basin-dem':{type:'raster-dem',tiles:['jinsha-nearby://basin/{z}/{x}/{y}'],encoding:'terrarium',tileSize:256,minzoom:basinDem.zoom,maxzoom:basinDem.zoom,bounds:basinDem.bounds as [number,number,number,number]},
+        basin:{type:'geojson',data:basinData??empty},
+        rivers:{type:'geojson',data:riverData??empty},
+        'fai-cells':{type:'geojson',data:cellsGeoRef.current},
+        'aoi-boxes':{type:'geojson',data:aoiBoxes},
+      }
+      for(const p of sites){
+        const [w,s,e,n]=p.imagery.bounds
+        sources['closeup-'+p.id]={type:'image',url:nearbyAsset(p.imagery.file),coordinates:[[w,n],[e,n],[e,s],[w,s]]}
+      }
+      const layers:StyleSpecification['layers']=[
+        {id:'land',type:'background',paint:{'background-color':'#060d12'}},
+        {id:'basin-base',type:'raster',source:'basin-img',paint:{'raster-fade-duration':0}},
+        ...sites.map(p=>({id:'closeup-'+p.id,type:'raster' as const,source:'closeup-'+p.id,paint:{'raster-fade-duration':0}})),
+        {id:'terrain-shade',type:'hillshade',source:'basin-dem',paint:{'hillshade-illumination-direction':315,'hillshade-exaggeration':.38,'hillshade-shadow-color':'#040a0e','hillshade-highlight-color':'#d7eee7','hillshade-accent-color':'#0f3533'}},
+        {id:'basin-fill',type:'fill',source:'basin',paint:{'fill-color':'#38d9b8','fill-opacity':.045}},
+        {id:'basin-glow',type:'line',source:'basin',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#38d9b8','line-width':6,'line-blur':5,'line-opacity':.3}},
+        {id:'basin-outline',type:'line',source:'basin',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#56e8ca','line-width':2,'line-opacity':.9,'line-dasharray':[4,2]}},
+        {id:'basin-rivers',type:'line',source:'rivers',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#58b4e8','line-width':['case',['==',['get','role'],'main'],2.6,1.3],'line-opacity':.84}},
+        {id:'fai-flat',type:'fill',source:'fai-cells',filter:['==',['get','hasValue'],1],paint:{
+          'fill-color':['interpolate',['linear'],['get','norm'],0,'#176063',0.45,'#2cc7a5',0.78,'#f0a34b',1,'#f2746b'],
+          'fill-opacity':.56,
+        }},
+        {id:'fai-extrude',type:'fill-extrusion',source:'fai-cells',filter:['==',['get','hasValue'],1],layout:{visibility:'none'},paint:{
+          'fill-extrusion-color':['interpolate',['linear'],['get','norm'],0,'#176063',0.45,'#2cc7a5',0.78,'#f0a34b',1,'#f2746b'],
+          'fill-extrusion-height':['get','height'],
+          'fill-extrusion-base':0,
+          'fill-extrusion-opacity':.76,
+        }},
+        {id:'fai-border',type:'line',source:'fai-cells',paint:{'line-color':['case',['==',['get','hasValue'],1],'rgba(234,244,242,0.22)','rgba(127,158,155,0.12)'],'line-width':0.8}},
+        {id:'aoi-outline',type:'line',source:'aoi-boxes',paint:{'line-color':'#ffd166','line-width':1.5,'line-dasharray':[3,3],'line-opacity':.7}},
+      ]
+      const open=lakePresets[0]
+      const map=current.current=new MapLibreMap({
+        container:surface.current,
+        center:open.center,
+        zoom:open.zoom,
+        minZoom:9.4,
+        maxZoom:16.2,
+        pitch:0,
+        bearing:open.bearing,
+        maxPitch:72,
+        attributionControl:false,
+        style:{version:8,sources,layers},
+      })
+      const syncHud=()=>{
+        const c=map.getCenter()
+        setHud({lon:Number(c.lng.toFixed(4)),lat:Number(c.lat.toFixed(4)),zoom:Number(map.getZoom().toFixed(2)),pitch:Math.round(map.getPitch()),bearing:Math.round(map.getBearing())})
+      }
+      map.on('move',syncHud)
+      map.on('dragstart',()=>setOrbit(false))
+      map.on('wheel',()=>setOrbit(false))
+      map.on('click','fai-flat',ev=>{
+        const f=ev.features?.[0]?.properties
+        if(!f)return
+        setPicked({id:String(f.id),sector:String(f.sector),value:Number(f.hasValue)?Number(f.value):null,coverage:Number(f.coverage)>=0?Number(f.coverage):null,status:String(f.status)})
+      })
+      map.on('click','fai-extrude',ev=>{
+        const f=ev.features?.[0]?.properties
+        if(!f)return
+        setPicked({id:String(f.id),sector:String(f.sector),value:Number(f.hasValue)?Number(f.value):null,coverage:Number(f.coverage)>=0?Number(f.coverage):null,status:String(f.status)})
+      })
+      map.on('mouseenter','fai-flat',()=>{map.getCanvas().style.cursor='pointer'})
+      map.on('mouseleave','fai-flat',()=>{map.getCanvas().style.cursor=''})
+      map.on('error',e=>{
+        const sid=(e as {sourceId?:string}).sourceId
+        const msg=String(e.error?.message||'')
+        if(sid==='hd-sat'||/arcgisonline|World_Imagery|Failed to fetch/i.test(msg))return
+        if(alive&&!(e.error instanceof DOMException&&e.error.name==='AbortError'))setError('部分地形未能加载，请核对随包文件。')
+      })
+      map.once('load',()=>{
+        if(!alive)return
+        try{map.setSky({'sky-color':'#091b24','horizon-color':'#14373e','sky-horizon-blend':0.65,'horizon-fog-blend':0.7,'fog-color':'#0b1820','fog-ground-blend':0.35})}catch{}
+        map.setTerrain({source:'basin-dem',exaggeration})
+        map.setPitch(surface.current?.dataset.pitch==='true'?open.pitch:0)
+        if(showSat&&!map.getSource('hd-sat')){
+          map.addSource('hd-sat',{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,minzoom:10,maxzoom:16})
+          map.addLayer({id:'hd-sat-layer',type:'raster',source:'hd-sat',paint:{'raster-opacity':.94,'raster-fade-duration':180}},'terrain-shade')
+        }
+        syncHud()
+      })
     }).catch(()=>{if(alive)setError('本地影像或高程校验失败，已暂停显示。')})
     return ()=>{alive=false;stop.abort();current.current?.remove();current.current=null}
-  },[site])
-  useEffect(()=>{current.current?.setPitch(pitch?55:0)},[pitch])
+  },[])
+
   useEffect(()=>{
     const m=current.current
-    if(!m||!site)return
-    if(basinView)m.fitBounds([[102.45,24.45],[103.05,25.45]],{padding:24,pitch:pitch?52:0,duration:600})
-    else m.easeTo({center:site.center as [number,number],zoom:12.7,pitch:pitch?55:0,duration:600})
-  },[basinView,site])
-  return <section className="dc-paper"><div className="dc-row"><h3>西山—滇池（2,920 km² 流域轮廓）</h3>
-    {site&&<select aria-label="近景区域" value={index} onChange={e=>{setBasinView(false);setIndex(+e.target.value)}}>{sites.map((p,i)=><option key={p.id} value={i}>{p.name}</option>)}</select>}
-    <button disabled={!site} onClick={()=>setBasinView(!basinView)}>{basinView?'返回近景':'全湖流域'}</button>
-    <button disabled={!site} onClick={()=>tilt(!pitch)}>{pitch?'切换 2D':'切换 3D'}</button></div>
-    {site?<><div ref={surface} data-pitch={pitch} style={{height:380,borderRadius:10,overflow:'hidden',maskImage:'radial-gradient(ellipse 84% 82% at 50% 50%,black 68%,transparent 100%)',WebkitMaskImage:'radial-gradient(ellipse 84% 82% at 50% 50%,black 68%,transparent 100%)'}}/>
-      <small>随包影像与高程（Mapzen / SRTM · EOX CC BY-NC-SA 4.0）叠加 HydroBASINS 2,956.59 km² 流域轮廓与入湖河段。</small></>:<p>西山—滇池本地地形包尚未接入。仅展示已取得的历史观测。</p>}
-    {error&&<p role="alert">{error}</p>}</section>
+    if(!m)return
+    const src=m.getSource('fai-cells') as GeoJSONSource|undefined
+    if(src)src.setData(cellsGeo)
+  },[cellsGeo])
+
+  useEffect(()=>{
+    const m=current.current
+    if(!m||!m.isStyleLoaded())return
+    try{m.setTerrain({source:'basin-dem',exaggeration})}catch{}
+  },[exaggeration])
+
+  useEffect(()=>{current.current?.setPitch(pitch?58:0)},[pitch])
+
+  useEffect(()=>{
+    const m=current.current
+    if(!m||!m.isStyleLoaded())return
+    if(showSat){
+      if(!m.getSource('hd-sat')){
+        m.addSource('hd-sat',{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,minzoom:10,maxzoom:16})
+        m.addLayer({id:'hd-sat-layer',type:'raster',source:'hd-sat',paint:{'raster-opacity':.94,'raster-fade-duration':180}},'terrain-shade')
+      }else if(m.getLayer('hd-sat-layer'))m.setLayoutProperty('hd-sat-layer','visibility','visible')
+    }else if(m.getLayer('hd-sat-layer')){
+      m.setLayoutProperty('hd-sat-layer','visibility','none')
+    }
+  },[showSat])
+
+  useEffect(()=>{
+    const m=current.current
+    if(!m||!m.getLayer('fai-flat'))return
+    m.setLayoutProperty('fai-flat','visibility',showCells&&!extrude?'visible':'none')
+    m.setLayoutProperty('fai-extrude','visibility',showCells&&extrude?'visible':'none')
+    m.setLayoutProperty('fai-border','visibility',showCells?'visible':'none')
+  },[showCells,extrude])
+
+  useEffect(()=>{
+    const m=current.current
+    if(!m||!m.getLayer('basin-outline'))return
+    const vis=showWatershed?'visible':'none'
+    for(const id of ['basin-fill','basin-glow','basin-outline','basin-rivers','aoi-outline'])m.setLayoutProperty(id,'visibility',vis)
+  },[showWatershed])
+
+  useEffect(()=>{
+    if(!orbit)return
+    let raf=0,last=performance.now()
+    const spin=(now:number)=>{
+      const m=current.current
+      if(m){
+        const dt=Math.min(60,now-last)
+        m.setBearing(m.getBearing()+dt*0.008)
+      }
+      last=now
+      raf=requestAnimationFrame(spin)
+    }
+    raf=requestAnimationFrame(spin)
+    return ()=>cancelAnimationFrame(raf)
+  },[orbit])
+
+  function flyTo(item:typeof lakePresets[number]){
+    setPreset(item.id)
+    setOrbit(false)
+    current.current?.flyTo({center:item.center,zoom:item.zoom,pitch:pitch?item.pitch:0,bearing:item.bearing,duration:950})
+  }
+
+  return <section className="dc-obs-stage" ref={stageRef} data-fullscreen={fullscreen||undefined} aria-label="三维滇池数字孪生观测台">
+    {sites.length?<div ref={surface} className="dc-obs-canvas" data-pitch={pitch}/>:<p style={{padding:'24px'}}>西山—滇池本地地形包尚未接入。</p>}
+    <div className="dc-obs-hud-top">
+      <div className="dc-obs-pill-group" role="group" aria-label="视角预设">
+        <strong>滇池·西山 3D 观测台</strong>
+        {lakePresets.map(p=><button key={p.id} type="button" aria-pressed={preset===p.id} onClick={()=>flyTo(p)}>{p.name}</button>)}
+      </div>
+      <div className="dc-obs-pill-group" role="group" aria-label="图层与地形控制">
+        {[1,2,3,5].map(x=><button key={x} type="button" aria-pressed={exaggeration===x} onClick={()=>setExaggeration(x)}>{x}×</button>)}
+        <button type="button" aria-pressed={showSat} onClick={()=>setShowSat(v=>!v)}>高清卫星</button>
+        <button type="button" aria-pressed={showCells} onClick={()=>setShowCells(v=>!v)}>281 格 FAI</button>
+        <button type="button" disabled={!showCells} aria-pressed={extrude} onClick={()=>setExtrude(v=>!v)}>3D 柱体</button>
+        <button type="button" aria-pressed={showWatershed} onClick={()=>setShowWatershed(v=>!v)}><Layers size={13}/>流域河网</button>
+        <button type="button" aria-pressed={orbit} onClick={()=>setOrbit(v=>!v)}>{orbit?<Pause size={13}/>:<Play size={13}/>}环绕</button>
+        <button type="button" disabled={!sites.length} onClick={()=>tilt(!pitch)}>{pitch?'切换 2D':'切换 3D'}</button>
+      </div>
+    </div>
+    <div className="dc-obs-tools" aria-label="三维控制">
+      <button type="button" title="正北朝向" aria-label="正北朝向" onClick={()=>{setOrbit(false);current.current?.easeTo({bearing:0,duration:450})}}><Compass size={16} style={{transform:`rotate(${-hud.bearing}deg)`}}/></button>
+      <button type="button" title="复位全湖视角" aria-label="复位全湖视角" onClick={()=>flyTo(lakePresets[0])}><LocateFixed size={16}/></button>
+      <button type="button" title="放大" aria-label="放大" onClick={()=>current.current?.zoomIn({duration:250})}><Plus size={16}/></button>
+      <button type="button" title="缩小" aria-label="缩小" onClick={()=>current.current?.zoomOut({duration:250})}><Minus size={16}/></button>
+      <button type="button" title={fullscreen?'退出全屏':'全屏观测'} aria-label={fullscreen?'退出全屏':'全屏观测'} onClick={()=>{if(fullscreen)void document.exitFullscreen();else void stageRef.current?.requestFullscreen?.()}}><Maximize size={15}/></button>
+    </div>
+    <div className="dc-obs-telemetry">
+      <span><Mountain size={13} style={{verticalAlign:'-2px',marginRight:4}}/><b>{frameLabel}</b></span>
+      <span>LON <b>{hud.lon.toFixed(4)}°E</b></span>
+      <span>LAT <b>{hud.lat.toFixed(4)}°N</b></span>
+      <span>Z <b>{hud.zoom.toFixed(2)}</b></span>
+      <span>倾角 <b>{hud.pitch}°</b></span>
+      <span>方位 <b>{hud.bearing}°</b></span>
+      <span>底图：<b>{showSat?'z16 卫星 + 全湖 z13/z14 离线兜底 + z12 DEM':'全湖 z13/z14 离线马赛克 + z12 Terrarium DEM'}</b></span>
+    </div>
+    {picked&&<div className="dc-obs-inspector" role="region" aria-label="格网实测读取">
+      <header><strong>{picked.id} · {picked.sector}</strong><button type="button" aria-label="关闭格网详情" style={{padding:'2px 6px',minHeight:'26px'}} onClick={()=>setPicked(null)}><X size={14}/></button></header>
+      <p>日期 {frameLabel} · FAI {picked.value!=null?picked.value.toFixed(5):'缺测'} · 有效面积 {picked.coverage!=null?picked.coverage.toFixed(1)+'%':'—'}</p>
+      <small>状态：{picked.status==='recurrent'?'首达后反弹':picked.status==='confirmed'?'首次消退达线':picked.status==='insufficient'?'有效月不足':'一般观测'}</small>
+    </div>}
+    {error&&<p role="alert" style={{position:'absolute',bottom:54,left:16,zIndex:5,padding:'6px 12px',background:'var(--ui-negative-bg)',border:'1px solid var(--ui-negative)',borderRadius:8}}>{error}</p>}
+  </section>
 }

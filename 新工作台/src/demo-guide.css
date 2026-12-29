@@ -109,7 +109,7 @@
   color: var(--ui-ink);
   line-height: 1.45;
 }
-.demo-guide-dock .demo-corner-aigc {font: bold 16px "SimSun", "宋体", serif;color:#17211f;background:#fffdf5}
+.demo-guide-dock .demo-corner-aigc {font: bold 15px "SimSun", "宋体", serif;color:var(--ui-ink);background:var(--ui-soft);border-color:var(--ui-edge)}
 .demo-guide-cue a {color:var(--ui-accent);text-decoration:underline}
 .demo-guide-title{margin-right:auto}
 @media (max-width: 720px) {

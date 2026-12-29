@@ -1,8 +1,9 @@
 import {lazy,Suspense,useEffect,useRef,useState} from 'react'
-import {BookOpenCheck, ChartSpline, Satellite, Files, Waves, MessageSquareText, Video, X} from 'lucide-react'
+import {BookOpenCheck, ChartSpline, Satellite, Files, Waves, MessageSquareText, X} from 'lucide-react'
 import {LakeWorkspace,useLake} from './Meeting'
 import type {AgentReply} from './ecology-types'
 import {piiHint} from './pii'
+import {useObservatoryFx} from './observatory-fx'
 import './styles.css'
 import './dianchi.css'
 
@@ -12,9 +13,9 @@ const Years=lazy(()=>import('./YearExplorer').then(m=>({default:m.LakeYears})))
 const Monitoring=lazy(()=>import('./MonitoringOverview').then(m=>({default:m.MonitoringOverview})))
 const tabs=[
   ['河湖生态会审','会审',BookOpenCheck,'?board=study&mode=recovery&pane=meeting'],
-  ['历年变化与三维滇池','历年',ChartSpline,'?board=study&mode=recovery&pane=years'],
-  ['遥感监测与实地核查','监测',Satellite,'?scene=overview'],
-  ['成果交接与赛项合规','成果',Files,'?scene=methods&dataTab=compliance'],
+  ['三维滇池与历年演变','三维',ChartSpline,'?board=study&mode=recovery&pane=years'],
+  ['遥感解译与实地核查','遥感',Satellite,'?scene=overview'],
+  ['成果交接与质量审计','审计',Files,'?scene=methods&dataTab=compliance'],
 ] as const
 function route(){
   const q=new URLSearchParams(location.search)
@@ -36,6 +37,8 @@ export default function App(){
   const [river,choose]=useState('panlongjiang')
   const [years,setYears]=useState({year:2025,base:2018})
   const content=useRef<HTMLElement>(null)
+  const shell=useRef<HTMLDivElement>(null)
+  useObservatoryFx(shell)
   const previous=useRef(location.href)
   function go(next:number,pop=false){
     if(next!==page&&pending&&!window.confirm(pending+'。仍要离开吗？')){
@@ -84,27 +87,26 @@ export default function App(){
     }catch{answer({answer:'暂时无法取得对应证据，请检查资料服务。现有观测不能用于预测水华暴发概率。',mode:'local',evidence:[]})}
     finally{wait(false)}
   }
-  return <div className="dc-app">
+  return <div className="dc-app" ref={shell}>
     {demo&&<Suspense fallback={null}><Guide compact={demo==='compact'} onClose={()=>{guide('');const url=new URL(location.href);url.searchParams.delete('demo');history.replaceState(null,'',url)}} onStep={step=>{
       evaluate(step==='models')
       go(step==='overview'?1:step==='models'||step==='delivery'?3:0)
     }}/></Suspense>}
     <header className="dc-head">
-      <h1><Waves/>滇池<span>河湖生态智能评估</span></h1>
-      <nav aria-label="主导航">{tabs.map(([title,short,Icon],i)=><button key={title} aria-label={title} aria-current={page===i?'page':undefined} onClick={()=>go(i)}><Icon size={17}/><span>{title}</span><b>{short}</b></button>)}</nav>
+      <h1><Waves size={20}/>滇池<span>河湖生态智能评估工作台</span></h1>
+      <nav aria-label="主导航">{tabs.map(([title,short,Icon],i)=><button key={title} aria-label={title} aria-current={page===i?'page':undefined} onClick={()=>go(i)}><Icon size={16}/><span>{title}</span><b>{short}</b></button>)}</nav>
       <div className="dc-row">
         <button className="site-update" onClick={()=>{if(!pending)window.dispatchEvent(new Event('jinsha-apply-update'))}}>更新</button>
-        {!demo&&<button aria-label="三分钟实录导引" title="三分钟实录导引" onClick={()=>guide('1')}><Video size={18}/></button>}
-        <button aria-label="证据助手" aria-expanded={agent} onClick={()=>toggle(!agent)}><MessageSquareText size={17}/>助手</button>
+        <button aria-label="证据助手" aria-expanded={agent} onClick={()=>toggle(!agent)}><MessageSquareText size={16}/>助手</button>
         <span className="dc-ai">部分 AI 生成</span>
       </div>
     </header>
     <div className="dc-body">
       <main ref={content}>
-        <div className="dc-width">
-          <div className="dc-row dc-heading"><h2>{tabs[page][0]}</h2>
-          <details><summary>口径与边界</summary><p>2015–2025 年为研究窗口。按实载日期展示，缺测不插值。表层水华与断面水质分开核查，预报风温只作观测参考。助手建议须经人工复核。</p></details></div>
-          <Suspense fallback={<p role="status">正在准备资料…</p>}>
+        <div className="dc-width" data-stage={page===1?'observatory':undefined}>
+          {page!==1&&<div className="dc-row dc-heading"><h2>{tabs[page][0]}</h2>
+          <details><summary>口径与边界</summary><p>2015–2025 年为研究窗口。按实载日期展示，缺测不插值。表层水华与断面水质分开核查，预报风温只作观测参考。助手建议须经人工复核。</p></details></div>}
+          <Suspense fallback={<p role="status" style={{padding:'24px'}}>正在准备资料…</p>}>
             {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} onUnsaved={guard} review={()=>go(0)}/>}
             {page===1&&<Years years={years} lake={lake} station={river} onStation={choose}/>}
             {page===2&&<Monitoring/>}

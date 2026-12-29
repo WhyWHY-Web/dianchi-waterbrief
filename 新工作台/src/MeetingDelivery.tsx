@@ -123,7 +123,7 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
       }}/></label>
     </div>
     <small>交接包共 10 个文件。请核对交接说明中的 SHA-256，再导入 meeting.json。试用记录为空表。</small>
-    {!isPublicBuild() && <p><small>参赛材料同源核对、智能工具说明、成本局限与第三方资产脱敏台账见 <a href="?scene=methods&dataTab=compliance">数据管理 → 合规与赛项核对</a>。</small></p>}
+    {!isPublicBuild() && <p><small>数据溯源、模型消融评估与第三方资产声明见下方 <a href="?scene=methods&dataTab=compliance">成果交接与质量审计</a>。</small></p>}
     <div className="mt-row">
       <button disabled={busy} onClick={async()=>{
         try{const old=await archives(cx.selection);list(old);note('已归档 '+old.length+' 份。')}
