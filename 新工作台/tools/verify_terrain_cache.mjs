@@ -35,7 +35,7 @@ try {
   const invalid=createTerrainReader(scratch,async()=>new Response('not-png'))
   await assert.rejects(invalid(other,signal),/格式无效/)
   const manifest=JSON.parse(await readFile(new URL('../public/nearby/v1/manifest.json',import.meta.url),'utf8'))
-  assert.deepEqual(manifest.packages.map(row=>row.id).sort(),['gangtuo','shigu','xiluodu'])
+  assert.deepEqual(manifest.packages.map(row=>row.id).sort(),['caohai','haigeng','laoyuhe'])
   for(const item of manifest.packages) {
     for(const kind of ['imagery','elevation']) {
       const asset=item[kind],bytes=await readFile(new URL('../public/nearby/v1/'+asset.file,import.meta.url))
