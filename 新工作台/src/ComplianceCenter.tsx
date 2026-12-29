@@ -7,6 +7,7 @@ import type {AssessmentReport} from './ecology-types'
 import {checkMaterial,checkMovie,declarations,materials,packName,rulesUrl,type Movie} from './submission-check'
 import online from './data/llm-eval-report.json'
 import editorial from './data/editorial-eval.json'
+import holdout from './data/editorial-holdout-eval.json'
 import './compliance.css'
 
 const introduction='【痛点与问题】基层河长办撰写滇池水华与入湖河道生态简报时，将表层蓝藻“短暂消退”误写为“水质稳定达标”，把雨季云遮造成的“遥感缺测”臆断为“无水华”，或用局部湿地复绿代替全流域改善，且大模型易编造断面数字。【设计思路】面向“人工智能+公共应用”，构建“确定性规则硬校验+大模型语用审稿+人工裁决+跨机复算”的神经符号闭环。【技术方案】依托经海口、螳螂川和普渡河汇入金沙江的滇池小流域（2920km²），拟用2015–2025年Sentinel-2遥感（FAI水华/MNDWI水体/NDVI岸带）、公开国控及盘龙江等入湖断面月报与7天风温预报，支持草海—外海北岸250m格网追踪、环湖5点实地CSV补证、公文越权四维拆解、一数三稿溯源、1页PDF与10文件SHA-256交接包，断网时以本地规则核查。'
@@ -124,6 +125,9 @@ export default function ComplianceCenter({onModels,showEvaluation}:{
       <p>{legacy?'金沙江历史对照，滇池尚待独立评测。':'构造样本，仅说明本批次结果。'}{editorial.cases.length} 句，按风险项计数。</p>
       <table><thead><tr><th>方法</th><th>命中 / 参考</th><th>漏报</th><th>误报</th></tr></thead>
         <tbody>{editorial.groups.map(row=><tr key={row.arm}><td>{row.arm==='model'?'模型':row.arm==='rules'?'规则':'组合'}</td><td>{row.hits} / {row.expected}</td><td>{row.missed}</td><td>{row.falsePositives}</td></tr>)}</tbody></table>
+      <p>独立未见 Holdout 盲试 · {holdout.cases.length} 句隐晦与审慎对照（未对规则代码调参，按风险项计数）。</p>
+      <table><thead><tr><th>方法</th><th>命中 / 参考</th><th>漏报</th><th>误报</th><th>数字越界</th></tr></thead>
+        <tbody>{holdout.groups.map(row=>{const label=row.arm==='rules'?'规则':row.arm==='model'?'裸模型':row.arm==='protocolProposed'?'Protocol v3 提议':'严格组合';return <tr key={row.arm}><td>{label}</td><td>{row.hits} / {row.expected}</td><td>{row.missed}</td><td>{row.falsePositives}</td><td>{row.outside}</td></tr>})}</tbody></table>
       <p>{online.generatedAt.slice(0,10)} · {online.model} · {JSON.stringify(online.cases).includes('滇池')?'含滇池题':'原版固定题'}，通过 {online.counts.passedCount}/{online.totalQuestions}，限定检查发现编造 {online.counts.fabricatedCount} 项。未覆盖其他问题。</p>
       <Trials/>
     </article>

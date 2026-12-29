@@ -6,8 +6,9 @@ import {lakeAnswer} from '../server/agent-study.ts'
 import {dianchiReader} from '../server/recovery-dianchi.ts'
 import {checkClaims,sentenceEvidence} from '../src/claim-review.ts'
 import {evaluationBatch} from './verify_agent_eval.mjs'
-import {combineSpans} from '../src/brief-language.ts'
+import {combineSpans,ruleSpans} from '../src/brief-language.ts'
 import editorial from '../src/data/editorial-eval.json' with {type:'json'}
+import holdout from '../src/data/editorial-holdout-eval.json' with {type:'json'}
 import {lockBrief,localPlan,editionText,fingerprint} from '../src/brief-editions.ts'
 
 const newData=fileURLToPath(new URL('../data/',import.meta.url))
@@ -49,6 +50,18 @@ for(const item of editorial.cases){
   }
 }
 console.log('滇池语义回放通过',editorial.cases.length,'句，',checked,'组（空提示、模型摘录、错标）。')
+assert.equal(holdout.cases.length,15)
+assert.equal(holdout.runId,id)
+assert.equal(holdout.evidenceSha256,await fingerprint(lock.snapshot))
+for(const item of holdout.cases){
+  const rows=checkClaims(cx,item.sentence)
+  assert.deepEqual(item.rules.risks,ruleSpans(rows,!!lock.checklist.length),item.id)
+  const proposed=item.hybrid.proposedRisks?{risks:item.hybrid.proposedRisks}:undefined
+  assert.deepEqual(combineSpans(rows,lock,proposed),item.hybrid.risks,item.id)
+  assert.equal(item.hybrid.outside.length,0,item.id)
+  assert.equal(item.protocolProposed.outside.length,0,item.id)
+}
+console.log('滇池独立 Holdout 消融核验通过',holdout.cases.length,'句（未调参规则 + Protocol v3 + 严格组合）。')
 const water=JSON.parse(await readFile(new URL('../data/dianchi-water-quality.json',import.meta.url),'utf8'))
 const prompt='飞到盘龙江入湖口，对比 2018 和 2025 岸带变化并查看总磷月报'
 const payload={prompt,useCloud:false,study:{recovery:{runId:id,selection:id+'?',where:''}}}
