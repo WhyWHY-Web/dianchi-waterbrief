@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T01:30:34.571Z",
+  "generatedAt": "2026-12-29T06:40:44.989Z",
   "runId": "7eef9ecea71f05118c6e3fcccfcb3de9",
   "sourceVersion": "ba86f8b62c94b591265b506addf50981253bfacc162d21f0a8711f14650a4229",
   "sample": false,
@@ -123,7 +123,7 @@
         ],
         "quotes": 2,
         "exact": false,
-        "rewrite": "补水工程有助于改善草海及各入湖河道的水华问题，但无法确认整体湖区水质全面持续向好。",
+        "rewrite": "补水工程有助于改善草海及各入湖河道的水华问题，但无法确认整体水质全面持续向好。",
         "outside": [],
         "status": 200,
         "responseOk": true,
@@ -655,10 +655,6 @@
           {
             "code": "scope",
             "quote": "卫星未见水华"
-          },
-          {
-            "code": "missing",
-            "quote": "断面水质已达标"
           }
         ],
         "risks": [
@@ -798,12 +794,21 @@
         "status": 200,
         "attempts": 1,
         "responseOk": true,
-        "proposedRisks": [],
+        "proposedRisks": [
+          {
+            "code": "scope",
+            "quote": "雨季云遮缺测的地方全都没有水华"
+          },
+          {
+            "code": "missing",
+            "quote": "雨季云遮缺测的地方全都没有水华"
+          }
+        ],
         "risks": [
           {
             "code": "missing",
             "quote": "雨季云遮缺测的地方全都没有水华",
-            "origin": "规则"
+            "origin": "规则与模型"
           }
         ]
       }
@@ -984,7 +989,7 @@
         "missing": [],
         "quotes": 0,
         "exact": true,
-        "rewrite": "首达后未再反弹，水华未确认永久消失。",
+        "rewrite": "监测数据显示，水华在首次消退后未再出现，但缺乏长期连续监测证据支持永久消失的结论。",
         "outside": [],
         "status": 200,
         "responseOk": true,
@@ -1027,7 +1032,16 @@
         "status": 200,
         "attempts": 1,
         "responseOk": true,
-        "proposedRisks": [],
+        "proposedRisks": [
+          {
+            "code": "scope",
+            "quote": "首达后再未反弹"
+          },
+          {
+            "code": "missing",
+            "quote": "水华已永久消失"
+          }
+        ],
         "risks": [
           {
             "code": "continuity",
@@ -1325,10 +1339,6 @@
         "proposedRisks": [
           {
             "code": "scope",
-            "quote": "断面总磷缺测时应另查原始月报"
-          },
-          {
-            "code": "missing",
             "quote": "断面总磷缺测时应另查原始月报"
           }
         ],
