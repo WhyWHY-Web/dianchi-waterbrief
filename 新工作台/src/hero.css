@@ -34,8 +34,13 @@
   letter-spacing: -0.02em;
 }
 
-.dc-hero-title span {
+.dc-hero-title .dc-hero-line {
   display: block;
+}
+
+.dc-hero-title .dc-hero-chunk {
+  display: inline-block;
+  white-space: nowrap;
 }
 
 .dc-hero-sub {
@@ -241,8 +246,9 @@
   }
 
   .dc-hero-title {
-    font-size: 32px;
-    line-height: 1.22;
+    font-size: clamp(26px, 7.2vw, 30px);
+    line-height: 1.24;
+    text-wrap: balance;
   }
 
   .dc-hero-actions {

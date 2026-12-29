@@ -49,7 +49,7 @@ if(process.env.JINSHA_LEGACY_BROWSER!=='1'){
       assert.equal(await p.getByLabel('格网编号').locator('option').count(),batch.cells.length)
       assert.equal(await p.getByLabel('观测月份').locator('option').count(),batch.info.frames.length)
       const button=name=>p.getByRole('button',{name,exact:true})
-      await button('四处失实 · 构造简报').click()
+      await button('四处越界 · 构造简报').click()
       await button('逐句核查').click()
       await button('一数三稿').waitFor()
       const result=await p.locator('body').innerText()

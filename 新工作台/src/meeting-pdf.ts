@@ -693,7 +693,7 @@ export function buildMeetingPrintHtml(cx: Context, args: Brief): string {
 }
 
 import {assessmentDigest} from '../server/assessment-integrity.ts'
-import {handoff,type MeetingState} from './meeting-state.ts'
+import {deliveryStage,handoff,type MeetingState} from './meeting-state.ts'
 import {reviewedText} from './claim-review.ts'
 import type {Filter} from '../server/recovery-types.ts'
 
@@ -716,11 +716,12 @@ export async function lakeBrief(cx:Context,state:MeetingState,digest:string,font
     if(lines.length>maxLines)throw Error('内容超出一页，请精简简报或签发信息后再导出。')
     doc.text(lines,18,y,{lineHeightFactor:1.36})
   }
+  const stage=deliveryStage(cx,state)
   doc.setTextColor(12,83,74)
   block('滇池流域  /  河湖生态会审',22,16,1)
   doc.setFontSize(11).text('部分 AI 生成',192,22,{align:'right'})
   doc.setDrawColor(12,83,74).line(18,28,192,28)
-  block((state.issued?'签发版':'待审稿')+'  V'+state.revision+'     '+info.name,39,13,2)
+  block(stage+'  V'+state.revision+'     '+info.name,39,13,2)
   doc.setTextColor(32,51,58)
   block(visible.length+' 格 · '+info.frames.length+' 期     有效 '+valid+' 格期     缺测 '+(total-valid)+' 格期',56,11,1)
   block('FAI 为表层光学指标。缺测不能推定无水华，遥感读数不能判定水质类别。',65,10,2)
@@ -762,7 +763,7 @@ export async function exportLake(cx:Context,state:MeetingState,zip=false,filter?
   }
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:zip?'application/zip':'application/pdf'}))
-  a.download='滇池会审-V'+state.revision+(state.issued?'-签发版':'-待审稿')+(zip?'.zip':'.pdf')
+  a.download='滇池会审-V'+state.revision+'-'+deliveryStage(cx,state)+(zip?'.zip':'.pdf')
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }

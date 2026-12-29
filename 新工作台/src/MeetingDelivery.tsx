@@ -7,7 +7,7 @@ import {claimPromptVersion} from '../server/claim-analysis.ts'
 import type {Filter} from '../server/recovery-types.ts'
 import {ledgerReady,type LedgerTask,type SceneCheck} from './review-ledger.ts'
 import {piiHint,piiPattern} from './pii.ts'
-import {archives,canReplace,ready,startMeeting,verifyHandoff,type MeetingState} from './meeting-state.ts'
+import {archives,canReplace,deliveryStage,ready,startMeeting,verifyHandoff,type MeetingState} from './meeting-state.ts'
 import {isDemoLedger} from './demo-seed.ts'
 
 function filledCheck(check:SceneCheck){
@@ -71,13 +71,15 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
   const [history,list]=useState<MeetingState[]>([])
   const {claims,ledger,issued,signer,recipient}=state
   const legacy=claims.promptVersion!==claimPromptVersion
+  const stage=deliveryStage(cx,state)
   async function save(zip:boolean,version=state){
     note('');wait(true)
     try{
       const {exportLake}=await import('./meeting-pdf')
       await exportLake(cx,version,zip,viewingFilter,version!==state)
+      const versionStage=deliveryStage(cx,version)
       note(zip
-        ?'已生成 V'+version.revision+(version.issued?' 签发版':' 待审稿')+'交接包 · '+cx.visible.length+' 格。请核对文件及脱敏情况。'
+        ?'已生成 V'+version.revision+' '+versionStage+'交接包 · '+cx.visible.length+' 格。请核对文件及脱敏情况。'
         :'已下载 V'+version.revision+' 一页简报 PDF。')
     }catch(e){note(e instanceof Error?e.message:'暂未完成导出，请重试。')}
     finally{wait(false)}
@@ -95,7 +97,7 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
   }
   const diff=incoming?.ledger.tasks.filter((t,i)=>JSON.stringify(t)!==JSON.stringify(ledger.tasks[i]))
   return <section id="mt-delivery" className="mt-delivery rg-surface">
-    <div className="mt-row"><h2>签发与交接</h2><strong>V{state.revision} · {issued?'已签发 '+issued.slice(0,10):'待审稿'}</strong></div>
+    <div className="mt-row"><h2>签发与交接</h2><strong>V{state.revision} · {issued?'已签发 '+issued.slice(0,10):stage==='待签发'?'待签发':'待补证/待审稿'}</strong></div>
     {pending&&<div role="status" className="mt-alert mt-row">
       <span>{pending}，处理完再导出、签发或导入。</span><button onClick={resume}>返回处理</button>
     </div>}
@@ -118,7 +120,7 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
     <SharePreview state={state} cx={cx} viewingFilter={viewingFilter}/>
     <div className="mt-row">
       <button disabled={busy||!!pending} onClick={()=>void save(false)}><FileText/>一页简报 PDF</button>
-      <button disabled={busy||!!pending} className="rg-primary" onClick={()=>void save(true)}><Download/>下载{issued?'签发版':'待审稿'}交接包</button>
+      <button disabled={busy||!!pending} className="rg-primary" onClick={()=>void save(true)}><Download/>下载{stage}交接包</button>
       <label>导入 meeting.json <input type="file" accept=".json" disabled={busy||locked} onChange={e=>{
         const file=e.target.files?.[0];if(file)void load(file);e.target.value=''
       }}/></label>
@@ -139,7 +141,7 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
     </section>)}
     {(busy||feedback)&&<p role="status">{busy?'正在核对文件…':feedback}</p>}
     {incoming&&<div className="mt-import">
-      <p>已核对运行号、资料版本及 {cx.visible.length} 格的逐期观测和缺口。导入 V{incoming.revision} {incoming.issued?'签发版':'待审稿'} 将替换本页版本。</p>
+      <p>已核对运行号、资料版本及 {cx.visible.length} 格的逐期观测和缺口。导入 V{incoming.revision} {deliveryStage(cx,incoming)} 将替换本页版本。</p>
       <p>任务差异 {diff?.map(t=>t.cellId+' V'+ledger.tasks.find(r=>r.key===t.key)?.revision+' → V'+t.revision).join('、')||'无'} ·
         {JSON.stringify(incoming.claims)===JSON.stringify(claims)?'审稿相同':'审稿有变化'} · 接收人 {incoming.recipient||'未填'}</p>
       <button disabled={locked||busy} onClick={async()=>{

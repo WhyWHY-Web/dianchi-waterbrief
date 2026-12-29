@@ -98,10 +98,15 @@ export function useLake(area='dianchi'){
   return {catalog:catalog.value,info:valid?info:undefined,rows:valid?rows:undefined,
     error:!!(catalog.error||batch.error||catalog.value&&!meta||batch.value&&!valid),retry:()=>reload(n=>n+1)}
 }
-export function LakeWorkspace({lake,delivery,inspectTick,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;onUnsaved:(s:string)=>void;review:()=>void}){
+export function LakeWorkspace({lake,delivery,inspectTick,focusTarget,onOpenDelivery,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;focusTarget?:{cell:string;frame:number;tick:number}|null;onOpenDelivery?:()=>void;onUnsaved:(s:string)=>void;review:()=>void}){
   const {info,rows,catalog}=lake
   const [cell,select]=useState('')
   const [date,seek]=useState<number>()
+  useEffect(()=>{
+    if(!focusTarget)return
+    select(focusTarget.cell)
+    seek(focusTarget.frame)
+  },[focusTarget?.tick])
   if(!info||!rows||!catalog)return <section className="dc-paper"><h2>草海与外海北岸</h2>{lake.error?<p>滇池格网尚未就绪，暂不能审稿。<button onClick={lake.retry}>重新读取</button></p>:'正在读取格网和观测日期…'}</section>
   const selected=rows.find(c=>c.id===cell)??rows[0]
   const frame=Math.min(date??info.frames.length-1,info.frames.length-1)
@@ -114,7 +119,7 @@ export function LakeWorkspace({lake,delivery,inspectTick,onUnsaved,review}:{lake
         document.querySelector('.dc-grid')?.scrollIntoView({block:'start'})
       })
     }}
-  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} onOpenData={review}/>
+  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} onOpenDelivery={onOpenDelivery} onOpenData={review}/>
 }
 
 type GeoLayer={features:{geometry:{type:string;coordinates:unknown};properties?:Record<string,unknown>}[]}
@@ -128,7 +133,7 @@ function faiFill(t:number){
 function ringPath(ring:[number,number][],x:(v:number)=>number,y:(v:number)=>number){
   return ring.map((pt,i)=>(i?'L':'M')+x(pt[0]).toFixed(1)+','+y(pt[1]).toFixed(1)).join('')+'Z'
 }
-export default function Meeting({cx,onUnsaved,delivery,inspectTick,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number}){
+export default function Meeting({cx,onUnsaved,delivery,inspectTick,onOpenDelivery,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number;onOpenDelivery?:()=>void}){
   const {state,update,notice,saving}=useMeeting(cx)
   const [checking,check]=useState(false),[pending,flag]=useState(''),[task,mark]=useState<string>()
   const [busy,wait]=useState(false),[message,note]=useState('')
@@ -277,7 +282,8 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,onOpenData}:M
         <div><fieldset disabled={!!state.issued}><ClaimReview cx={cx} state={state.claims} issued={!!state.issued} onChecking={check} onPending={flag}
           revisionLocked={locked} isPublicMode={isPublicMode} isDemo={demoActive}
           onResetDemo={()=>update({...state,claims:demoClaimState(cx)})}
-          onStartBlank={()=>update({...state,claims:{...state.claims,version:state.claims.version+1,draft:'',checkedAt:'',rows:[]}})}
+          onStartBlank={()=>update({...state,claims:{...state.claims,version:state.claims.version+1,draft:'',checkedAt:'',rows:[],attempts:[],meta:{...state.claims.meta,notice:''}}})}
+          onOpenDelivery={onOpenDelivery}
           onChange={claims=>update({...state,claims})} onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}
           onExportPdf={locked?undefined:pdf} pdfPending={busy}/></fieldset>
           <p role="status">{message}</p></div>

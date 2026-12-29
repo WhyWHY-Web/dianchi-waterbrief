@@ -1,5 +1,5 @@
 {
-  "gitCommit": "7001e46b923b9bc0eb8e16f0cabb8c92f6f12938",
+  "gitCommit": "56632d5e6875a36c10df07dca039d6f7aeb7f109",
   "viewports": {
     "1440x900": {
       "h1Size": 48,
@@ -12,9 +12,14 @@
       "cls": 0.0006,
       "hasExampleProof": true,
       "hasFourReviewed": true,
+      "hasSplitCounts": true,
       "hasForbidden": false,
       "primaryBtnHeight": 44,
-      "minNavHeight": 38.7
+      "minNavHeight": 38.7,
+      "chunkLineCounts": [
+        1,
+        1
+      ]
     },
     "1920x1080": {
       "h1Size": 48,
@@ -27,12 +32,17 @@
       "cls": 0.0003,
       "hasExampleProof": true,
       "hasFourReviewed": true,
+      "hasSplitCounts": true,
       "hasForbidden": false,
       "primaryBtnHeight": 44,
-      "minNavHeight": 38.7
+      "minNavHeight": 38.7,
+      "chunkLineCounts": [
+        1,
+        1
+      ]
     },
     "390x844": {
-      "h1Size": 32,
+      "h1Size": 28.08,
       "kpiCount": 0,
       "scrollWidth": 390,
       "minFont": 12,
@@ -42,11 +52,43 @@
       "cls": 0,
       "hasExampleProof": true,
       "hasFourReviewed": true,
+      "hasSplitCounts": true,
       "hasForbidden": false,
       "primaryBtnHeight": 44,
-      "minNavHeight": 44
+      "minNavHeight": 44,
+      "chunkLineCounts": [
+        1,
+        1
+      ]
+    },
+    "360x800": {
+      "h1Size": 26,
+      "kpiCount": 0,
+      "scrollWidth": 360,
+      "minFont": 12,
+      "minFontText": "-0.0149",
+      "lowContrastCount": 0,
+      "lowContrastSample": [],
+      "cls": 0,
+      "hasExampleProof": true,
+      "hasFourReviewed": true,
+      "hasSplitCounts": true,
+      "hasForbidden": false,
+      "primaryBtnHeight": 44,
+      "minNavHeight": 44,
+      "chunkLineCounts": [
+        1,
+        1
+      ]
     }
   },
+  "mobileNoWrapVerified": {
+    "390x844": true,
+    "360x800": true
+  },
+  "paginationSearchVerified": true,
+  "practicalActionsVerified": true,
+  "strangerChaosVerified": true,
   "aiSupplementalVerified": true,
   "ai502FriendlyVerified": true,
   "webglFallbackVerified": true,

@@ -8,16 +8,16 @@
 
 | 视图 | 改造前 (`before/`) | 改造后 (`after/`) | 关键变化摘要 |
 |---|---|---|---|
-| Tab 0 首屏 `1440×900` | [before/tab0-home-1440x900.png](file:///d:/金沙江研究/docs/screenshots/before/tab0-home-1440x900.png) | [after/tab0-home-1440x900.png](file:///d:/金沙江研究/docs/screenshots/after/tab0-home-1440x900.png) | 删除 5 张 KPI 等权指标大卡；顶部呈现 48px Hero 痛点文案 + 2025-10 官方月报对照卡 + 4/4 示例已核查；下方直接进入卫星底图叠加的 281 格会审与简报核查 |
-| Tab 0 核心工作区 `1440×900` | — | [after/tab0-workspace-1440x900.png](file:///d:/金沙江研究/docs/screenshots/after/tab0-workspace-1440x900.png) | 281 格 SVG 精确叠加 z13/z14 卫星底图与地名注记（西山、草海、海埂大坝、盘龙江口、外海北岸）及 1 km 比例尺；右侧显示 401 条逐期证据与显著 AI 语义复核区 |
-| Tab 0 `1920×1080` 大屏 | [before/tab0-home-1920x1080.png](file:///d:/金沙江研究/docs/screenshots/before/tab0-home-1920x1080.png) | [after/tab0-home-1920x1080.png](file:///d:/金沙江研究/docs/screenshots/after/tab0-home-1920x1080.png) | 居中 `max-width: 1480px`，Hero + 地图 + 核查双栏比例稳健，投影可读 |
-| Tab 0 `390×844` 移动端 | [before/tab0-home-390x844.png](file:///d:/金沙江研究/docs/screenshots/before/tab0-home-390x844.png) | [after/tab0-home-390x844.png](file:///d:/金沙江研究/docs/screenshots/after/tab0-home-390x844.png) | 32px Hero H1，导航与主行动按钮均 ≥ 44px，`scrollWidth === 390` 无横向溢出 |
-| Tab 1 三维滇池全湖 `1440×900` | [before/tab1-3d-1440x900.png](file:///d:/金沙江研究/docs/screenshots/before/tab1-3d-1440x900.png) | [after/tab1-3d-1440x900.png](file:///d:/金沙江研究/docs/screenshots/after/tab1-3d-1440x900.png) | DEM 归零平滑去断崖与去 SRTM 岸边黑坑（`1886 m` 基准 + 24px 边缘淡出）、消除湖面拼布块，新增中文 3D 地标与 132 期月度播放条 |
-| Tab 1 海埂岸线 z18 `1440×900` | — | [after/tab1-haigeng-z18-1440x900.png](file:///d:/金沙江研究/docs/screenshots/after/tab1-haigeng-z18-1440x900.png) | 智能融合切入 `Esri maxzoom:18` 超清底图与临湖建筑/海埂大坝真实岸线，建筑、车辆、林荫步道与水缘锐利清晰 |
-| Tab 1 西山·草海 3D 柱体 `1440×900` | — | [after/tab1-extrude-1440x900.png](file:///d:/金沙江研究/docs/screenshots/after/tab1-extrude-1440x900.png) | 草海 250 m FAI `3D 柱体` 迎背光梯度立柱稳坐归零湖面之上，配西山浮雕与地标对照 |
-| Tab 1 无 WebGL 静态兜底 | — | [after/tab1-webgl-fallback-1440x900.png](file:///d:/金沙江研究/docs/screenshots/after/tab1-webgl-fallback-1440x900.png) | 禁用 WebGL 后自动呈现 `dianchi-lake-imagery.webp` + `当前设备未启用三维加速，已切换为静态底图。` + 回到河湖会审，零红色报错 |
-| Tab 2 遥感解译 `1440×900` | [before/tab2-remote-1440x900.png](file:///d:/金沙江研究/docs/screenshots/before/tab2-remote-1440x900.png) | [after/tab2-remote-1440x900.png](file:///d:/金沙江研究/docs/screenshots/after/tab2-remote-1440x900.png) | EO Browser 风格地理配准叠加：20 m Sentinel-2 FAI/MNDWI/NDVI 图层按 `bbox` 对齐草海/海埂/捞鱼河 z14 真彩底图，配 0–100% 不透明度滑块与右侧真彩对照框 |
-| Tab 3 签发与审计 `1440×900` | [before/tab3-audit-1440x900.png](file:///d:/金沙江研究/docs/screenshots/before/tab3-audit-1440x900.png) | [after/tab3-audit-1440x900.png](file:///d:/金沙江研究/docs/screenshots/after/tab3-audit-1440x900.png) | 显示 `示例台账 · 3 条已复核`，删除 `0/231`/`0 条`/`试用记录为空表。`，顶部保留 3 张核心消融卡，Holdout 7/13 移入折叠附录 |
+| Tab 0 首屏 `1440×900` | [before/tab0-home-1440x900.png](screenshots/before/tab0-home-1440x900.png) | [after/tab0-home-1440x900.png](screenshots/after/tab0-home-1440x900.png) | 删除 5 张 KPI 等权指标大卡；顶部呈现 48px Hero 痛点文案 + 2025-10 官方月报对照卡 + 4/4 示例已核查；下方直接进入卫星底图叠加的 281 格会审与简报核查 |
+| Tab 0 核心工作区 `1440×900` | — | [after/tab0-workspace-1440x900.png](screenshots/after/tab0-workspace-1440x900.png) | 281 格 SVG 精确叠加 z13/z14 卫星底图与地名注记（西山、草海、海埂大坝、盘龙江口、外海北岸）及 1 km 比例尺；右侧显示第 1 句 401 条逐期证据、19,096 条分页检索与 AI 语义复核区 |
+| Tab 0 `1920×1080` 大屏 | [before/tab0-home-1920x1080.png](screenshots/before/tab0-home-1920x1080.png) | [after/tab0-home-1920x1080.png](screenshots/after/tab0-home-1920x1080.png) | 居中 `max-width: 1480px`，Hero + 地图 + 核查双栏比例稳健，投影可读 |
+| Tab 0 `390×844` 移动端 | [before/tab0-home-390x844.png](screenshots/before/tab0-home-390x844.png) | [after/tab0-home-390x844.png](screenshots/after/tab0-home-390x844.png) | 移动端 H1 固定不拆中文词（390 / 360 双档零拆行），导航与主行动按钮均 ≥ 44px，`scrollWidth === 390` 无横向溢出 |
+| Tab 1 三维滇池全湖 `1440×900` | [before/tab1-3d-1440x900.png](screenshots/before/tab1-3d-1440x900.png) | [after/tab1-3d-1440x900.png](screenshots/after/tab1-3d-1440x900.png) | DEM 归零平滑去断崖与去 SRTM 岸边黑坑（`1886 m` 基准 + 24px 边缘淡出）、消除湖面拼布块，新增中文 3D 地标、132 期月度播放条与点格实时读数弹窗 |
+| Tab 1 海埂岸线 z18 `1440×900` | — | [after/tab1-haigeng-z18-1440x900.png](screenshots/after/tab1-haigeng-z18-1440x900.png) | 智能融合切入 `Esri maxzoom:18` 超清底图与临湖建筑/海埂大坝真实岸线，建筑、车辆、林荫步道与水缘锐利清晰 |
+| Tab 1 西山·草海 3D 柱体 `1440×900` | — | [after/tab1-extrude-1440x900.png](screenshots/after/tab1-extrude-1440x900.png) | 草海 250 m FAI `3D 柱体` 迎背光梯度立柱稳坐归零湖面之上，配西山浮雕与地标对照 |
+| Tab 1 无 WebGL 静态兜底 | — | [after/tab1-webgl-fallback-1440x900.png](screenshots/after/tab1-webgl-fallback-1440x900.png) | 禁用 WebGL 后自动呈现 `dianchi-lake-imagery.webp` + `当前设备未启用三维加速，已切换为静态底图。` + 回到河湖会审，零红色报错 |
+| Tab 2 遥感解译 `1440×900` | [before/tab2-remote-1440x900.png](screenshots/before/tab2-remote-1440x900.png) | [after/tab2-remote-1440x900.png](screenshots/after/tab2-remote-1440x900.png) | EO Browser 风格地理配准叠加：20 m Sentinel-2 FAI/MNDWI/NDVI 图层按 `bbox` 对齐草海/海埂/捞鱼河 z14 真彩底图，配 0–100% 不透明度滑块与右侧真彩对照框 |
+| Tab 3 签发与审计 `1440×900` | [before/tab3-audit-1440x900.png](screenshots/before/tab3-audit-1440x900.png) | [after/tab3-audit-1440x900.png](screenshots/after/tab3-audit-1440x900.png) | 显示 `V1 · 待签发`、`示例台账 · 3 条已复核` 与 `下载待签发交接包`，删除 `0/231`/`0 条`/`试用记录为空表。`，顶部保留 3 张核心消融卡，Holdout 7/13 移入折叠附录 |
 
 ---
 

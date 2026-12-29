@@ -76,7 +76,7 @@ if(process.env.DIANCHI_SITE){
             for(let i=0;i<6;i++)await toggle.click()
             await page.waitForTimeout(900)
             assert.equal(await page.getByRole('alert').count(),0)
-          }else await page.getByText('下载待审稿交接包',{exact:true}).waitFor()
+          }else await page.getByText('下载待签发交接包',{exact:true}).waitFor()
           assert.equal(await page.evaluate(()=>document.body.scrollWidth),width)
           assert.doesNotMatch(await page.locator('body').innerText(),/实付|账单|计费|HTTP [0-9]|ResizeObserver/)
         }

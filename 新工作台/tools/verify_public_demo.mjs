@@ -51,6 +51,10 @@ const forbiddenText = /0\/231|0\/4|已导入真实资料\s*·\s*0\s*条|暂无�
 const report = {
   gitCommit: release.gitCommit,
   viewports: {},
+  mobileNoWrapVerified: {},
+  paginationSearchVerified: false,
+  practicalActionsVerified: false,
+  strangerChaosVerified: false,
   aiSupplementalVerified: false,
   ai502FriendlyVerified: false,
   webglFallbackVerified: false,
@@ -70,6 +74,7 @@ try {
       [1440, 900],
       [1920, 1080],
       [390, 844],
+      [360, 800],
     ]) {
       const context = await browser.newContext({ viewport: { width, height }, acceptDownloads: true })
       const page = await context.newPage()
@@ -177,6 +182,11 @@ try {
         const primaryBtn = document.querySelector('.dc-hero-primary')
         const primaryRect = primaryBtn ? primaryBtn.getBoundingClientRect() : null
         const navBtns = Array.from(document.querySelectorAll('.dc-head nav button')).map(b => b.getBoundingClientRect().height)
+        const chunkLineCounts = Array.from(document.querySelectorAll('.dc-hero-chunk')).map(el => {
+          const r = document.createRange()
+          r.selectNodeContents(el)
+          return r.getClientRects().length
+        })
 
         return {
           h1Size,
@@ -188,10 +198,12 @@ try {
           lowContrastSample: lowContrast.slice(0, 5),
           cls: Number((window.__clsTotal || 0).toFixed(4)),
           hasExampleProof: bodyText.includes('示例 · 已核查'),
-          hasFourReviewed: bodyText.includes('4/4') || bodyText.includes('4 处'),
+          hasFourReviewed: bodyText.includes('4/4') || bodyText.includes('4 处越界'),
+          hasSplitCounts: bodyText.includes('20,299') && bodyText.includes('第 1 句 401'),
           hasForbidden: new RegExp(forbiddenPattern).test(bodyText),
           primaryBtnHeight: primaryRect ? Number(primaryRect.height.toFixed(1)) : 0,
           minNavHeight: navBtns.length ? Number(Math.min(...navBtns).toFixed(1)) : 0,
+          chunkLineCounts,
         }
       }, forbiddenText.source)
 
@@ -199,16 +211,19 @@ try {
       assert.equal(metrics.scrollWidth, width, `${width}×${height} 不得存在横向溢出`)
       assert.equal(metrics.hasForbidden, false, `${width}×${height} Tab 0 含禁用自曝文案`)
       assert.equal(metrics.hasExampleProof, true, `${width}×${height} 缺少示例 · 已核查标识`)
-      assert.ok(metrics.h1Size >= (width >= 1000 ? 48 : 32), `H1 字号 ${metrics.h1Size} 不达标`)
+      assert.equal(metrics.hasSplitCounts, true, `${width}×${height} 缺少 20,299 与第 1 句 401 条清晰标注`)
+      assert.ok(metrics.h1Size >= (width >= 1000 ? 48 : 26), `H1 字号 ${metrics.h1Size} 不达标`)
       assert.ok(metrics.minFont >= 12, `Tab 0 最小可见字号 ${metrics.minFont} (${metrics.minFontText}) < 12px`)
       assert.equal(metrics.lowContrastCount, 0, `存在低对比度文本: ${JSON.stringify(metrics.lowContrastSample)}`)
       assert.ok(metrics.cls < 0.05, `CLS ${metrics.cls} >= 0.05`)
       if (width <= 700) {
         assert.ok(metrics.primaryBtnHeight >= 44, `移动端主按钮高度 ${metrics.primaryBtnHeight} < 44px`)
         assert.ok(metrics.minNavHeight >= 44, `移动端导航按钮高度 ${metrics.minNavHeight} < 44px`)
+        assert.ok(metrics.chunkLineCounts.length === 2 && metrics.chunkLineCounts.every(n => n === 1), `移动端 H1 词块折行: ${JSON.stringify(metrics.chunkLineCounts)}`)
+        report.mobileNoWrapVerified[`${width}x${height}`] = true
       }
 
-      await page.screenshot({ path: join(shotDir, `tab0-home-${width}x${height}.png`) })
+      if (width !== 360) await page.screenshot({ path: join(shotDir, `tab0-home-${width}x${height}.png`) })
 
       if (width === 1440) {
         // Test CTA focus jump + scrolled workspace screenshot
@@ -217,6 +232,23 @@ try {
         const activeId = await page.evaluate(() => document.activeElement?.id || '')
         assert.equal(activeId, 'claim-review-title', '点击查看示例核查后焦点应移至简报核查标题')
         await page.screenshot({ path: join(shotDir, 'tab0-workspace-1440x900.png') })
+
+        // Verify Sentence 2 pagination (<=40 buttons out of 19,096) & search filter, plus copy/jump buttons
+        await page.locator('.claim-parts button').nth(1).click()
+        await page.waitForTimeout(150)
+        const initialRefCount = await page.locator('.claim-refs button').count()
+        assert.ok(initialRefCount > 0 && initialRefCount <= 40, `第 2 句分页首屏应 <= 40 条，实际 ${initialRefCount}`)
+        const searchInput = page.getByLabel('按格号或年月筛选证据')
+        await searchInput.fill('R01C10')
+        await page.waitForTimeout(100)
+        const filteredRefCount = await page.locator('.claim-refs button').count()
+        assert.ok(filteredRefCount > 0 && filteredRefCount <= 40, '格号筛选后应显示匹配条目')
+        assert.ok(await page.locator('.claim-refs button').first().innerText().then(t => t.includes('R01C10')))
+        report.paginationSearchVerified = true
+        await page.getByRole('button', { name: '复制修订稿' }).waitFor()
+        await page.getByRole('button', { name: '复制对照清单' }).waitFor()
+        await page.getByRole('button', { name: /去签发与交接/ }).waitFor()
+        report.practicalActionsVerified = true
 
         // Tab 2 Remote Sensing (?scene=overview)
         await page.goto(origin + '/?scene=overview')
@@ -229,10 +261,11 @@ try {
 
         // Tab 3 Audit (?scene=methods) — out-of-box demo state before mutating draft
         await page.goto(origin + '/?scene=methods')
-        await page.getByText('下载待审稿交接包', { exact: true }).waitFor()
+        await page.getByText('下载待签发交接包', { exact: true }).waitFor()
         await page.waitForTimeout(350)
         const tab3DefaultText = await page.locator('body').innerText()
         assert.ok(tab3DefaultText.includes('示例台账 · 3 条已复核'), 'Tab 3 应展示示例台账 · 3 条已复核')
+        assert.ok(tab3DefaultText.includes('V1 · 待签发'), 'Tab 3 标题应展示 V1 · 待签发')
         assert.equal(tab3DefaultText.includes('7/13'), false, 'Tab 3 默认展开态不得露出 Holdout 7/13')
         assert.equal(forbiddenText.test(tab3DefaultText), false, 'Tab 3 含禁用自曝文案')
         await page.screenshot({ path: join(shotDir, 'tab3-audit-1440x900.png') })
@@ -361,11 +394,21 @@ try {
         const afterAiText = await aiPage.locator('#claim-review-panel').innerText()
         const ruleCountAfterAi = await aiPage.locator('.claim-parts button').count()
         assert.equal(ruleCountAfterAi, ruleCountBeforeAi, 'AI 补充不得篡改本地规则判定条数')
+        assert.ok(afterAiText.includes('已核对 1/1 句'), `AI 成功后应显示已核对 1/1 句，实际: ${afterAiText.slice(0, 200)}`)
+        assert.ok(afterAiText.includes('人工裁决 0/2 句'), '未裁决分句应标为 人工裁决 0/2 句')
+        assert.equal(afterAiText.includes('AI 通道暂不可用'), false, 'AI 成功后不得同时显示通道不可用')
+        assert.equal(afterAiText.includes('已核对 0/2 句'), false, 'AI 成功后不得显示 0/2 句')
+        assert.equal(await aiPage.getByRole('button', { name: '重试 AI 复核' }).count(), 0, 'AI 成功后不得显示重试 AI 复核按钮')
+        assert.ok(afterAiText.includes('批次级证据 · 未绑定单格'), '未绑定单格时应显示批次级证据')
+        assert.ok(afterAiText.includes('19,096'), '批次级证据应标明 19,096 缺测')
+        assert.equal(afterAiText.includes('逐期证据 · 0 条'), false, '未绑定单格时不得显示 逐期证据 · 0 条')
+        assert.equal(afterAiText.includes('没有可用引用'), false, '未绑定单格时不得显示 没有可用引用')
         report.aiSupplementalVerified = afterAiText.includes('AI 补充 · 规则未覆盖')
         assert.equal(forbiddenText.test(afterAiText), false, 'AI 响应后不得出现禁用术语')
 
         aiMode = '502'
-        await aiPage.getByRole('button', { name: '四处失实 · 构造简报' }).click()
+        expectMock502 = true
+        await aiPage.getByRole('button', { name: '四处越界 · 构造简报' }).click()
         await aiPage.getByRole('button', { name: '逐句核查' }).click()
         await aiPage.waitForFunction(() =>
           document.querySelector('#claim-review-panel')?.innerText.includes('AI 通道暂不可用，本地规则已完成')
@@ -373,6 +416,21 @@ try {
         const after502Text = await aiPage.locator('#claim-review-panel').innerText()
         report.ai502FriendlyVerified = after502Text.includes('AI 通道暂不可用，本地规则已完成')
         assert.equal(after502Text.includes('输出未通过证据校验'), false)
+        expectMock502 = false
+
+        // "Stranger random-click" chaos regression
+        await aiPage.getByRole('button', { name: '从空白开始' }).click()
+        await aiPage.locator('.dc-hero-primary').click()
+        await aiPage.getByLabel('证据助手').click()
+        await aiPage.getByLabel('关闭助手').click()
+        for (const tabLabel of ['三维滇池与历年演变', '遥感解译与实地核查', '成果交接与质量审计', '河湖生态会审']) {
+          await aiPage.locator('.dc-head nav').getByRole('button', { name: tabLabel }).click()
+          await aiPage.waitForTimeout(180)
+        }
+        await aiPage.locator('.dc-grid svg polygon').first().click()
+        await aiPage.getByRole('button', { name: '重置示例' }).click()
+        assert.equal(await aiPage.getByRole('alert').count(), 0, '陌生人乱点操作不得触发错误弹窗或 alert')
+        report.strangerChaosVerified = true
         await aiCtx.close()
       }
 

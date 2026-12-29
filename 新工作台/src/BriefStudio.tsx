@@ -18,11 +18,15 @@ function CopyButton({value,label}:{value:string;label:string}){
   }}>{state==='已复制'?<Check size={15}/>:<Copy size={15}/>}<span aria-live="polite">{state||label}</span></button>
 }
 
-export function LanguageInsights({lock,draft,rows,requested,allow,review,locate}:{
+export type LanguageStatus={pending:boolean;succeeded:boolean;failed:boolean;extraCount:number;model:string}
+export function LanguageInsights({lock,draft,rows,requested,allow,review,locate,onStatusChange}:{
   lock:BriefLock;draft:string;rows:ClaimRow[];requested:boolean;allow:boolean;review:()=>void;locate:Locate
+  onStatusChange?:(status:LanguageStatus)=>void
 }){
   const [advice,setAdvice]=useState<LanguageReview>()
   const [notice,setNotice]=useState('')
+  const [failed,setFailed]=useState(false)
+  const [usedModel,setUsedModel]=useState('')
   const [pending,setPending]=useState(requested)
   const [retry,setRetry]=useState(0)
   const [selected,select]=useState('')
@@ -33,17 +37,21 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate}
   useEffect(()=>{
     if(!allow||!requested&&!retry){setPending(false);return}
     const controller=new AbortController()
-    setPending(true);setNotice('')
+    setPending(true);setFailed(false);setNotice('')
     reviewLanguage(draft,facts,controller.signal).then(({result,used})=>{
       if(controller.signal.aborted)return
-      setAdvice(result);setNotice(used+' · 已核对原文摘录')
+      setFailed(false);setAdvice(result);setUsedModel(used);setNotice(used+' · 已核对原文摘录')
     }).catch(()=>{
-      if(!controller.signal.aborted)setNotice('AI 通道暂不可用，本地规则已完成；可重试')
+      if(!controller.signal.aborted){setFailed(true);setNotice('AI 通道暂不可用，本地规则已完成；可重试')}
     }).finally(()=>{if(!controller.signal.aborted)setPending(false)})
     return ()=>controller.abort()
   },[requested,retry,draft,factKey,allow])
   const issues=combineSpans(rows,lock,advice)
   const advisoryExtras=(advice?.risks??[]).filter(x=>!issues.some(i=>i.code===x.code)&&draft.includes(x.quote)&&!dismissedExtras[x.code])
+  useEffect(()=>{
+    onStatusChange?.({pending,succeeded:Boolean(advice)&&!failed,failed,extraCount:advisoryExtras.length,model:usedModel})
+  },[pending,advice,failed,advisoryExtras.length,usedModel,onStatusChange])
+  useEffect(()=>()=>{onStatusChange?.({pending:false,succeeded:false,failed:false,extraCount:0,model:''})},[onStatusChange])
   const issue=issues.find(x=>x.code===selected)??issues[0]
   const start=issue?draft.indexOf(issue.quote):-1
   const next=boundedCorrection(lock)
@@ -58,7 +66,7 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate}
     <header>
       <h4>已核查 {rows.length} 句 · 规则风险 {issues.length} 项{advisoryExtras.length?` · AI 补充 ${advisoryExtras.length} 项`:''}</h4>
       <small role="status">{pending?'正在进行 AI 语义复核…':notice||(advice&&!advisoryExtras.length?'AI 未发现额外风险':'本地规则已完成 · 可开启 AI 语义复核')}</small>
-      {allow&&!pending&&notice&&retry<1&&<button type="button" onClick={()=>setRetry(n=>n+1)}>重试 AI 复核</button>}
+      {allow&&!pending&&failed&&retry<1&&<button type="button" onClick={()=>setRetry(n=>n+1)}>重试 AI 复核</button>}
     </header>
     {advisoryExtras.map(extra=><div key={extra.code} className="claim-ai-supplement" role="region" aria-label="AI 补充候选">
       <div className="claim-ai-supplement-head">

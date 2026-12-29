@@ -5,7 +5,7 @@ import './demo-guide.css'
 export type DemoTarget='claims'|'overview'|'relapse'|'models'|'delivery'
 
 const steps:readonly {id:DemoTarget;window:string;label:string;cue:string}[]=[
-  {id:'claims',window:'0:00–0:25',label:'1　首屏破题',cue:'展示 Hero 4 处失实与 2025-10 官方月报对照卡，点击主按钮「查看示例核查」直达核查区。'},
+  {id:'claims',window:'0:00–0:25',label:'1　首屏破题',cue:'展示 Hero 4 处越界（1 处矛盾 + 3 处证据不足/范围不明）与 2025-10 官方月报对照卡，点击主按钮「查看示例核查」直达核查区。'},
   {id:'relapse',window:'0:25–0:55',label:'2　证据溯源',cue:'点开第 1 句，展示 401 条逐期记录并点击定位到 R01C10（2021-10，FAI -0.0176606）与卫星底图联动。'},
   {id:'claims',window:'0:55–1:25',label:'3　一数三稿与 AI 补充',cue:'打开「一数三稿」看河长/科研/公众版；再点「从空白开始」载入隐晦缺测样例并开启 AI 语义复核，确认规则不变、AI 仅作候选。'},
   {id:'overview',window:'1:25–1:55',label:'4　3D 与遥感叠置',cue:'切至三维滇池观测台（3× 浮雕），点击「海埂岸线 z18」直达 z18 细节；再切遥感解译滑调 20 m FAI 图层透明度对照真彩框。'},

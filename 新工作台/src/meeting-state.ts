@@ -13,6 +13,10 @@ export type MeetingState={
 export function ready(cx:Context,state:MeetingState,historical=false){
   return Boolean(state.signer.trim()&&state.recipient.trim()&&(ledgerReady(state.ledger)||isDemoLedger(state.ledger))&&canIssue(cx,state.claims,historical))
 }
+export function deliveryStage(cx:Context,state:MeetingState):'签发版'|'待签发'|'待审稿'{
+  if(state.issued)return '签发版'
+  return ready(cx,state)?'待签发':'待审稿'
+}
 export function validateState(cx:Context,s:MeetingState,historical=false){
   if(!s||!Number.isSafeInteger(s.revision)||s.revision<1||
     ![s.signer,s.recipient,s.issued].every(x=>typeof x==='string'&&x.length<=80)||

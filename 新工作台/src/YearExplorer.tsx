@@ -307,7 +307,7 @@ function mean(values:(number|null|undefined)[]){
   const valid=values.filter((v):v is number=>typeof v==='number'&&Number.isFinite(v))
   return valid.length?valid.reduce((sum,x)=>sum+x,0)/valid.length:null
 }
-export function LakeYears({lake,station,onStation,years,onBack}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void;onBack?:()=>void}){
+export function LakeYears({lake,station,onStation,years,onBack,onInspectCell}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void;onBack?:()=>void;onInspectCell?:(cellId:string,frameIndex:number)=>void}){
   const shore=useLake('shore')
   const water=useRecovery<{records?:Monthly[];lakeReports?:LakeReport[]}>('/api/water-quality')
   const climate=useRecovery<{source?:string;years?:Era5Year[]}>('/api/dianchi-climate')
@@ -379,7 +379,7 @@ export function LakeYears({lake,station,onStation,years,onBack}:{years:{year:num
   const frameLabel=frameLabels[activeIdx]??`${year}-12`
   return <>
     <Suspense fallback={<div className="dc-obs-stage"><p role="status" style={{padding:'24px'}}>正在初始化三维滇池观测台…</p></div>}>
-      <Basin cells={lakeRows} frames={frameLabels} frameIndex={activeIdx} frameLabel={frameLabel} onBack={onBack} onFrameChange={idx=>{
+      <Basin cells={lakeRows} frames={frameLabels} frameIndex={activeIdx} frameLabel={frameLabel} onBack={onBack} onInspectCell={onInspectCell} onFrameChange={idx=>{
         setMonthIdx(idx)
         const fy=Number(frameLabels[idx]?.slice(0,4))
         if(Number.isInteger(fy)&&fy>=2015&&fy<=2025&&fy!==year)setYear(fy)

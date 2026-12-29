@@ -979,8 +979,8 @@ function hasWebGL(){
   }
 }
 
-export function LakeTerrain({cells=[],frames=[],frameIndex=131,frameLabel='2025-12',onFrameChange,onBack}:{
-  cells?:LakeCellInput[];frames?:string[];frameIndex?:number;frameLabel?:string;onFrameChange?:(index:number)=>void;onBack?:()=>void
+export function LakeTerrain({cells=[],frames=[],frameIndex=131,frameLabel='2025-12',onFrameChange,onBack,onInspectCell}:{
+  cells?:LakeCellInput[];frames?:string[];frameIndex?:number;frameLabel?:string;onFrameChange?:(index:number)=>void;onBack?:()=>void;onInspectCell?:(cellId:string,frameIndex:number)=>void
 }={}){
   const sites=nearbyPackages.filter(p=>p.center[0]>102.4&&p.center[0]<103.1&&p.center[1]>24.4&&p.center[1]<25.5)
   const webglSupported=useMemo(()=>hasWebGL(),[])
@@ -996,7 +996,20 @@ export function LakeTerrain({cells=[],frames=[],frameIndex=131,frameLabel='2025-
   const [showLandmarks,setShowLandmarks]=useState(true)
   const [playing,setPlaying]=useState(false)
   const [fullscreen,setFullscreen]=useState(false)
-  const [picked,setPicked]=useState<{id:string;sector:string;value:number|null;coverage:number|null;status:string}|null>(null)
+  const [pickedId,setPickedId]=useState<string|null>(null)
+  const picked=useMemo(()=>{
+    if(!pickedId)return null
+    const cell=cells.find(c=>c.id===pickedId)
+    if(!cell)return null
+    const val=cell.level[frameIndex],cov=cell.coverage?.[frameIndex]
+    return {
+      id:cell.id,
+      sector:cell.sector??'滇池北岸',
+      value:val!=null&&Number.isFinite(val)?val:null,
+      coverage:cov!=null?Math.round(cov*1000)/10:null,
+      status:cell.status??'observed',
+    }
+  },[pickedId,cells,frameIndex])
   const [hud,setHud]=useState({lon:102.668,lat:24.902,zoom:11.4,pitch:56,bearing:-28})
   const [error,setError]=useState('')
   const stageRef=useRef<HTMLElement>(null),surface=useRef<HTMLDivElement>(null),current=useRef<MapLibreMap|null>(null)
@@ -1083,6 +1096,7 @@ export function LakeTerrain({cells=[],frames=[],frameIndex=131,frameLabel='2025-
         {id:'basin-glow',type:'line',source:'basin',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#071015','line-width':4,'line-blur':1.2,'line-opacity':.52}},
         {id:'basin-outline',type:'line',source:'basin',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#8adfd0','line-width':1.6,'line-opacity':.85,'line-dasharray':[4,2]}},
         {id:'basin-rivers',type:'line',source:'rivers',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#60b8ea','line-width':['case',['==',['get','role'],'main'],2.4,1.2],'line-opacity':.82}},
+        {id:'fai-hit',type:'fill',source:'fai-cells',paint:{'fill-color':'#000000','fill-opacity':0.001}},
         {id:'fai-flat',type:'fill',source:'fai-cells',filter:['==',['get','hasValue'],1],paint:{
           'fill-color':['interpolate',['linear'],['get','norm'],0,'#176063',0.45,'#2cc7a5',0.78,'#f0a34b',1,'#f2746b'],
           'fill-opacity':['interpolate',['linear'],['zoom'],12,0.50,14.5,0.34,16.5,0.14],
@@ -1123,18 +1137,22 @@ export function LakeTerrain({cells=[],frames=[],frameIndex=131,frameLabel='2025-
         for(const row of markersRef.current)row.mk.getElement().style.display=showLandmarks&&z>=row.minZoom?'inline-flex':'none'
       }
       map.on('move',syncHud)
+      map.on('click','fai-hit',ev=>{
+        const f=ev.features?.[0]?.properties
+        if(f?.id)setPickedId(String(f.id))
+      })
       map.on('click','fai-flat',ev=>{
         const f=ev.features?.[0]?.properties
-        if(!f)return
-        setPicked({id:String(f.id),sector:String(f.sector),value:Number(f.hasValue)?Number(f.value):null,coverage:Number(f.coverage)>=0?Number(f.coverage):null,status:String(f.status)})
+        if(f?.id)setPickedId(String(f.id))
       })
       map.on('click','fai-extrude',ev=>{
         const f=ev.features?.[0]?.properties
-        if(!f)return
-        setPicked({id:String(f.id),sector:String(f.sector),value:Number(f.hasValue)?Number(f.value):null,coverage:Number(f.coverage)>=0?Number(f.coverage):null,status:String(f.status)})
+        if(f?.id)setPickedId(String(f.id))
       })
-      map.on('mouseenter','fai-flat',()=>{map.getCanvas().style.cursor='pointer'})
-      map.on('mouseleave','fai-flat',()=>{map.getCanvas().style.cursor=''})
+      for(const lyr of ['fai-hit','fai-flat','fai-extrude']){
+        map.on('mouseenter',lyr,()=>{map.getCanvas().style.cursor='pointer'})
+        map.on('mouseleave',lyr,()=>{map.getCanvas().style.cursor=''})
+      }
       map.on('error',e=>{
         const sid=(e as {sourceId?:string}).sourceId
         const msg=String(e.error?.message||'')
@@ -1216,6 +1234,7 @@ export function LakeTerrain({cells=[],frames=[],frameIndex=131,frameLabel='2025-
   useEffect(()=>{
     const m=current.current
     if(!m||!m.getLayer('fai-flat'))return
+    m.setLayoutProperty('fai-hit','visibility',showCells?'visible':'none')
     m.setLayoutProperty('fai-flat','visibility',showCells&&!extrude?'visible':'none')
     m.setLayoutProperty('fai-extrude','visibility',showCells&&extrude?'visible':'none')
     m.setLayoutProperty('fai-border','visibility',showCells?'visible':'none')
@@ -1295,9 +1314,10 @@ export function LakeTerrain({cells=[],frames=[],frameIndex=131,frameLabel='2025-
       <span>底图：<b>{satMode==='hybrid'?'智能融合（总览 EOx 无云 + 近岸 Esri z19）+ 无缝 DEM':satMode==='hd'?'高清 Esri z19 + 无缝 DEM':'全湖 z13/z14 无云马赛克 + 无缝 DEM'}</b></span>
     </div>
     {picked&&<div className="dc-obs-inspector" role="region" aria-label="格网实测读取">
-      <header><strong>{picked.id} · {picked.sector}</strong><button type="button" aria-label="关闭格网详情" style={{padding:'2px 6px',minHeight:'26px'}} onClick={()=>setPicked(null)}><X size={14}/></button></header>
+      <header><strong>{picked.id} · {picked.sector}</strong><button type="button" aria-label="关闭格网详情" style={{padding:'2px 6px',minHeight:'26px'}} onClick={()=>setPickedId(null)}><X size={14}/></button></header>
       <p>日期 {frameLabel} · FAI {picked.value!=null?picked.value.toFixed(5):'缺测'} · 有效面积 {picked.coverage!=null?picked.coverage.toFixed(1)+'%':'—'}</p>
       <small>状态：{picked.status==='recurrent'?'首达后反弹':picked.status==='confirmed'?'首次消退达线':picked.status==='insufficient'?'有效月不足':'一般观测'}</small>
+      {onInspectCell&&<button type="button" style={{marginTop:6,minHeight:'30px',padding:'4px 10px',fontSize:'12px'}} onClick={()=>onInspectCell(picked.id,frameIndex)}>去会审页看详情 →</button>}
     </div>}
     {error&&<p role="alert" style={{position:'absolute',bottom:54,left:16,zIndex:5,padding:'6px 12px',background:'var(--ui-negative-bg)',border:'1px solid var(--ui-negative)',borderRadius:8}}>{error}</p>}
   </section>

@@ -39,6 +39,7 @@ export default function App(){
   const [river,choose]=useState('panlongjiang')
   const [years,setYears]=useState({year:2025,base:2018})
   const [inspectTick,setInspectTick]=useState(0)
+  const [focusTarget,setFocusTarget]=useState<{cell:string;frame:number;tick:number}|null>(null)
   const content=useRef<HTMLElement>(null)
   const shell=useRef<HTMLDivElement>(null)
   useObservatoryFx(shell)
@@ -46,6 +47,10 @@ export default function App(){
   const evidenceCount=lake.rows
     ? lake.rows.reduce((n,c)=>n+(c.confirm!=null?1:0)+(c.rebound!=null?1:0)+(c.confirm==null&&c.rebound==null?1:0),0)
     : 401
+  const totalMissing=lake.rows&&lake.info
+    ? lake.rows.length*lake.info.frames.length-lake.rows.reduce((n,c)=>n+c.level.filter(v=>v!=null).length,0)
+    : 19096
+  const totalEvidenceCount=evidenceCount*3+totalMissing
   function inspectDemo(){
     setInspectTick(t=>t+1)
   }
@@ -113,12 +118,12 @@ export default function App(){
     <div className="dc-body">
       <main ref={content}>
         <div className="dc-width" data-stage={page===1?'observatory':undefined}>
-          {page===0&&<Hero evidenceCount={evidenceCount} onInspectDemo={inspectDemo} onOpenSources={()=>{evaluate(true);go(3)}}/>}
+          {page===0&&<Hero evidenceCount={evidenceCount} totalEvidenceCount={totalEvidenceCount} onInspectDemo={inspectDemo} onOpenSources={()=>{evaluate(true);go(3)}}/>}
           {(page===2||page===3)&&<div className="dc-row dc-heading"><h2>{tabs[page][0]}</h2>
           <details><summary>口径与边界</summary><p>2015–2025 年为研究窗口。按实载日期展示，缺测不插值。表层水华与断面水质分开核查，预报风温只作观测参考。助手建议须经人工复核。</p></details></div>}
           <Suspense fallback={<p role="status" style={{padding:'24px'}}>正在准备资料…</p>}>
-            {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} onUnsaved={guard} review={()=>go(0)}/>}
-            {page===1&&<Years years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)}/>}
+            {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} focusTarget={focusTarget} onOpenDelivery={()=>go(3)} onUnsaved={guard} review={()=>go(0)}/>}
+            {page===1&&<Years years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}}/>}
             {page===2&&<Monitoring/>}
             {page===3&&<Compliance showEvaluation={showEvaluation} onModels={()=>{evaluate(false);content.current?.scrollTo(0,0)}}/>}
           </Suspense>

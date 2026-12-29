@@ -6,10 +6,12 @@ export const RELEASE_ZIP_URL =
 
 export function Hero({
   evidenceCount,
+  totalEvidenceCount = 20299,
   onInspectDemo,
   onOpenSources,
 }: {
   evidenceCount: number
+  totalEvidenceCount?: number
   onInspectDemo: () => void
   onOpenSources: () => void
 }) {
@@ -18,8 +20,11 @@ export function Hero({
       <div className="dc-hero-copy">
         <p className="dc-hero-eyebrow">滇池 · 2015—2025 · 281 格 × 132 月证据档案</p>
         <h1 id="hero-title" className="dc-hero-title">
-          <span>一份水华简报，4 处失实。</span>
-          <span>每一句，都能回到某格某月。</span>
+          <span className="dc-hero-line">
+            <span className="dc-hero-chunk">一份水华简报，</span>
+            <span className="dc-hero-chunk">4 处越界。</span>
+          </span>
+          <span className="dc-hero-line">每一句，都能回到某格某月。</span>
         </h1>
         <p className="dc-hero-sub">
           把 Sentinel-2 格网、国考断面月报和人工裁决锁进同一条证据链。AI 只审措辞，规则只认证据，签发必须由人。
@@ -34,7 +39,7 @@ export function Hero({
           </a>
         </div>
         <ul className="dc-hero-trust" aria-label="核心可验证指标">
-          <li>4 处失实 · {evidenceCount} 条证据</li>
+          <li>1 处矛盾 + 3 处证据不足/范围不明 · 首句 {evidenceCount} 条 / 四句合计 {totalEvidenceCount.toLocaleString('en-US')} 条</li>
           <li>281 格 × 132 月 = 37,092 个格期</li>
           <li>本地优先 · 离线可用 · 数据不出内网</li>
           <li>一页会审单 + 10 文件交接包</li>
@@ -65,7 +70,7 @@ export function Hero({
         </div>
         <div className="hero-proof-foot">
           <button type="button" className="hero-proof-link" onClick={onInspectDemo}>
-            查看 {evidenceCount} 条逐期证据 <ArrowRight size={15} aria-hidden="true" />
+            查看第 1 句 {evidenceCount} 条逐期证据 <ArrowRight size={15} aria-hidden="true" />
           </button>
         </div>
       </aside>
