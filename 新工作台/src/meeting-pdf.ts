@@ -701,8 +701,8 @@ export function sourceDigest(cx:Context){
   return assessmentDigest({runId:cx.info.runId,frames:cx.info.frames,cells:cx.visible})
 }
 
-async function lakeBrief(cx:Context,state:MeetingState,digest:string){
-  const [{jsPDF},font]=await Promise.all([import('jspdf'),loadNotoSansScRegularBase64(new URL('fonts/NotoSerifSC-Regular.ttf.gz',document.baseURI).href)])
+export async function lakeBrief(cx:Context,state:MeetingState,digest:string,fontBase64?:string){
+  const [{jsPDF},font]=await Promise.all([import('jspdf'),fontBase64?Promise.resolve(fontBase64):loadNotoSansScRegularBase64(new URL('fonts/NotoSerifSC-Regular.ttf.gz',document.baseURI).href)])
   const doc=new jsPDF({unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true})
   doc.addFileToVFS('Noto.ttf',font)
   doc.addFont('Noto.ttf','Noto','normal')

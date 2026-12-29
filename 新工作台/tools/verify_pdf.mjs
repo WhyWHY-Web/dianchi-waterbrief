@@ -244,7 +244,7 @@ ${printCss}
 </html>`
 }
 
-function inspectPdfWithPython(pdfPath, { expectShiguAnd165 = true, expectR16C11 = false, minPages = 1, maxPages = 5, maxBytes = 500 * 1024 } = {}) {
+function inspectPdfWithPython(pdfPath, { expectShiguAnd165 = true, expectR16C11 = false, minPages = 1, maxPages = 5, maxBytes = 500 * 1024, fontPattern = /NotoSansSC/i } = {}) {
   const py = `
 import json, os, sys
 import pymupdf
@@ -271,7 +271,7 @@ print(json.dumps({
   const raw = execFileSync('python', ['-c', py, pdfPath], { encoding: 'utf8' })
   const info = JSON.parse(raw)
   const hasNotoType0 = info.fonts.some(
-    (f) => /NotoSansSC/i.test(f.basefont || '') && f.type === 'Type0',
+    (f) => fontPattern.test(f.basefont || '') && f.type === 'Type0',
   )
   const hasType3 = info.fonts.some((f) => f.type === 'Type3')
   if (!hasNotoType0 || hasType3) {
@@ -320,6 +320,56 @@ async function runChromePrint(url, pdfPath, userDataDir) {
 const workDir = await mkdtemp(join(tmpdir(), 'jinsha-verify-pdf-'))
 let server
 try {
+  if (process.argv.includes('--dianchi')) {
+    const fontGzPath = join(rootDir, 'public', 'fonts', 'NotoSerifSC-Regular.ttf.gz')
+    const fontGzStat = await stat(fontGzPath)
+    assert.ok(fontGzStat.size > 0, `Expected NotoSerifSC-Regular.ttf.gz > 0 bytes, got ${fontGzStat.size}`)
+    const { gunzipSync } = await import('fflate')
+    const fontBase64 = Buffer.from(gunzipSync(new Uint8Array(await readFile(fontGzPath)))).toString('base64')
+    const { evaluationBatch } = await import('./verify_agent_eval.mjs')
+    const { startMeeting } = await import('../src/meeting-state.ts')
+    const { checkClaims } = await import('../src/claim-review.ts')
+    const { createServer: createViteServer } = await import('vite')
+    const cx = await evaluationBatch()
+    const state = startMeeting(cx)
+    const sampleText = '表层水华消退不等于水质达标。'
+    state.claims.draft = sampleText
+    state.claims.rows = checkClaims(cx, sampleText).map((r) => ({ ...r, decision: '保留原句' }))
+    const vite = await createViteServer({
+      configFile: false,
+      server: { middlewareMode: true, watch: null },
+      optimizeDeps: { noDiscovery: true },
+      appType: 'custom',
+      logLevel: 'silent',
+    })
+    try {
+      const pdfMod = await vite.ssrLoadModule('/src/meeting-pdf.ts')
+      const digest = await pdfMod.sourceDigest(cx)
+      const bytes = await pdfMod.lakeBrief(cx, state, digest, fontBase64)
+      const dianchiPdfPath = join(workDir, 'dianchi-brief.pdf')
+      await writeFile(dianchiPdfPath, bytes)
+      const info = inspectPdfWithPython(dianchiPdfPath, {
+        expectShiguAnd165: false,
+        minPages: 1,
+        maxPages: 1,
+        fontPattern: /^(?:Noto|NotoSerifSC)/i,
+      })
+      for (const token of ['滇池流域', '部分 AI 生成', '281 格', '132 期', 'FAI', 'SHA-256', '表层水华消退不等于水质达标']) {
+        assert.ok(info.text.includes(token), `Missing "${token}" in Dianchi brief PDF`)
+      }
+      const pdftotextOut = await inspectPdfWithPdftotext(dianchiPdfPath, workDir)
+      if (pdftotextOut !== null) {
+        for (const token of ['滇池流域', '部分 AI 生成', '281', '132']) {
+          assert.ok(pdftotextOut.includes(token), `pdftotext missing "${token}" in Dianchi brief PDF`)
+        }
+      }
+      console.log(
+        `[verify_pdf] Dianchi vector brief PDF OK: ${info.pages} page, ${(info.size / 1024).toFixed(1)} KiB, font=${info.fonts.filter((f) => /^(?:Noto|NotoSerifSC)/i.test(f.basefont || '')).map((f) => `${f.basefont}(${f.type})`).join(', ')}`,
+      )
+    } finally {
+      await vite.close()
+    }
+  } else {
   const store = await createRecoveryStore(join(rootDir, 'data'), false)
   const reader = {
     catalog: async () => store.catalog,
@@ -499,6 +549,7 @@ try {
     }
   } finally {
     await vite.close()
+  }
   }
 } finally {
   if (server) await new Promise((resolveClose) => server.close(resolveClose))

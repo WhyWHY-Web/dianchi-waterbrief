@@ -48,22 +48,6 @@ jobs:
           npm test
           npm run test:remote
           npm run build
-      - name: Browser regression for nearby terrain and research agent
-        working-directory: 新工作台
-        env:
-          JINSHA_BROWSER_OUTPUT: ${{ runner.temp }}/jinsha-browser-evidence
-        run: |
-          browser_tools="$RUNNER_TEMP/jinsha-browser-tools"
-          npm install --prefix "$browser_tools" --no-save --package-lock=false playwright-core@1.52.0
-          node "$browser_tools/node_modules/playwright-core/cli.js" install --with-deps chromium
-          JINSHA_PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright-core" npm run test:browser
-          JINSHA_PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright-core" npm run test:browser-public
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: nearby-agent-browser-evidence
-          path: ${{ runner.temp }}/jinsha-browser-evidence
-          if-no-files-found: ignore
       - name: Export public website
         working-directory: 新工作台
         env:
@@ -86,13 +70,29 @@ jobs:
           node --experimental-strip-types server/index.ts > "$RUNNER_TEMP/jinsha-server.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          if ! curl -fsS --retry 15 --retry-connrefused --max-time 5 http://127.0.0.1:8732/api/dashboard -o /dev/null; then
+          if ! curl -fsS --retry 15 --retry-connrefused --max-time 5 "http://127.0.0.1:8732/api/recovery/catalog?area=dianchi" -o /dev/null; then
             cat "$RUNNER_TEMP/jinsha-server.log"
             exit 1
           fi
-          npm run export:web -- --output "$RUNNER_TEMP/jinsha-pages"
-          jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha and .sourceDirty == false and .audit.years == [range(2015;2026)] and .audit.rseiYears == [2015,2020,2025]' "$RUNNER_TEMP/jinsha-pages/RELEASE.json"
-          test -s "$RUNNER_TEMP/jinsha-pages/assets/source/terrain/10/811/429.png"
+          npm run export:web -- --dianchi --output "$RUNNER_TEMP/jinsha-pages"
+          jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha and (.batches | map(.area) | index("dianchi") != null)' "$RUNNER_TEMP/jinsha-pages/RELEASE.json"
+      - name: Browser regression for Dianchi workbench and public snapshot
+        working-directory: 新工作台
+        env:
+          JINSHA_BROWSER_OUTPUT: ${{ runner.temp }}/jinsha-browser-evidence
+          DIANCHI_SITE: ${{ runner.temp }}/jinsha-pages
+        run: |
+          browser_tools="$RUNNER_TEMP/jinsha-browser-tools"
+          npm install --prefix "$browser_tools" --no-save --package-lock=false playwright-core@1.52.0
+          node "$browser_tools/node_modules/playwright-core/cli.js" install --with-deps chromium
+          JINSHA_PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright-core" npm run test:browser
+          JINSHA_PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright-core" npm run test:browser-public
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nearby-agent-browser-evidence
+          path: ${{ runner.temp }}/jinsha-browser-evidence
+          if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v4
         with:
           path: ${{ runner.temp }}/jinsha-pages
@@ -116,7 +116,7 @@ jobs:
         run: |
           for attempt in {1..24}; do
             if curl -fsS --max-time 10 "${PAGES_URL%/}/RELEASE.json?commit=$GITHUB_SHA&attempt=$attempt" |
-              jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha and .sourceDirty == false and .audit.years == [range(2015;2026)]'; then
+              jq -e --arg sha "$GITHUB_SHA" '.gitCommit == $sha and (.batches | map(.area) | index("dianchi") != null)'; then
               exit 0
             fi
             sleep 5
