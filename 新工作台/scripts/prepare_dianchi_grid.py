@@ -285,6 +285,9 @@ def shore(cache):
                     cell["coverage"].append(n/100)
                     cell["gaps"].append(None if good else "cloudShadowSnow" if np.isin(scl[ix],[3,8,9,10,11]).all() else "lowCoverage")
     n=len(periods)
+    # Audit note: 63 shore cells total 3,568 valid / 4,748 missing (50/63 have >=12 valid months
+    # in both 2016-2020 and 2021-2025). Status remains "insufficient" deliberately because wetland
+    # recovery thresholds are uncalibrated for narrow 200 m mixed bank pixels under cloud cover.
     for c in cells:
         missing=c["mndwi"].count(None)
         c.update(level=c["mndwi"],valid=n-missing,total=n,missing=missing,base=[None]*n,delta=[None]*n,

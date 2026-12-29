@@ -38,14 +38,14 @@
         },
         "crs": "32648",
         "statistics": {
-          "mean": 0.041777364909648895,
-          "minimum": -0.014042044058442116,
-          "maximum": 0.4576200842857361,
-          "validPixels": 6088,
-          "aoiPixels": 10000,
-          "coverage": 0.6088,
-          "validAreaKm2": 2.4352,
-          "aoiAreaKm2": 4.0,
+          "mean": 0.0393676683306694,
+          "minimum": -0.01599978841841221,
+          "maximum": 0.45675361156463623,
+          "validPixels": 6325,
+          "aoiPixels": 10342,
+          "coverage": 0.6115838329143299,
+          "validAreaKm2": 2.53,
+          "aoiAreaKm2": 4.1368,
           "cloudShadowPixels": 0,
           "snowPixels": 0
         },
@@ -134,12 +134,32 @@
         },
         "files": {
           "fai.tif": {
-            "sha256": "187170b6c57f796942ffd5a3baf313d01cc4b37168392d162d60293b04188d53",
-            "bytes": 24524
+            "sha256": "7177ab21cf3108aef29cc21781accd1c965e857230e879c09c73489cbe401ded",
+            "bytes": 25668
+          },
+          "fai-preview.png": {
+            "sha256": "5a6401bd8476cea28f4031ead6dfa55c96a14a1aa5a019da458fa5b06f275d66",
+            "bytes": 17618
+          },
+          "ndvi.tif": {
+            "sha256": "fe1d5ab53792946f89b2d1ff3dc16b9f9be8f1b3ed7a0254d9920e10b0725e14",
+            "bytes": 25271
+          },
+          "ndvi-preview.png": {
+            "sha256": "54d6ef55dfe1294157b7c410be9991a0f8f242cba8cf4df04f3c5dd749ef577e",
+            "bytes": 27687
+          },
+          "mndwi.tif": {
+            "sha256": "02a91d33cdbfd2561253c4082514907a23f7e0184d3ed724d19a021d1d853710",
+            "bytes": 24754
+          },
+          "mndwi-preview.png": {
+            "sha256": "95e590d4fa1417c2c23b9443b2df5e1aa1d8621e06fe60d1cf38dd159a1fa9b0",
+            "bytes": 28493
           },
           "preview.png": {
-            "sha256": "ee57dcc9c148b9e31bc9f2252a7de7c6fcdb59bc74e107a268b4b12792f6291b",
-            "bytes": 15780
+            "sha256": "5a6401bd8476cea28f4031ead6dfa55c96a14a1aa5a019da458fa5b06f275d66",
+            "bytes": 17618
           },
           "item.json": {
             "sha256": "79215f6d0dd4bcddab6004511efff93187a52e847dcc0433661fcfc81778e47c",
@@ -148,9 +168,62 @@
         },
         "notes": [
           "20 m 为本次处理网格，B03/B04/B08 原始采样 10 m，B11 为 20 m；最近有效影像不是实时画面。",
-          "FAI 为独立遥感证据，不替代官方断面水质与湖体营养评价；跨传感器或跨尺度产品不可直接作同口径变化。",
+          "FAI（含同景 FAI/NDVI/MNDWI 全套离线栅格）为独立遥感证据，不替代官方断面水质与湖体营养评价；跨传感器或跨尺度产品不可直接作同口径变化。",
           "仅核验指定 AOI；不能据此宣称全流域无云覆盖。"
-        ]
+        ],
+        "layers": {
+          "FAI": {
+            "index": "FAI",
+            "tif": "fai.tif",
+            "preview": "fai-preview.png",
+            "statistics": {
+              "mean": 0.0393676683306694,
+              "minimum": -0.01599978841841221,
+              "maximum": 0.45675361156463623,
+              "validPixels": 6325,
+              "aoiPixels": 10342,
+              "coverage": 0.6115838329143299,
+              "validAreaKm2": 2.53,
+              "aoiAreaKm2": 4.1368,
+              "cloudShadowPixels": 0,
+              "snowPixels": 0
+            }
+          },
+          "NDVI": {
+            "index": "NDVI",
+            "tif": "ndvi.tif",
+            "preview": "ndvi-preview.png",
+            "statistics": {
+              "mean": -0.008423931896686554,
+              "minimum": -0.4643823206424713,
+              "maximum": 0.8811286091804504,
+              "validPixels": 6325,
+              "aoiPixels": 10342,
+              "coverage": 0.6115838329143299,
+              "validAreaKm2": 2.53,
+              "aoiAreaKm2": 4.1368,
+              "cloudShadowPixels": 0,
+              "snowPixels": 0
+            }
+          },
+          "MNDWI": {
+            "index": "MNDWI",
+            "tif": "mndwi.tif",
+            "preview": "mndwi-preview.png",
+            "statistics": {
+              "mean": 0.3077710270881653,
+              "minimum": -0.7960746884346008,
+              "maximum": 0.8624812960624695,
+              "validPixels": 6325,
+              "aoiPixels": 10342,
+              "coverage": 0.6115838329143299,
+              "validAreaKm2": 2.53,
+              "aoiAreaKm2": 4.1368,
+              "cloudShadowPixels": 0,
+              "snowPixels": 0
+            }
+          }
+        }
       }
     },
     {
@@ -190,14 +263,14 @@
         },
         "crs": "32648",
         "statistics": {
-          "mean": -0.12738145887851715,
-          "minimum": -0.34896811842918396,
-          "maximum": 0.8793618083000183,
-          "validPixels": 8625,
-          "aoiPixels": 10000,
-          "coverage": 0.8625,
-          "validAreaKm2": 3.45,
-          "aoiAreaKm2": 4.0,
+          "mean": -0.12760522961616516,
+          "minimum": -0.3481687605381012,
+          "maximum": 0.8801973462104797,
+          "validPixels": 8894,
+          "aoiPixels": 10342,
+          "coverage": 0.8599883968284664,
+          "validAreaKm2": 3.5576,
+          "aoiAreaKm2": 4.1368,
           "cloudShadowPixels": 0,
           "snowPixels": 0
         },
@@ -271,13 +344,33 @@
           }
         },
         "files": {
+          "fai.tif": {
+            "sha256": "1d736f8b28e31f3bf28d95e25737505f9c508129ac7768945fe34a7ac4f129ec",
+            "bytes": 31962
+          },
+          "fai-preview.png": {
+            "sha256": "f9325ca2c4d752e4d8d507f3619f4ce87624ae3c5f6fdd3ea7b25bf8958aa028",
+            "bytes": 18877
+          },
           "ndvi.tif": {
-            "sha256": "160f253d16722d52abef3bde06f8f393ba616b0478f3e8e62cd120ed41704bdb",
-            "bytes": 30199
+            "sha256": "84e61da7e63880e613fec034e482347bd1ff66a61deed219ca4e50d4b04a7041",
+            "bytes": 31451
+          },
+          "ndvi-preview.png": {
+            "sha256": "c4ab61b086ac8e2a07fe3630181aa15d47a2d3068cb773fcff4b95a651cf583f",
+            "bytes": 21956
+          },
+          "mndwi.tif": {
+            "sha256": "45af9844969a438aa902a22a14f42a6a439bc90a705e9d67cdcdf09952aa8a6f",
+            "bytes": 29888
+          },
+          "mndwi-preview.png": {
+            "sha256": "ea5a76cc18247a7ae10722e5bf7f8b347b81f9d6b4fe75d1bb8b68e0d90f62f5",
+            "bytes": 23889
           },
           "preview.png": {
-            "sha256": "68420671e45dce6058f96cd3720803c52739fd3633e2182edda9152b80f1a033",
-            "bytes": 21299
+            "sha256": "c4ab61b086ac8e2a07fe3630181aa15d47a2d3068cb773fcff4b95a651cf583f",
+            "bytes": 21956
           },
           "item.json": {
             "sha256": "79215f6d0dd4bcddab6004511efff93187a52e847dcc0433661fcfc81778e47c",
@@ -286,9 +379,62 @@
         },
         "notes": [
           "20 m 为本次处理网格，B03/B04/B08 原始采样 10 m，B11 为 20 m；最近有效影像不是实时画面。",
-          "NDVI 为独立遥感证据，不替代官方断面水质与湖体营养评价；跨传感器或跨尺度产品不可直接作同口径变化。",
+          "NDVI（含同景 FAI/NDVI/MNDWI 全套离线栅格）为独立遥感证据，不替代官方断面水质与湖体营养评价；跨传感器或跨尺度产品不可直接作同口径变化。",
           "仅核验指定 AOI；不能据此宣称全流域无云覆盖。"
-        ]
+        ],
+        "layers": {
+          "FAI": {
+            "index": "FAI",
+            "tif": "fai.tif",
+            "preview": "fai-preview.png",
+            "statistics": {
+              "mean": 0.016012832522392273,
+              "minimum": -0.017253004014492035,
+              "maximum": 0.4994630813598633,
+              "validPixels": 8894,
+              "aoiPixels": 10342,
+              "coverage": 0.8599883968284664,
+              "validAreaKm2": 3.5576,
+              "aoiAreaKm2": 4.1368,
+              "cloudShadowPixels": 0,
+              "snowPixels": 0
+            }
+          },
+          "NDVI": {
+            "index": "NDVI",
+            "tif": "ndvi.tif",
+            "preview": "ndvi-preview.png",
+            "statistics": {
+              "mean": -0.12760522961616516,
+              "minimum": -0.3481687605381012,
+              "maximum": 0.8801973462104797,
+              "validPixels": 8894,
+              "aoiPixels": 10342,
+              "coverage": 0.8599883968284664,
+              "validAreaKm2": 3.5576,
+              "aoiAreaKm2": 4.1368,
+              "cloudShadowPixels": 0,
+              "snowPixels": 0
+            }
+          },
+          "MNDWI": {
+            "index": "MNDWI",
+            "tif": "mndwi.tif",
+            "preview": "mndwi-preview.png",
+            "statistics": {
+              "mean": 0.6426532864570618,
+              "minimum": -0.7362210750579834,
+              "maximum": 0.888564944267273,
+              "validPixels": 8894,
+              "aoiPixels": 10342,
+              "coverage": 0.8599883968284664,
+              "validAreaKm2": 3.5576,
+              "aoiAreaKm2": 4.1368,
+              "cloudShadowPixels": 0,
+              "snowPixels": 0
+            }
+          }
+        }
       }
     },
     {
@@ -328,14 +474,14 @@
         },
         "crs": "32648",
         "statistics": {
-          "mean": 0.21456219255924225,
-          "minimum": -0.743686854839325,
-          "maximum": 0.9044459462165833,
-          "validPixels": 5680,
-          "aoiPixels": 10000,
-          "coverage": 0.568,
-          "validAreaKm2": 2.272,
-          "aoiAreaKm2": 4.0,
+          "mean": 0.2357078492641449,
+          "minimum": -0.7786679863929749,
+          "maximum": 0.9042553305625916,
+          "validPixels": 5941,
+          "aoiPixels": 10338,
+          "coverage": 0.5746759527955118,
+          "validAreaKm2": 2.3764,
+          "aoiAreaKm2": 4.1352,
           "cloudShadowPixels": 0,
           "snowPixels": 0
         },
@@ -409,13 +555,33 @@
           }
         },
         "files": {
+          "fai.tif": {
+            "sha256": "12b0db03e4c6c49a08daa2573c39dfa8662ec7f391f93d1b3421a0e90e1b9939",
+            "bytes": 24110
+          },
+          "fai-preview.png": {
+            "sha256": "eb8abff0ea42ba6252d198203fc1f3e9ee0040d32e64db40f5dee65d3b92871b",
+            "bytes": 13804
+          },
+          "ndvi.tif": {
+            "sha256": "c125f0734c0e416fba1020785d245571a3df2737f1e963a4771e1c806ea355ab",
+            "bytes": 23997
+          },
+          "ndvi-preview.png": {
+            "sha256": "f17cbf327fb27cce466fc2ded4d37ee3f1c95eac97d1350f2d7eb2608baaf045",
+            "bytes": 25622
+          },
           "mndwi.tif": {
-            "sha256": "c45ddf525f7786b081a21265743bc6155339510ff8d8a797cbbefe2b5fd2452a",
-            "bytes": 22676
+            "sha256": "55a87442d53f37ac2eb5700ec09187af29ce595c4c72c567f3ebaf16c47ac935",
+            "bytes": 23850
+          },
+          "mndwi-preview.png": {
+            "sha256": "c019cb53c71c3cc47dfafbd393d48bd82af40a37b792fceda498c2e7dc60dae8",
+            "bytes": 26299
           },
           "preview.png": {
-            "sha256": "9dac7935894382185457adcef20bb6a7fcef95dac4919b424358b05718b066fb",
-            "bytes": 24744
+            "sha256": "c019cb53c71c3cc47dfafbd393d48bd82af40a37b792fceda498c2e7dc60dae8",
+            "bytes": 26299
           },
           "item.json": {
             "sha256": "79215f6d0dd4bcddab6004511efff93187a52e847dcc0433661fcfc81778e47c",
@@ -424,9 +590,62 @@
         },
         "notes": [
           "20 m 为本次处理网格，B03/B04/B08 原始采样 10 m，B11 为 20 m；最近有效影像不是实时画面。",
-          "MNDWI 为独立遥感证据，不替代官方断面水质与湖体营养评价；跨传感器或跨尺度产品不可直接作同口径变化。",
+          "MNDWI（含同景 FAI/NDVI/MNDWI 全套离线栅格）为独立遥感证据，不替代官方断面水质与湖体营养评价；跨传感器或跨尺度产品不可直接作同口径变化。",
           "仅核验指定 AOI；不能据此宣称全流域无云覆盖。"
-        ]
+        ],
+        "layers": {
+          "FAI": {
+            "index": "FAI",
+            "tif": "fai.tif",
+            "preview": "fai-preview.png",
+            "statistics": {
+              "mean": 0.062064237892627716,
+              "minimum": -0.02708282321691513,
+              "maximum": 0.4598819613456726,
+              "validPixels": 5941,
+              "aoiPixels": 10338,
+              "coverage": 0.5746759527955118,
+              "validAreaKm2": 2.3764,
+              "aoiAreaKm2": 4.1352,
+              "cloudShadowPixels": 0,
+              "snowPixels": 0
+            }
+          },
+          "NDVI": {
+            "index": "NDVI",
+            "tif": "ndvi.tif",
+            "preview": "ndvi-preview.png",
+            "statistics": {
+              "mean": 0.10127882659435272,
+              "minimum": -0.5127978920936584,
+              "maximum": 0.8759875297546387,
+              "validPixels": 5941,
+              "aoiPixels": 10338,
+              "coverage": 0.5746759527955118,
+              "validAreaKm2": 2.3764,
+              "aoiAreaKm2": 4.1352,
+              "cloudShadowPixels": 0,
+              "snowPixels": 0
+            }
+          },
+          "MNDWI": {
+            "index": "MNDWI",
+            "tif": "mndwi.tif",
+            "preview": "mndwi-preview.png",
+            "statistics": {
+              "mean": 0.2357078492641449,
+              "minimum": -0.7786679863929749,
+              "maximum": 0.9042553305625916,
+              "validPixels": 5941,
+              "aoiPixels": 10338,
+              "coverage": 0.5746759527955118,
+              "validAreaKm2": 2.3764,
+              "aoiAreaKm2": 4.1352,
+              "cloudShadowPixels": 0,
+              "snowPixels": 0
+            }
+          }
+        }
       }
     }
   ],

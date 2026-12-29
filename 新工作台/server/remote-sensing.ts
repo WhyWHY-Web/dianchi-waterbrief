@@ -13,7 +13,7 @@ export function remoteIndex(value:unknown){
   if(value==='FAI'||value==='MNDWI')return value
   throw new WorkflowError('仅支持 NDVI、FAI 或 MNDWI')
 }
-const artifactNames=(result:RemoteResult)=>['preview.png',remoteIndex(result.index).toLowerCase()+'.tif','item.json','result.json']
+const artifactNames=(result:RemoteResult)=>Object.keys(result.files ?? {}).length?Object.keys(result.files):['preview.png',remoteIndex(result.index).toLowerCase()+'.tif','item.json','result.json']
 const usable=(result:RemoteResult|undefined)=>result?.quality==='valid' && result.statistics.coverage>=minimumCoverage
 
 function lastCheck(job:RemoteJob):RemoteCheck {

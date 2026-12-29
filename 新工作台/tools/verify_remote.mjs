@@ -155,6 +155,10 @@ assert.equal(seed.areas.length,3)
 for(const area of seed.areas) {
   assert.equal(area.result.quality,'valid')
   assert.equal(area.automatic,false)
+  for(const idx of ['fai','ndvi','mndwi']) {
+    assert.ok(area.result.files[idx+'.tif'],`${area.name} missing ${idx}.tif`)
+    assert.ok(area.result.files[idx+'-preview.png'],`${area.name} missing ${idx}-preview.png`)
+  }
   for(const [name,metadata] of Object.entries(area.result.files)) {
     const bytes=await readFile(join(seedRoot,area.result.artifactId,name))
     assert.equal(bytes.length,metadata.bytes)
@@ -169,10 +173,13 @@ try {
   assert.equal((await seeded.status()).areas.length,3)
   assert.equal((await seeded.status()).jobs.length,0)
   for(const area of seed.areas) {
-    const raster=area.index.toLowerCase()+'.tif'
     assert.equal(area.result.index,area.index)
-    const file=await seeded.artifact(area.result.artifactId,raster)
-    assert.equal(createHash('sha256').update(await readFile(file)).digest('hex'),area.result.files[raster].sha256)
+    for(const idx of ['fai','ndvi','mndwi']) {
+      for(const fileName of [idx+'.tif',idx+'-preview.png']) {
+        const file=await seeded.artifact(area.result.artifactId,fileName)
+        assert.equal(createHash('sha256').update(await readFile(file)).digest('hex'),area.result.files[fileName].sha256)
+      }
+    }
   }
 } finally {
   seeded.close()
@@ -181,4 +188,4 @@ try {
   assert.equal(dirname(resolve(fresh)),resolve(tmpdir()))
   await rm(fresh,{recursive:true,force:true})
 }
-console.log('Three published AOI hashes, GeoTIFF availability and fresh offline service seeding passed.')
+console.log('Three published AOI x 3 indices (9 GeoTIFFs + 9 previews), hashes and offline seeding passed.')

@@ -502,7 +502,7 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     if(!job)throw new WorkflowError('遥感任务不存在',404)
     reply(request,response,200,{job});return;
   }
-  const remoteArtifact=/^\/api\/remote-sensing\/artifacts\/([a-f0-9-]{36})\/([a-z.]+)$/.exec(path)
+  const remoteArtifact=/^\/api\/remote-sensing\/artifacts\/([a-f0-9-]{36})\/([a-z0-9_.-]+)$/.exec(path)
   if(remoteArtifact) {
     const file=await remoteSensing.artifact(remoteArtifact[1],remoteArtifact[2])
     if(!await sendFile(request,response,file,0))throw new WorkflowError('成果文件不存在',404)

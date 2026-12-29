@@ -12,6 +12,7 @@ export function MonitoringOverview(){
   const area=areas.find(a=>a.id===id)??areas[0], result=area?.result
   const files=Object.keys(result?.files??{})
   const raster=files.find(n=>n.toLowerCase()===layer.toLowerCase()+'.tif')
+  const layerStats=result?.layers?.[layer as 'FAI'|'NDVI'|'MNDWI']?.statistics ?? (result?.index===layer?result?.statistics:undefined)
   const artifact=(name:string)=>result&&document.documentElement.dataset.jinshaMode==='public'
     ?new URL('remote-sensing/'+result.artifactId+'/'+name,document.baseURI).href
     :remoteArtifact(result!,name)
@@ -33,12 +34,12 @@ export function MonitoringOverview(){
       {areas.length>0&&<select aria-label="遥感范围" value={area.id} onChange={e=>{
         choose(e.target.value)
         const next=areas.find(a=>a.id===e.target.value)
-        const index=Object.keys(next?.result?.files??{}).find(file=>file.endsWith('.tif'))
-        if(index)select(index.slice(0,-4).toUpperCase())
+        const primary=next?.result?.index ?? Object.keys(next?.result?.files??{}).find(file=>file.endsWith('.tif'))?.slice(0,-4).toUpperCase()
+        if(primary)select(primary)
       }}>{areas.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>}
       <div>{['FAI','MNDWI','NDVI'].map(l=><button key={l} aria-pressed={layer===l} onClick={()=>select(l)}>{l}</button>)}</div>
     </div>
-    {result&&<p>{area.name} · {result.observedAt.slice(0,10)} · {result.resolutionM} m · {result.itemId}</p>}
+    {result&&<p>{area.name} · {result.observedAt.slice(0,10)} · {result.resolutionM} m · {result.itemId}{layerStats?` · ${layer} 均值 ${layerStats.mean?.toFixed(4)??'—'}（有效覆盖 ${(layerStats.coverage*100).toFixed(1)}%，${layerStats.validAreaKm2.toFixed(2)} km²）`:''}</p>}
     {src&&failed!==src?<img style={{width:'min(100%,520px)'}} src={src} alt={layer+' 遥感预览'} onError={()=>fail(src)}/>:<p role="status">{error?'读取失败':!value?'正在读取影像':failed===src&&src?'影像无法显示':'当前范围暂无 '+layer+' 预览，不能推断地表状态。'}</p>}
     {raster&&result&&<a href={artifact(raster)} download>下载 {layer} GeoTIFF</a>}
     <div className="dc-row"><button onClick={()=>{fail('');retry()}}>刷新目录</button>

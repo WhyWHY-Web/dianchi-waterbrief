@@ -953,7 +953,7 @@ export function TerrainMap({ config:mapConfig, stations, selected, scene, relief
 
 export function LakeTerrain(){
   const sites=nearbyPackages.filter(p=>p.center[0]>102.4&&p.center[0]<103.1&&p.center[1]>24.4&&p.center[1]<25.5)
-  const [index,setIndex]=useState(0),[pitch,tilt]=useState(true)
+  const [index,setIndex]=useState(0),[pitch,tilt]=useState(true),[basinView,setBasinView]=useState(false)
   const [error,setError]=useState('')
   const surface=useRef<HTMLDivElement>(null),current=useRef<MapLibreMap|null>(null)
   const site=sites[index]
@@ -968,21 +968,37 @@ export function LakeTerrain(){
     prefetchNearby(...(site.center as [number,number]),13,stop.signal).then(()=>{
       if(!alive||!surface.current)return
       const map=current.current=new MapLibreMap({container:surface.current,center:site.center as [number,number],
-        zoom:12.7,pitch:0,maxZoom:15,attributionControl:false,
+        zoom:12.7,minZoom:8.5,pitch:0,maxZoom:15,attributionControl:false,
         style:{version:8,sources:{
           scene:{type:'image',url:nearbyAsset(site.imagery.file),coordinates:[[w,n],[e,n],[e,s],[w,s]]},
-          dem:{type:'raster-dem',tiles:['jinsha-nearby://'+site.id+'/{z}/{x}/{y}'],encoding:'terrarium',tileSize:256,minzoom:dem.zoom,maxzoom:dem.zoom,bounds:dem.bounds as [number,number,number,number]}
-        },layers:[{id:'land',type:'background',paint:{'background-color':'#dae9e7'}},{id:'lake',type:'raster',source:'scene',paint:{'raster-fade-duration':0}}]}})
+          dem:{type:'raster-dem',tiles:['jinsha-nearby://'+site.id+'/{z}/{x}/{y}'],encoding:'terrarium',tileSize:256,minzoom:dem.zoom,maxzoom:dem.zoom,bounds:dem.bounds as [number,number,number,number]},
+          basin:{type:'geojson',data:'/api/layers/basin'},
+          rivers:{type:'geojson',data:'/api/layers/river-network'}
+        },layers:[
+          {id:'land',type:'background',paint:{'background-color':'#e2eeec'}},
+          {id:'basin-fill',type:'fill',source:'basin',paint:{'fill-color':'#0f766e','fill-opacity':.06}},
+          {id:'lake',type:'raster',source:'scene',paint:{'raster-fade-duration':0}},
+          {id:'basin-glow',type:'line',source:'basin',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#38b2ac','line-width':5,'line-blur':4,'line-opacity':.34}},
+          {id:'basin-outline',type:'line',source:'basin',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#0f766e','line-width':2.2,'line-opacity':.92,'line-dasharray':[4,2]}},
+          {id:'basin-rivers',type:'line',source:'rivers',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#0284c7','line-width':['case',['==',['get','role'],'main'],2.4,1.2],'line-opacity':.78}}
+        ]}})
       map.on('error',e=>{if(alive&&!(e.error instanceof DOMException&&e.error.name==='AbortError'))setError('部分地形未能加载，请核对随包文件。')})
       map.once('load',()=>{if(alive){map.setTerrain({source:'dem',exaggeration:1});map.setPitch(surface.current?.dataset.pitch==='true'?55:0)}})
     }).catch(()=>{if(alive)setError('本地影像或高程校验失败，已暂停显示。')})
     return ()=>{alive=false;stop.abort();current.current?.remove();current.current=null}
   },[site])
   useEffect(()=>{current.current?.setPitch(pitch?55:0)},[pitch])
-  return <section className="dc-paper"><div className="dc-row"><h3>西山—滇池</h3>
-    {site&&<select aria-label="近景区域" value={index} onChange={e=>setIndex(+e.target.value)}>{sites.map((p,i)=><option key={p.id} value={i}>{p.name}</option>)}</select>}
+  useEffect(()=>{
+    const m=current.current
+    if(!m||!site)return
+    if(basinView)m.fitBounds([[102.45,24.45],[103.05,25.45]],{padding:24,pitch:pitch?52:0,duration:600})
+    else m.easeTo({center:site.center as [number,number],zoom:12.7,pitch:pitch?55:0,duration:600})
+  },[basinView,site])
+  return <section className="dc-paper"><div className="dc-row"><h3>西山—滇池（2,920 km² 流域轮廓）</h3>
+    {site&&<select aria-label="近景区域" value={index} onChange={e=>{setBasinView(false);setIndex(+e.target.value)}}>{sites.map((p,i)=><option key={p.id} value={i}>{p.name}</option>)}</select>}
+    <button disabled={!site} onClick={()=>setBasinView(!basinView)}>{basinView?'返回近景':'全湖流域'}</button>
     <button disabled={!site} onClick={()=>tilt(!pitch)}>{pitch?'切换 2D':'切换 3D'}</button></div>
-    {site?<><div ref={surface} data-pitch={pitch} style={{height:360,maskImage:'radial-gradient(ellipse 70% 70%,black 80%,transparent 100%)'}}/>
-      <small>随包影像与高程 · Mapzen / SRTM · <a href="https://cloudless.eox.at/">EOX</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></small></>:<p>西山—滇池本地地形包尚未接入。仅展示已取得的历史观测。</p>}
+    {site?<><div ref={surface} data-pitch={pitch} style={{height:380,borderRadius:10,overflow:'hidden',maskImage:'radial-gradient(ellipse 84% 82% at 50% 50%,black 68%,transparent 100%)',WebkitMaskImage:'radial-gradient(ellipse 84% 82% at 50% 50%,black 68%,transparent 100%)'}}/>
+      <small>随包影像与高程（Mapzen / SRTM · EOX CC BY-NC-SA 4.0）叠加 HydroBASINS 2,956.59 km² 流域轮廓与入湖河段。</small></>:<p>西山—滇池本地地形包尚未接入。仅展示已取得的历史观测。</p>}
     {error&&<p role="alert">{error}</p>}</section>
 }

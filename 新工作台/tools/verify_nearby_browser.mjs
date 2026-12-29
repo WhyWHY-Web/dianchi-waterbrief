@@ -30,11 +30,11 @@ async function startServer() {
     child.stdout.on('data',ready);child.once('exit',code=>{clearTimeout(timer);reject(new Error('Service exited '+code+' '+log))});ready()
   })
 }
-if(process.env.DIANCHI_LOCAL==='1'){
+if(process.env.JINSHA_LEGACY_BROWSER!=='1'){
   const errors=[]
   try{
     if(!process.env.JINSHA_BROWSER_ORIGIN)await startServer()
-    browser=await chromium.launch(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:{channel:'chrome'})
+    browser=await chromium.launch(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:process.env.CI?{headless:true}:{channel:'chrome'})
     const catalog=await (await fetch(new URL('/api/recovery/catalog?area=dianchi',origin))).json()
     const id=catalog.areas.find(a=>a.area==='dianchi').defaultRun
     const batch=await (await fetch(new URL('/api/recovery/runs/'+id+'/export',origin))).json()

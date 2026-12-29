@@ -6,6 +6,7 @@ export type RemoteResult = {
   quality:'valid'|'insufficient_coverage';notes:string[];
   statistics:{mean:number|null;minimum:number|null;maximum:number|null;validPixels:number;aoiPixels:number;coverage:number;validAreaKm2:number;aoiAreaKm2:number;cloudShadowPixels:number;snowPixels:number};
   files:Record<string,{sha256:string;bytes:number}>
+  layers?:Partial<Record<RemoteIndex,{index:RemoteIndex;tif:string;preview:string;statistics:RemoteResult['statistics']}>>
 }
 export type RemoteJob = {index?:RemoteIndex;
   id:string;areaId:string;name:string;bbox:number[];status:'queued'|'running'|'succeeded'|'failed';

@@ -93,8 +93,13 @@ async function auditDianchi(){
   for(const p of packs)for(const f of [p.imagery,p.elevation])await check('public/nearby/v1/'+f.file,f.sha256)
   const areas=(await read('public/remote-sensing/manifest.json')).areas
   assert.deepEqual(areas.map(a=>a.index).sort(),['FAI','MNDWI','NDVI'])
-  for(const {result} of areas)for(const [name,meta] of Object.entries(result.files))
-    await check(join('public/remote-sensing',result.artifactId,name),meta.sha256)
+  for(const {result} of areas){
+    for(const idx of ['fai','ndvi','mndwi']){
+      assert.ok(result.files[idx+'.tif']&&result.files[idx+'-preview.png'],result.artifactId+' '+idx)
+    }
+    for(const [name,meta] of Object.entries(result.files))
+      await check(join('public/remote-sensing',result.artifactId,name),meta.sha256)
+  }
   console.log('Verified hashes, GHCN rows',weather.rows,'forecast grids',grids.length,'section records',water.rows,'AOIs',areas.length)
 }
 

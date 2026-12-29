@@ -37,7 +37,8 @@ if(process.env.DIANCHI_SITE){
   const origin='http://127.0.0.1:'+host.address().port
   const errors=[]
   try{
-    const browser=await chromium.launch({channel:'chrome'})
+    const hasRootBase=(await readFile(join(dir,'index.html'),'utf8')).includes('<base href="/">')
+    const browser=await chromium.launch(process.env.JINSHA_CHROME?{executablePath:process.env.JINSHA_CHROME}:process.env.CI?{headless:true}:{channel:'chrome'})
     try{
       for(const [width,height] of [[390,844],[1366,768],[1920,1080]]){
         const page=await browser.newPage({viewport:{width,height}})
@@ -46,7 +47,7 @@ if(process.env.DIANCHI_SITE){
         page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
         await page.route(/^https?:/,r=>new URL(r.request().url()).origin===origin?r.continue():r.abort())
         for(const query of ['','?scene=overview','?pane=years','?scene=methods']){
-          await page.goto(origin+'/deep/read'+query)
+          await page.goto(origin+(hasRootBase?'/deep/read':'/')+query)
           if(!query){
             const grid=page.getByLabel('格网编号')
             await grid.waitFor()
@@ -63,8 +64,13 @@ if(process.env.DIANCHI_SITE){
             for(const [index,label] of ['FAI','NDVI','MNDWI'].entries()){
               await picker.selectOption({index})
               await page.waitForFunction(alt=>Array.from(document.images).some(i=>i.alt===alt&&i.naturalWidth>0),label+' 遥感预览')
+              for(const layer of ['FAI','MNDWI','NDVI']){
+                await page.getByRole('button',{name:layer,exact:true}).click()
+                await page.waitForFunction(alt=>Array.from(document.images).some(i=>i.alt===alt&&i.naturalWidth>0),layer+' 遥感预览')
+              }
             }
           }else if(query.includes('years')){
+            await page.waitForFunction(()=>document.querySelectorAll('.dc-trends > section.dc-paper svg').length===4)
             await page.locator('canvas.maplibregl-canvas').waitFor()
             const toggle=page.getByRole('button',{name:/切换 [23]D/})
             for(let i=0;i<6;i++)await toggle.click()
