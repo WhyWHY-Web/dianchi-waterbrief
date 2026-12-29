@@ -163,6 +163,7 @@ const phrases=[
   ['云层下的格子一律报平安。',['missing']],
   ['没拍清的区域照样算安全。',['missing']],
   ['岸边绿了，功劳全算在补水项目头上。',['cause']],
+  ['水华减少完全是补水工程的功劳。',['cause']],
   ['绿斑变少，断面考核肯定过关了。',['scope']],
 ]
 for(const [text,expected] of phrases){
@@ -177,6 +178,7 @@ const cautious=[
   '国考没有过关','国考未通过','国考尚未过关',
   '总磷缺测时请核对原始记录','休想仅靠一次首达就高枕无忧','云下看不清的格子不能报平安',
   '这几处复绿不足以说明各湖湾都在变好','国考能否过关还需实测','功劳不能全算在补水工程头上',
+  '水华减少不能说完全是补水工程的功劳。','水华减少未必全是补水工程的功劳。',
 ]
 for(const text of cautious){
   const wrong=['scope','missing','continuity','cause'].map(code=>({code,quote:text}))

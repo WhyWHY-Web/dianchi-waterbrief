@@ -110,4 +110,9 @@ assert.equal(locked.checklist[0].missing.length,4)
 lake.visible[0].level[0]=null
 assert.equal(hash,await fingerprint(locked.snapshot))
 assert.notEqual(hash,await fingerprint(lockBrief(lake).snapshot))
+const {combineSpans}=await import('../src/brief-language.ts')
+const fourRiskDemo='草海水华暂时消退说明滇池水质已稳定达标。云遮缺测说明没有水华。斗南湿地复绿证明全流域都改善了。水华减少完全是补水工程的功劳。'
+assert.deepEqual(combineSpans(checkClaims(lake,fourRiskDemo),locked).map(r=>r.code),['scope','continuity','missing','cause'])
+assert.ok(checkClaims(lake,'水华减少完全是补水工程的功劳。').every(r=>r.verdict!=='支持'&&r.lakeRisks?.includes('cause')))
+assert.deepEqual(combineSpans(checkClaims(lake,'水华减少不能说完全是补水工程的功劳。'),locked),[])
 console.log('滇池三稿：同一快照、逐句引用、缺测清单、反弹与未绑定月报检查通过。')
