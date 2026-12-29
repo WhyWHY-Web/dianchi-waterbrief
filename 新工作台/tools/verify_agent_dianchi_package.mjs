@@ -6,6 +6,8 @@ import {lakeAnswer} from '../server/agent-study.ts'
 import {dianchiReader} from '../server/recovery-dianchi.ts'
 import {checkClaims,sentenceEvidence} from '../src/claim-review.ts'
 import {evaluationBatch} from './verify_agent_eval.mjs'
+import {combineSpans} from '../src/brief-language.ts'
+import editorial from '../src/data/editorial-eval.json' with {type:'json'}
 import {lockBrief,localPlan,editionText,fingerprint} from '../src/brief-editions.ts'
 
 const newData=fileURLToPath(new URL('../data/',import.meta.url))
@@ -25,6 +27,28 @@ assert.equal(checkClaims(cx,recurrent.id+' 首达后再未反弹')[0].verdict,'�
 const lock=lockBrief(cx)
 const text=editionText(lock,localPlan(lock),await fingerprint(lock.snapshot),'本地编排')
 for(const item of ['P80','P50','不能确认水华发生或消失','[E6]'])assert.ok(text.includes(item))
+// The same gold labels apply when the model is unavailable or assigns all
+// dimensions to a single valid but irrelevant excerpt.
+assert.equal(editorial.cases.length,18)
+assert.equal(editorial.evidenceSha256,await fingerprint(lock.snapshot))
+let checked=0
+for(const item of editorial.cases){
+  const rows=checkClaims(cx,item.sentence)
+  const noisy=rows.map(row=>['scope','continuity','missing','cause'].map(code=>({code,quote:row.text})))
+  const proposed=item.hybrid.proposedRisks
+  assert.equal(Array.isArray(proposed),item.hybrid.responseOk,item.id)
+  if(proposed){
+    assert.ok(proposed.every(h=>item.sentence.includes(h.quote)),item.id)
+    assert.deepEqual(combineSpans(rows,lock,{risks:proposed}),item.hybrid.risks,item.id)
+  }
+  for(const risks of [[],...(proposed?[proposed]:[]),...noisy]){
+    const hints=combineSpans(rows,lock,{risks})
+    assert.deepEqual(hints.map(h=>h.code).sort(),[...item.expected].sort(),item.id)
+    assert.ok(hints.every(h=>item.sentence.includes(h.quote)),item.id)
+    checked++
+  }
+}
+console.log('滇池语义回放通过',editorial.cases.length,'句，',checked,'组（空提示、模型摘录、错标）。')
 const water=JSON.parse(await readFile(new URL('../data/dianchi-water-quality.json',import.meta.url),'utf8'))
 const prompt='飞到盘龙江入湖口，对比 2018 和 2025 岸带变化并查看总磷月报'
 const payload={prompt,useCloud:false,study:{recovery:{runId:id,selection:id+'?',where:''}}}
