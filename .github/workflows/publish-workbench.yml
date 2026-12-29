@@ -23,6 +23,7 @@ jobs:
       - name: Retrieve published data baseline
         uses: actions/checkout@v6
         with:
+          repository: WhyWHY-Web/jinsha2026
           ref: 1b44298f7e17e7c3432f7cf8b57ecc3fe924a8a6
           path: published-baseline
           persist-credentials: false
