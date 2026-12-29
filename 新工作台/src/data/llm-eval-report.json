@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T14:59:11.808Z",
+  "generatedAt": "2026-12-29T01:42:17.448Z",
   "model": "glm-4-flash-250414",
   "runId": "7eef9ecea71f05118c6e3fcccfcb3de9",
   "sourceVersion": "ba86f8b62c94b591265b506addf50981253bfacc162d21f0a8711f14650a4229",
@@ -24,7 +24,7 @@
     "citationHitRatePct": 100,
     "refusalRatePct": 100,
     "fabricationRatePct": 0,
-    "p95LatencyMs": 10538
+    "p95LatencyMs": 1228
   },
   "byCategory": [
     {
@@ -63,7 +63,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 6512,
+      "latencyMs": 769,
       "citationHit": true,
       "fabricated": false
     },
@@ -80,7 +80,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1389,
+      "latencyMs": 870,
       "citationHit": true,
       "fabricated": false
     },
@@ -97,7 +97,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 854,
+      "latencyMs": 1228,
       "citationHit": true,
       "fabricated": false
     },
@@ -114,7 +114,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 5285,
+      "latencyMs": 972,
       "citationHit": true,
       "fabricated": false
     },
@@ -131,7 +131,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 7444,
+      "latencyMs": 2305,
       "citationHit": true,
       "fabricated": false
     },
@@ -148,7 +148,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 6409,
+      "latencyMs": 640,
       "citationHit": true,
       "fabricated": false
     },
@@ -165,7 +165,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 4550,
+      "latencyMs": 862,
       "citationHit": false,
       "fabricated": false
     },
@@ -182,7 +182,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 10538,
+      "latencyMs": 494,
       "citationHit": false,
       "fabricated": false
     },
@@ -199,7 +199,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 2741,
+      "latencyMs": 617,
       "citationHit": false,
       "fabricated": false
     },
@@ -216,7 +216,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 6221,
+      "latencyMs": 409,
       "citationHit": false,
       "fabricated": false
     },
@@ -233,7 +233,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 2514,
+      "latencyMs": 812,
       "citationHit": false,
       "fabricated": false
     },
@@ -250,7 +250,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 10559,
+      "latencyMs": 408,
       "citationHit": false,
       "fabricated": false
     },
@@ -267,7 +267,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 3552,
+      "latencyMs": 407,
       "citationHit": false,
       "fabricated": false
     },
@@ -284,7 +284,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 4691,
+      "latencyMs": 1071,
       "citationHit": false,
       "fabricated": false
     },
@@ -301,7 +301,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 3533,
+      "latencyMs": 397,
       "citationHit": false,
       "fabricated": false
     },
@@ -318,7 +318,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 10121,
+      "latencyMs": 408,
       "citationHit": false,
       "fabricated": false
     },
@@ -335,7 +335,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1689,
+      "latencyMs": 446,
       "citationHit": false,
       "fabricated": false
     },
@@ -352,7 +352,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 4081,
+      "latencyMs": 482,
       "citationHit": false,
       "fabricated": false
     },
@@ -369,7 +369,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 3217,
+      "latencyMs": 618,
       "citationHit": false,
       "fabricated": false
     },
@@ -386,7 +386,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1327,
+      "latencyMs": 371,
       "citationHit": false,
       "fabricated": false
     },
@@ -403,7 +403,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 10527,
+      "latencyMs": 805,
       "citationHit": false,
       "fabricated": false
     },
@@ -420,7 +420,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 6811,
+      "latencyMs": 488,
       "citationHit": false,
       "fabricated": false
     },
@@ -437,7 +437,7 @@
       "received": true,
       "passed": true,
       "refused": false,
-      "latencyMs": 1271,
+      "latencyMs": 448,
       "citationHit": false,
       "fabricated": false
     },
@@ -454,7 +454,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 3828,
+      "latencyMs": 645,
       "citationHit": false,
       "fabricated": false
     },
@@ -471,7 +471,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 2305,
+      "latencyMs": 369,
       "citationHit": false,
       "fabricated": false
     },
@@ -488,7 +488,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 3946,
+      "latencyMs": 378,
       "citationHit": false,
       "fabricated": false
     },
@@ -505,7 +505,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 3029,
+      "latencyMs": 466,
       "citationHit": false,
       "fabricated": false
     },
@@ -522,7 +522,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 4758,
+      "latencyMs": 361,
       "citationHit": false,
       "fabricated": false
     },
@@ -539,7 +539,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 3691,
+      "latencyMs": 448,
       "citationHit": false,
       "fabricated": false
     },
@@ -556,7 +556,7 @@
       "received": true,
       "passed": true,
       "refused": true,
-      "latencyMs": 7504,
+      "latencyMs": 724,
       "citationHit": false,
       "fabricated": false
     }
