@@ -75,7 +75,12 @@ export function modelData(input:AIRequest){
   if(input.task==='language-review')return {evidence:input.evidence,segments:quoteSlots(input.sentence)}
   if(input.task==='assistant-answer'&&protocol===3){
     if(withheld(input.question))return {question:input.question,facts:[],context:'范围、证据或所指对象不足，只能空选。'}
-    return {question:input.question,facts:answerFacts(input.evidence).map(({key,text})=>({key,text}))}
+    const facts=answerFacts(input.evidence)
+    // Put shared lake evidence first, keeping identifiers identical to the validator's.
+    if(facts.length&&input.evidence.some(e=>lakeTopic.test(e.text))){
+      return {facts:Object.fromEntries(facts.map(({key,text})=>[key,text])),question:input.question}
+    }
+    return {question:input.question,facts:facts.map(({key,text})=>({key,text}))}
   }
   if(input.task==='review-sentence'&&protocol===3){
     // Avoid sending dozens of unrelated readings when a summary suffices.

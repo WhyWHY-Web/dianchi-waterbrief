@@ -121,7 +121,15 @@ const original=globalThis.fetch
 try{
   const bounded=question('草海水华情况？')
   bounded.evidence[0].text='草海有相对高值。缺测不能当成零。'
-  assert.equal(modelData(bounded).facts.length,1)
+  assert.deepEqual(modelData(bounded).facts,{'E1.1':bounded.evidence[0].text})
+  const pair={...bounded,evidence:[...bounded.evidence,{id:'E2',text:'草海云遮时保留缺测。'}]}
+  assert.deepEqual(modelData(pair).facts,{'E1.1':pair.evidence[0].text,'E2.1':pair.evidence[1].text})
+  globalThis.fetch=async(_,options)=>{
+    const {messages}=JSON.parse(options.body)
+    assert.deepEqual(JSON.parse(messages[1].content),modelData(pair))
+    return Response.json({choices:[{finish_reason:'stop',message:{content:'{"select":["E2.1","E1.1"]}'}}]})
+  }
+  assert.deepEqual((await (await invoke(pair)).json()).result,{parts:[pair.evidence[1],pair.evidence[0]]})
   assert.ok(outputProblem(bounded,{parts:[{id:'E1',text:'草海有相对高值。'}]}))
   assert.equal(outputProblem(bounded,{parts:bounded.evidence}),'')
   const forged=lakeReview('水质已稳定达标')
