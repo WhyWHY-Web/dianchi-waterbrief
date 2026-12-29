@@ -42,6 +42,15 @@ WORKBENCH_DATA = {
 }
 ARCHIVE_DIRS = ("ghcn", "precipitation", "landcover", "scientific")
 RIVER_FILES = ("river-mainstem.geojson", "rivers-major.geojson", "rivers.geojson", "rivers.source.json", "河网来源.md")
+DIANCHI_FILES = (
+    "dianchi-basin.geojson",
+    "dianchi-geo-manifest.json",
+    "dianchi-named.geojson",
+    "dianchi-rivers.geojson",
+    "dianchi-water-quality.json",
+)
+DIANCHI_DIRS = ("dianchi-era5", "dianchi-ghcn", "dianchi-live", "dianchi-water")
+DIANCHI_RECOVERY_DIRS = ("dianchi", "dianchi-full", "shore")
 PROCESSOR_FILES = ("process_sentinel.py", "requirements-sentinel.txt")
 PYTHON_EMBED = "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip"
 PYTHON_EMBED_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
@@ -138,6 +147,19 @@ def preflight(source, node):
         validated_asset(manifest_path, WORKBENCH / "data")
         validated_asset(manifest_path.parent / filename, WORKBENCH / "data")
     validated_asset(WORKBENCH / "data/scientific/profiles.json", WORKBENCH / "data")
+    validated_asset(WORKBENCH / "src/pii.ts", WORKBENCH / "src")
+    for name in DIANCHI_FILES:
+        validated_asset(WORKBENCH / "data" / name, WORKBENCH / "data")
+    for folder in DIANCHI_DIRS:
+        if not next((WORKBENCH / "data" / folder).rglob("*"), None):
+            raise ValueError(f"Missing Dianchi runtime directory: {folder}")
+    for folder in DIANCHI_RECOVERY_DIRS:
+        manifest_path = WORKBENCH / "data/recovery" / folder / "manifest.json"
+        manifest = read_json(manifest_path)
+        validated_asset(manifest_path, WORKBENCH / "data/recovery")
+        validated_asset(manifest_path.parent / manifest["file"], WORKBENCH / "data/recovery")
+    validated_asset(WORKBENCH / "public/nearby/v1/basin-scene.json", WORKBENCH / "public")
+    validated_asset(WORKBENCH / "public/nearby/v1/dianchi-lake-elevation.png", WORKBENCH / "public")
     for folder, zooms in (("terrain", range(5, 10)), ("regional-dem", range(5, 8))):
         for zoom in zooms:
             if not next((WORKBENCH / "data" / folder / str(zoom)).glob("*/*.png"), None):
@@ -155,7 +177,7 @@ def add_build(archive):
             add(archive, path, "app/dist/" + path.relative_to(build).as_posix(), build)
     for path in sorted((WORKBENCH / "server").glob("*.ts")):
         add(archive, path, "app/server/" + path.name, WORKBENCH / "server")
-    for relative in ("README.md", "server/README.md", "src/learning.ts", "src/view-query.ts", "src/basin-tile-cache.ts"):
+    for relative in ("README.md", "server/README.md", "src/learning.ts", "src/view-query.ts", "src/basin-tile-cache.ts", "src/pii.ts"):
         add(archive, WORKBENCH / relative, "app/" + relative, WORKBENCH)
     for filename in PROCESSOR_FILES:
         add(archive, WORKBENCH / "tools" / filename, "app/tools/" + filename, WORKBENCH / "tools")
@@ -185,6 +207,22 @@ def add_data(archive, projected):
         add(archive, manifest_path, f"app/data/{folder}/manifest.json", projected)
         add(archive, projected / folder / filename, f"app/data/{folder}/{filename}", projected)
     add(archive, data / "scientific/profiles.json", "app/data/scientific/profiles.json", data)
+    for name in DIANCHI_FILES:
+        add(archive, data / name, f"app/data/{name}", data)
+    for folder in DIANCHI_DIRS:
+        folder_root = data / folder
+        for path in sorted(folder_root.rglob("*")):
+            if path.is_file():
+                add(archive, path, f"app/data/{folder}/" + path.relative_to(folder_root).as_posix(), data)
+    for folder in DIANCHI_RECOVERY_DIRS:
+        folder_root = data / "recovery" / folder
+        for path in sorted(folder_root.rglob("*")):
+            if path.is_file():
+                add(archive, path, f"app/data/recovery/{folder}/" + path.relative_to(folder_root).as_posix(), data)
+    nearby = WORKBENCH / "public/nearby/v1"
+    for path in sorted(nearby.rglob("*")):
+        if path.is_file():
+            add(archive, path, "app/public/nearby/v1/" + path.relative_to(nearby).as_posix(), nearby)
     remote = WORKBENCH / "public/remote-sensing"
     for path in sorted(remote.rglob("*")):
         if path.is_file():
@@ -343,7 +381,7 @@ def exercise_portable_data(root, state, launcher_port):
                 raise RuntimeError("The packaged geography runtime did not start: " + processor["detail"])
             for filename in PROCESSOR_FILES:
                 validated_asset(root / "app/tools" / filename, root / "app/tools")
-            if not (state / "live-data/remote-sensing").is_dir():
+            if not (state / "live-data/dianchi-remote").is_dir():
                 raise RuntimeError("The packaged service did not use the per-user remote runtime")
             report = json.loads(local_url(base, "/api/ecology/assess?year=2025&compareYear=2020"))
             if report["comparison"]["count"] != 20:
@@ -379,6 +417,14 @@ def exercise_portable_data(root, state, launcher_port):
                 raise RuntimeError("Missing offline terrain response")
             if not local_url(base, "/assets/source/blue-marble.webp").startswith(b"RIFF"):
                 raise RuntimeError("Missing offline satellite response")
+            if not json.loads(local_url(base, "/api/dianchi-climate")):
+                raise RuntimeError("Missing packaged Dianchi climate series")
+            if not json.loads(local_url(base, "/api/layers/basin")).get("features"):
+                raise RuntimeError("Missing packaged Dianchi basin geometry")
+            if not json.loads(local_url(base, "/nearby/v1/basin-scene.json")).get("imagery", {}).get("bounds"):
+                raise RuntimeError("Missing packaged Dianchi 3D basin scene")
+            if not local_url(base, "/nearby/v1/dianchi-lake-elevation.png").startswith(b"\x89PNG"):
+                raise RuntimeError("Missing packaged Dianchi 3D elevation PNG")
             history = json.loads(local_url(base, "/api/dashboard"))["ndviHistory"]
             if len(history) != 20 or any(not points for points in history.values()):
                 raise RuntimeError("Incomplete packaged NDVI history")
