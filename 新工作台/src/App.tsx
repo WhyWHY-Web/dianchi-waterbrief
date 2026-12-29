@@ -1,11 +1,13 @@
 import {lazy,Suspense,useEffect,useRef,useState} from 'react'
 import {BookOpenCheck, ChartSpline, Satellite, Files, Waves, MessageSquareText, X} from 'lucide-react'
 import {LakeWorkspace,useLake} from './Meeting'
+import {Hero} from './Hero'
 import type {AgentReply} from './ecology-types'
 import {piiHint} from './pii'
 import {useObservatoryFx} from './observatory-fx'
 import './styles.css'
 import './dianchi.css'
+import './ui-v2.css'
 
 const Guide=lazy(()=>import('./DemoGuide'))
 const Compliance=lazy(()=>import('./ComplianceCenter'))
@@ -36,10 +38,17 @@ export default function App(){
   const [showEvaluation,evaluate]=useState(false)
   const [river,choose]=useState('panlongjiang')
   const [years,setYears]=useState({year:2025,base:2018})
+  const [inspectTick,setInspectTick]=useState(0)
   const content=useRef<HTMLElement>(null)
   const shell=useRef<HTMLDivElement>(null)
   useObservatoryFx(shell)
   const previous=useRef(location.href)
+  const evidenceCount=lake.rows
+    ? lake.rows.reduce((n,c)=>n+(c.confirm!=null?1:0)+(c.rebound!=null?1:0)+(c.confirm==null&&c.rebound==null?1:0),0)
+    : 401
+  function inspectDemo(){
+    setInspectTick(t=>t+1)
+  }
   function go(next:number,pop=false){
     if(next!==page&&pending&&!window.confirm(pending+'。仍要离开吗？')){
       if(pop)history.pushState(null,'',previous.current)
@@ -93,7 +102,7 @@ export default function App(){
       go(step==='overview'?1:step==='models'||step==='delivery'?3:0)
     }}/></Suspense>}
     <header className="dc-head">
-      <h1><Waves size={20}/>滇池<span>河湖生态智能评估工作台</span></h1>
+      <div className="dc-brand"><Waves size={20}/>滇池水华简报核查台<span>河湖生态智能评估 · 证据审读与交接</span></div>
       <nav aria-label="主导航">{tabs.map(([title,short,Icon],i)=><button key={title} aria-label={title} aria-current={page===i?'page':undefined} onClick={()=>go(i)}><Icon size={16}/><span>{title}</span><b>{short}</b></button>)}</nav>
       <div className="dc-row">
         <button className="site-update" onClick={()=>{if(!pending)window.dispatchEvent(new Event('jinsha-apply-update'))}}>更新</button>
@@ -104,11 +113,12 @@ export default function App(){
     <div className="dc-body">
       <main ref={content}>
         <div className="dc-width" data-stage={page===1?'observatory':undefined}>
-          {page!==1&&<div className="dc-row dc-heading"><h2>{tabs[page][0]}</h2>
+          {page===0&&<Hero evidenceCount={evidenceCount} onInspectDemo={inspectDemo} onOpenSources={()=>{evaluate(true);go(3)}}/>}
+          {(page===2||page===3)&&<div className="dc-row dc-heading"><h2>{tabs[page][0]}</h2>
           <details><summary>口径与边界</summary><p>2015–2025 年为研究窗口。按实载日期展示，缺测不插值。表层水华与断面水质分开核查，预报风温只作观测参考。助手建议须经人工复核。</p></details></div>}
           <Suspense fallback={<p role="status" style={{padding:'24px'}}>正在准备资料…</p>}>
-            {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} onUnsaved={guard} review={()=>go(0)}/>}
-            {page===1&&<Years years={years} lake={lake} station={river} onStation={choose}/>}
+            {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} onUnsaved={guard} review={()=>go(0)}/>}
+            {page===1&&<Years years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)}/>}
             {page===2&&<Monitoring/>}
             {page===3&&<Compliance showEvaluation={showEvaluation} onModels={()=>{evaluate(false);content.current?.scrollTo(0,0)}}/>}
           </Suspense>

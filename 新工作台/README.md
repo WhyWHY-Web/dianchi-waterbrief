@@ -1,6 +1,10 @@
-# 滇池河湖生态智能评估工作台
+# 滇池水华简报核查台（dianchi-waterbrief）
 
-面向滇池河湖生态会审、历年变化与三维流域观测、Sentinel-2 近景遥感与实地核查、以及成果交接的一体化智能评估工作台。
+面向滇池河湖生态会审、三维滇池与历年演变、Sentinel-2 近景遥感与实地核查、以及成果交接的一体化神经符号简报核查工作台。
+
+- **国内主访问入口（CloudBase）**：`https://dianchi-prod-d4gr6rxhz6b8abea4-1540439561.tcloudbaseapp.com`
+- **GitHub 主仓库与 Pages**：`https://github.com/WhyWHY-Web/dianchi-waterbrief` ｜ `https://whywhy-web.github.io/dianchi-waterbrief/`
+- **离线分发包**：[v1.0.0-dianchi Releases](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.0.0-dianchi) ｜ [Gitee 镜像](https://gitee.com/why20060912/dianchi-evidence)
 
 ## 滇池河湖生态会审（当前主产品）
 
@@ -12,13 +16,15 @@
 $env:VITE_AI_PROXY_URL='https://ai.hicedu.cn/'
 $env:DIANCHI_SITE=Join-Path $env:TEMP ("dianchi-"+(git rev-parse --short HEAD))
 npm.cmd run build
+npm.cmd run verify:demo
 npm.cmd run test:web
 node tools/verify_agent_dianchi_package.mjs
 npm.cmd run export:web -- --dianchi --cloudbase --origin http://127.0.0.1:8732 --output $env:DIANCHI_SITE
 npm.cmd run test:browser-public
+node tools/verify_public_demo.mjs
 ```
 
-浏览器检查需 Chrome 和 playwright-core。可通过 JINSHA_PLAYWRIGHT_MODULE 指定模块。外域阻断测试覆盖本机静态站，不能代替手机流量验收。CloudBase 根目录部署时首页和错误页均指向 index.html。子路径镜像导出时省略 --cloudbase，并从镜像根路径进入。发布后比对 RELEASE.json 的 gitCommit、批次及样例标记。GitHub Pages 保留为应急镜像，代码地址见 [Gitee](https://gitee.com/why20060912/dianchi-evidence)。
+浏览器检查需 Chrome 和 playwright-core。可通过 JINSHA_PLAYWRIGHT_MODULE 指定模块。外域阻断测试覆盖本机静态站，不能代替手机流量验收。CloudBase 根目录部署时首页和错误页均指向 index.html。子路径镜像导出时省略 --cloudbase，并从镜像根路径进入。发布后比对 RELEASE.json 的 gitCommit、批次及样例标记。GitHub Pages 与 Gitee 同步作为公网与代码镜像，历史底座归档见 [docs/legacy-jinsha.md](../docs/legacy-jinsha.md)。
 
 简报在导出时加载同源 Noto Serif SC 常规字重，来源为 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/notoserifsc)，许可见 public/fonts/NotoSerifSC-OFL.txt。交接包内 9 份文件及一份校验清单仅供核对，不代表身份认证。
 

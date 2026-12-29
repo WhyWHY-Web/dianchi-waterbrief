@@ -8,6 +8,7 @@ import type {Filter} from '../server/recovery-types.ts'
 import {ledgerReady,type LedgerTask,type SceneCheck} from './review-ledger.ts'
 import {piiHint,piiPattern} from './pii.ts'
 import {archives,canReplace,ready,startMeeting,verifyHandoff,type MeetingState} from './meeting-state.ts'
+import {isDemoLedger} from './demo-seed.ts'
 
 function filledCheck(check:SceneCheck){
   return check.result!=='待查'||Boolean(check.scene||check.date||check.coverage||check.quality||check.reason)
@@ -113,7 +114,7 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
     </div>
     {piiHint(signer+' '+recipient)&&<small role="alert" style={{color:'var(--ui-alert,#ffb899)'}}>{piiHint(signer+' '+recipient)}</small>}
     {legacy&&<p>历史意见按旧规则验证并保留；另起修订版后才能按当前规则新签发。</p>}
-    <small>{ledgerReady(ledger)?'任务已通过':'待完成任务和独立复核'} · {canIssue(cx,claims)?'人工逐句意见齐全':'尚有待审或需补证的原句'}。本机保存，签发记录不能替代本人签字。</small>
+    <small>{isDemoLedger(ledger)?'示例台账 · 3 条已复核':ledgerReady(ledger)?'任务已通过':'待完成任务和独立复核'} · {canIssue(cx,claims)?'人工逐句意见齐全':'尚有待审或需补证的原句'}。本机保存，签发记录不能替代本人签字。</small>
     <SharePreview state={state} cx={cx} viewingFilter={viewingFilter}/>
     <div className="mt-row">
       <button disabled={busy||!!pending} onClick={()=>void save(false)}><FileText/>一页简报 PDF</button>
@@ -122,7 +123,7 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
         const file=e.target.files?.[0];if(file)void load(file);e.target.value=''
       }}/></label>
     </div>
-    <small>交接包共 10 个文件。请核对交接说明中的 SHA-256，再导入 meeting.json。试用记录为空表。</small>
+    <small>交接包共 10 个文件。请核对交接说明中的 SHA-256，再导入 meeting.json。</small>
     {!isPublicBuild() && <p><small>数据溯源、模型消融评估与第三方资产声明见下方 <a href="?scene=methods&dataTab=compliance">成果交接与质量审计</a>。</small></p>}
     <div className="mt-row">
       <button disabled={busy} onClick={async()=>{

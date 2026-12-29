@@ -64,11 +64,14 @@ function withheld(question:string){
 function lakeKeys(sentence:string,evidence:EvidenceText[],choices:Record<string,string>){
   const same=(s:string)=>s.replace(/[\s，,。；;]/g,'')
   const approved=evidence.some(e=>e.id==='checked/original'&&same(e.text)===same(sentence))
-  const risks=sentence.split(/[，,；;。]/).flatMap(s=>lakeRisks(s))
+  const clauseRisks=sentence.split(/[，,；;。]/).flatMap(s=>lakeRisks(s))
+  const fullRisks=lakeRisks(sentence)
+  const risks=[...new Set([...clauseRisks,...fullRisks])]
   if(approved&&!risks.length)return ['keep']
   const cells=[...new Set(sentence.toUpperCase().match(/R\d+C\d+/g)??[])]
   if(cells.length)return cells.length===1&&Object.hasOwn(choices,'follow_'+cells[0])?['follow_'+cells[0]]:[]
-  return [...new Set(risks.length?risks:['batch'])].filter(k=>Object.hasOwn(choices,k))
+  if(risks.length)return risks.filter(k=>Object.hasOwn(choices,k))
+  return Object.keys(choices).filter(k=>!k.startsWith('follow_'))
 }
 export function modelData(input:AIRequest){
   const {task,model,includeUsage,protocol,...data}=input

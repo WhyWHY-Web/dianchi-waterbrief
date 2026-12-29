@@ -20,7 +20,7 @@ const tipBase={
   textStyle:{color:'#eaf4f2',fontSize:12.5},
   confine:true,
 }
-const axisLabel={color:'#93b2af',fontSize:11}
+const axisLabel={color:'#98b5b2',fontSize:11.5}
 const splitLine={lineStyle:{color:'rgba(168,212,206,0.10)',type:'dashed' as const}}
 
 export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,lakeReports,onSelectYear}:{
@@ -50,11 +50,11 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         return `<b>${d.year} 年（表层光学筛查）</b><br/>FAI ≥ P80 占比：${d.value!=null?d.value.toFixed(1)+'%':'缺测'}<br/>有效覆盖率：${d.coverage!=null?d.coverage.toFixed(1)+'%':'—'}<br/>超 P80 格期：${d.highCount} / ${d.validCount}`
       },
     },
-    legend:{top:0,left:'center',itemWidth:12,itemHeight:6,textStyle:{color:'#93b2af',fontSize:11}},
+    legend:{top:0,left:'center',itemWidth:12,itemHeight:6,textStyle:{color:'#98b5b2',fontSize:11.5}},
     xAxis:{type:'category',data:faiAnnual.map(d=>String(d.year)),axisLabel,axisLine:{lineStyle:{color:'rgba(168,212,206,0.18)'}},axisTick:{show:false}},
     yAxis:[
-      {type:'value',name:'%',nameGap:8,nameTextStyle:{color:'#7f9e9b',fontSize:10},axisLabel,splitLine,min:0},
-      {type:'value',name:'覆盖%',nameGap:8,nameTextStyle:{color:'#7f9e9b',fontSize:10},axisLabel,splitLine:{show:false},min:0,max:100},
+      {type:'value',name:'%',nameGap:8,nameTextStyle:{color:'#98b5b2',fontSize:11},axisLabel,splitLine,min:0},
+      {type:'value',name:'覆盖%',nameGap:8,nameTextStyle:{color:'#98b5b2',fontSize:11},axisLabel,splitLine:{show:false},min:0,max:100},
     ],
     series:[
       {
@@ -114,7 +114,7 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         markLine:{
           silent:true,
           symbol:'none',
-          label:{color:'#93b2af',fontSize:10,formatter:'{b}'},
+          label:{color:'#c6d8d5',fontSize:11,formatter:'{b}'},
           lineStyle:{type:'dashed',width:1.2},
           data:[
             ...(base>=2015&&base<=2025?[{name:`对照 ${base}`,xAxis:String(base),lineStyle:{color:'#58b4e8'}}]:[]),
@@ -139,11 +139,11 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         return `<b>${d.year} 年气象对账</b><br/>ERA5-Seamless 降水：${d.value!=null?d.value.toFixed(1)+' mm':'缺测'}<br/>ERA5-Seamless 均温：${d.temp!=null?d.temp.toFixed(2)+' °C':'缺测'}<br/>NOAA 昆明站：${d.ghcn!=null?d.ghcn.toFixed(1)+' mm':'当年非完整年不补'}`
       },
     },
-    legend:{top:0,left:'center',itemWidth:12,itemHeight:6,textStyle:{color:'#93b2af',fontSize:11}},
+    legend:{top:0,left:'center',itemWidth:12,itemHeight:6,textStyle:{color:'#98b5b2',fontSize:11.5}},
     xAxis:{type:'category',data:precipAnnual.map(d=>String(d.year)),axisLabel,axisLine:{lineStyle:{color:'rgba(168,212,206,0.18)'}},axisTick:{show:false}},
     yAxis:[
-      {type:'value',name:'mm',nameGap:8,nameTextStyle:{color:'#7f9e9b',fontSize:10},axisLabel,splitLine,min:0},
-      {type:'value',name:'°C',nameGap:8,nameTextStyle:{color:'#7f9e9b',fontSize:10},axisLabel,splitLine:{show:false},scale:true},
+      {type:'value',name:'mm',nameGap:8,nameTextStyle:{color:'#98b5b2',fontSize:11},axisLabel,splitLine,min:0},
+      {type:'value',name:'°C',nameGap:8,nameTextStyle:{color:'#98b5b2',fontSize:11},axisLabel,splitLine:{show:false},scale:true},
     ],
     series:[
       {
@@ -190,7 +190,7 @@ export default function LakeCharts({year,base,faiAnnual,ndviAnnual,precipAnnual,
         return `<b>${r.month} 生态环境部月报</b><br/>全湖：${r.conditions['全湖']} · 外海：${r.conditions['外海']}<br/>草海：${r.conditions['草海']} · 营养状态：${r.trophic}<br/>发布日期：${r.publishedAt}`
       },
     },
-    legend:{top:0,left:'center',itemWidth:12,itemHeight:6,textStyle:{color:'#93b2af',fontSize:11}},
+    legend:{top:0,left:'center',itemWidth:12,itemHeight:6,textStyle:{color:'#98b5b2',fontSize:11.5}},
     xAxis:{type:'category',data:lakeReports.map(r=>r.month),axisLabel:{...axisLabel,formatter:(v:string)=>v.slice(2,7)},axisLine:{lineStyle:{color:'rgba(168,212,206,0.18)'}},axisTick:{show:false}},
     yAxis:{type:'value',min:1,max:5,interval:1,axisLabel:{...axisLabel,formatter:(v:number)=>gradeNames[v]??''},splitLine},
     series:[

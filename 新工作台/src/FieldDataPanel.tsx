@@ -112,6 +112,6 @@ export function FieldDataPanel({map,stations=[]}:{map?:MapConfig;stations?:Stati
           bbox={focused.bbox?.join(',')} drawing={false} onBounds={()=>{}}/>
       </Suspense></div>}
       <label className="field-reason">来源与导入说明<input value={reason} onChange={event=>setReason(event.target.value)} minLength={3} maxLength={600}/></label><button type="button" disabled={busy || !checks.every(Boolean) || preview.errors.length>0 || !preview.records.length || reason.trim().length<3} onClick={()=>void send(true)}>确认导入并留痕</button></div>}
-    <details><summary>已导入真实资料 · {batches.reduce((sum,batch)=>sum+batch.records.length,0)} 条</summary>{batches.slice().reverse().slice(0,8).map(batch=><article className="field-batch" key={batch.id}><b>{dateTime(batch.at)} · {batch.records.length} 条 · 人工导入，待核查</b><p>{batch.reason}</p>{batch.records.map((row,index)=><p key={index}>{row.name} · {dateTime(row.observedAt)} · {row.variable} {row.value ?? '缺测'} {row.unit} · {row.source}</p>)}</article>)}{!batches.length && <p>尚无用户提供的真实现场资料，不生成示例观测。</p>}</details>
+    {batches.length>0&&<details><summary>已导入真实资料 · {batches.reduce((sum,batch)=>sum+batch.records.length,0)} 条</summary>{batches.slice().reverse().slice(0,8).map(batch=><article className="field-batch" key={batch.id}><b>{dateTime(batch.at)} · {batch.records.length} 条 · 人工导入，待核查</b><p>{batch.reason}</p>{batch.records.map((row,index)=><p key={index}>{row.name} · {dateTime(row.observedAt)} · {row.variable} {row.value ?? '缺测'} {row.unit} · {row.source}</p>)}</article>)}</details>}
   </section>
 }

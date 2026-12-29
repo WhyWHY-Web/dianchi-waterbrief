@@ -5,11 +5,12 @@ import './demo-guide.css'
 export type DemoTarget='claims'|'overview'|'relapse'|'models'|'delivery'
 
 const steps:readonly {id:DemoTarget;window:string;label:string;cue:string}[]=[
-  {id:'claims',window:'0:00–0:30',label:'1　痛点破题',cue:'确认角标清晰。打开四处失实的构造简报，指出水华信号与断面水质的区别。'},
-  {id:'relapse',window:'0:30–1:15',label:'2　审稿三稿',cue:'逐句核查，点 [E1] 看 250 m 格网 FAI 原值及缺测。打开一数三稿，核对河长、科研和公众用稿的引用。'},
-  {id:'overview',window:'1:15–1:55',label:'3　河湖联动',cue:'问助手“飞到盘龙江入湖口，对比 2018 和 2025 岸带并查总磷月报”。查看环湖空表，再问“明年水华暴发概率”核对拒答。'},
-  {id:'models',window:'1:55–2:30',label:'4　消融盲测',cue:'核对 30 题与 18 句三组对照的实际版本、编造项和误判。查看真人盲测填报状态，断网后展示本地规则。'},
-  {id:'delivery',window:'2:30–2:55',label:'5　签发收尾',cue:'按复核进度导出一页 PDF 和十文件校验包，展示公开来源与 Gitee 仓库。到 02:55 停止录制。'},
+  {id:'claims',window:'0:00–0:25',label:'1　首屏破题',cue:'展示 Hero 4 处失实与 2025-10 官方月报对照卡，点击主按钮「查看示例核查」直达核查区。'},
+  {id:'relapse',window:'0:25–0:55',label:'2　证据溯源',cue:'点开第 1 句，展示 401 条逐期记录并点击定位到 R01C10（2021-10，FAI -0.0176606）与卫星底图联动。'},
+  {id:'claims',window:'0:55–1:25',label:'3　一数三稿与 AI 补充',cue:'打开「一数三稿」看河长/科研/公众版；再点「从空白开始」载入隐晦缺测样例并开启 AI 语义复核，确认规则不变、AI 仅作候选。'},
+  {id:'overview',window:'1:25–1:55',label:'4　3D 与遥感叠置',cue:'切至三维滇池观测台（3× 浮雕），点击「海埂岸线 z18」直达 z18 细节；再切遥感解译滑调 20 m FAI 图层透明度对照真彩框。'},
+  {id:'delivery',window:'1:55–2:25',label:'5　人工签发交接',cue:'在成果交接页查看「示例台账 · 3 条已复核」，点击「确认签发」并演示导出一页简报 PDF、10 文件 ZIP 交接包与台账 XLSX。'},
+  {id:'models',window:'2:25–2:55',label:'6　受控评测与离线兜底',cue:'查看 18/18 开发集、30/30 受控问答零数字越界与断网兜底能力（未见 Holdout 7/13 收在折叠附录作诚实边界说明）。到 02:55 停止录制。'},
 ]
 
 const clockText=(sec:number)=>`${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`

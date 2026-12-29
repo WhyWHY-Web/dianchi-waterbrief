@@ -26,6 +26,8 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate}
   const [pending,setPending]=useState(requested)
   const [retry,setRetry]=useState(0)
   const [selected,select]=useState('')
+  const [confirmedExtras,setConfirmedExtras]=useState<Record<string,boolean>>({})
+  const [dismissedExtras,setDismissedExtras]=useState<Record<string,boolean>>({})
   const facts=languageEvidence(lock)
   const factKey=JSON.stringify(facts)
   useEffect(()=>{
@@ -35,12 +37,13 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate}
     reviewLanguage(draft,facts,controller.signal).then(({result,used})=>{
       if(controller.signal.aborted)return
       setAdvice(result);setNotice(used+' · 已核对原文摘录')
-    }).catch(error=>{
-      if(!controller.signal.aborted)setNotice((error instanceof Error?error.message:'语义审读未完成')+'，保留本地提醒。')
+    }).catch(()=>{
+      if(!controller.signal.aborted)setNotice('AI 通道暂不可用，本地规则已完成；可重试')
     }).finally(()=>{if(!controller.signal.aborted)setPending(false)})
     return ()=>controller.abort()
   },[requested,retry,draft,factKey,allow])
   const issues=combineSpans(rows,lock,advice)
+  const advisoryExtras=(advice?.risks??[]).filter(x=>!issues.some(i=>i.code===x.code)&&draft.includes(x.quote)&&!dismissedExtras[x.code])
   const issue=issues.find(x=>x.code===selected)??issues[0]
   const start=issue?draft.indexOf(issue.quote):-1
   const next=boundedCorrection(lock)
@@ -53,10 +56,24 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate}
   })
   return <section className="brief-insights" aria-label="语义审读">
     <header>
-      <h4>已核查 {rows.length} 句 · 语义提示 {issues.length} 项</h4>
-      <small role="status">{pending?'正在核对四类表述…':notice||'先看本地规则，重点核对范围、持续性、缺测与成因。'}</small>
-      {allow&&!pending&&!advice&&<button type="button" onClick={()=>setRetry(n=>n+1)}>{notice?'重试语义审读':'AI 审读措辞'}</button>}
+      <h4>已核查 {rows.length} 句 · 规则风险 {issues.length} 项{advisoryExtras.length?` · AI 补充 ${advisoryExtras.length} 项`:''}</h4>
+      <small role="status">{pending?'正在进行 AI 语义复核…':notice||(advice&&!advisoryExtras.length?'AI 未发现额外风险':'本地规则已完成 · 可开启 AI 语义复核')}</small>
+      {allow&&!pending&&notice&&retry<1&&<button type="button" onClick={()=>setRetry(n=>n+1)}>重试 AI 复核</button>}
     </header>
+    {advisoryExtras.map(extra=><div key={extra.code} className="claim-ai-supplement" role="region" aria-label="AI 补充候选">
+      <div className="claim-ai-supplement-head">
+        <span className="claim-ai-supplement-tag">AI 补充 · 规则未覆盖：{riskLabels[extra.code]}</span>
+        <small>{confirmedExtras[extra.code]?'已人工确认纳入关注':'等待人工确认'}</small>
+      </div>
+      <p>原文片段：「{extra.quote}」</p>
+      <p>{details[extra.code]}</p>
+      <div className="claim-ai-supplement-actions">
+        <button type="button" aria-pressed={!!confirmedExtras[extra.code]} onClick={()=>setConfirmedExtras(prev=>({...prev,[extra.code]:true}))}>
+          {confirmedExtras[extra.code]?'已确认关注':'确认纳入关注'}
+        </button>
+        <button type="button" onClick={()=>setDismissedExtras(prev=>({...prev,[extra.code]:true}))}>忽略</button>
+      </div>
+    </div>)}
     {issue?<div className="brief-insight-grid">
       <div className="brief-risk-list">{issues.map(x=>
         <button type="button" key={x.code} onClick={()=>select(x.code)} aria-pressed={x.code===issue.code}>
@@ -69,7 +86,7 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate}
           查看 {target.cell} · {lock.snapshot.frames[target.frame].start.slice(0,7)} <ArrowUpRight size={15}/>
         </button>}
       </div>
-    </div>:!pending&&<p>尚未定位到明确的风险片段，请结合下方逐句结果复核。</p>}
+    </div>:!pending&&!advisoryExtras.length&&<p>{advice?'AI 未发现额外风险，规则判定保持不变。':'尚未定位到明确的风险片段，请结合下方逐句结果复核。'}</p>}
     <details open={issues.length>0||undefined}><summary>按本批事实改写 · 供人工复核</summary>
       <p>{next}</p>
       <div className="brief-tools">

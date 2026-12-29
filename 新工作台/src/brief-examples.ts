@@ -10,6 +10,7 @@ export function briefExamples(cx?:Pick<Context,'info'|'visible'>){
       {label:'消退与云遮',text:lakeDraft},
       {label:'表层与水质',text:'卫星未见表层水华，国考断面水质已稳定达到Ⅳ类。'},
       {label:'治理成效',text:'得益于补水工程，草海及各入湖河道水华问题已基本根治，湖区整体水质正全面持续向好。'},
+      {label:'隐晦缺测 · 构造样例',text:'阴雨遮挡没拍清的那几处水域，台账里可以先按无藻正常一并销号。'},
     ]
     return {basic,prose:basic.slice(2)}
   }

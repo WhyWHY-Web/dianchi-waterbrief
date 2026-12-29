@@ -104,18 +104,18 @@ body:has(.dc-app){
   background:rgba(8,16,21,.9);
   backdrop-filter:blur(16px);
 }
-.dc-head h1{
+.dc-head h1,.dc-head .dc-brand{
   display:flex;
   align-items:center;
   gap:9px;
-  font-size:19px;
+  font-size:18px;
   font-weight:700;
   margin:0;
   color:var(--ui-ink);
   letter-spacing:.01em;
 }
-.dc-head h1 svg{color:var(--ui-accent)}
-.dc-head h1 span{
+.dc-head h1 svg,.dc-head .dc-brand svg{color:var(--ui-accent)}
+.dc-head h1 span,.dc-head .dc-brand span{
   font-size:13px;
   font-weight:500;
   color:var(--ui-muted);
@@ -479,7 +479,7 @@ body[data-update-ready] .dc-app .site-update{display:inline-flex}
   z-index:2;
 }
 @media(max-width:1260px){
-  .dc-head h1 span{display:none}
+  .dc-head h1 span,.dc-head .dc-brand span{display:none}
   .dc-head nav button{font-size:13.5px;padding:6px 10px}
   .dc-kpi-band{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
@@ -488,7 +488,7 @@ body[data-update-ready] .dc-app .site-update{display:inline-flex}
   .dc-head nav span{display:none}
   .dc-head nav b{display:inline}
   .dc-head{padding:8px 12px}
-  .dc-head h1{font-size:17px}
+  .dc-head h1,.dc-head .dc-brand{font-size:17px}
   .dc-trends{grid-template-columns:1fr}
   .dc-lab-grid{grid-template-columns:1fr}
 }

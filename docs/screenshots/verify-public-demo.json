@@ -1,0 +1,61 @@
+{
+  "gitCommit": "70c7d78515e6b0213809af161c8d40b606182082",
+  "viewports": {
+    "1440x900": {
+      "h1Size": 48,
+      "kpiCount": 0,
+      "scrollWidth": 1440,
+      "minFont": 12,
+      "minFontText": "-0.0149",
+      "lowContrastCount": 0,
+      "lowContrastSample": [],
+      "cls": 0.0006,
+      "hasExampleProof": true,
+      "hasFourReviewed": true,
+      "hasForbidden": false,
+      "primaryBtnHeight": 44,
+      "minNavHeight": 38.7
+    },
+    "1920x1080": {
+      "h1Size": 48,
+      "kpiCount": 0,
+      "scrollWidth": 1920,
+      "minFont": 12,
+      "minFontText": "-0.0149",
+      "lowContrastCount": 0,
+      "lowContrastSample": [],
+      "cls": 0.0003,
+      "hasExampleProof": true,
+      "hasFourReviewed": true,
+      "hasForbidden": false,
+      "primaryBtnHeight": 44,
+      "minNavHeight": 38.7
+    },
+    "390x844": {
+      "h1Size": 32,
+      "kpiCount": 0,
+      "scrollWidth": 390,
+      "minFont": 12,
+      "minFontText": "-0.0149",
+      "lowContrastCount": 0,
+      "lowContrastSample": [],
+      "cls": 0,
+      "hasExampleProof": true,
+      "hasFourReviewed": true,
+      "hasForbidden": false,
+      "primaryBtnHeight": 44,
+      "minNavHeight": 44
+    }
+  },
+  "aiSupplementalVerified": true,
+  "ai502FriendlyVerified": true,
+  "webglFallbackVerified": true,
+  "z18Verified": true,
+  "downloadsVerified": [
+    "滇池会审-V1-签发版.pdf",
+    "滇池会审-V1-签发版.zip",
+    "会审台账-7eef9ecea7.xlsx"
+  ],
+  "auditAppendixCollapsed": true,
+  "errors": []
+}

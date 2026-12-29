@@ -5,6 +5,8 @@ import {meetingView,patrolRun} from './recovery-view.ts'
 import {studyWindow,windowLabel} from '../server/study-window.ts'
 import {outcomeText} from '../server/brief-facts.ts'
 import {canReplace,readBatch,scoped,startMeeting,storeBatch,type MeetingState} from './meeting-storage.ts'
+import {demoClaimState,isDemoClaims,PUBLIC_DEMO_DRAFT} from './demo-seed.ts'
+import {dianchiBasinScene,nearbyAsset,nearbyPackages} from './nearby-assets.ts'
 import {briefExamples,type PendingDraft} from './brief-examples.ts'
 import {isAiConfigured} from './ai-client.ts'
 import {piiHint} from './pii.ts'
@@ -30,17 +32,18 @@ function useMeeting(batch?:Context){
     stopped.current=false
     set(undefined)
     if(!batch||!key)return ()=>{active=false}
+    const isPublic=typeof document!=='undefined'&&document.documentElement.dataset.jinshaMode==='public'
     readBatch(key).then(async saved=>{
       if(!active)return
       if(saved)(await import('./meeting-state.ts')).validateState(batch,saved.state,true)
       if(!active)return
       queue.current=Promise.resolve(saved?.token)
-      set(saved?.state??startMeeting(batch))
+      set(saved?.state??startMeeting(batch,isPublic))
     }).catch(()=>{
       if(!active)return
       stopped.current=true
       warn('未能验证浏览器原有记录，已暂停写入。当前操作仅在本页有效，请下载副本。')
-      set(startMeeting(batch))
+      set(startMeeting(batch,isPublic))
     })
     return ()=>{active=false}
   },[key])
@@ -95,7 +98,7 @@ export function useLake(area='dianchi'){
   return {catalog:catalog.value,info:valid?info:undefined,rows:valid?rows:undefined,
     error:!!(catalog.error||batch.error||catalog.value&&!meta||batch.value&&!valid),retry:()=>reload(n=>n+1)}
 }
-export function LakeWorkspace({lake,delivery,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;onUnsaved:(s:string)=>void;review:()=>void}){
+export function LakeWorkspace({lake,delivery,inspectTick,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;onUnsaved:(s:string)=>void;review:()=>void}){
   const {info,rows,catalog}=lake
   const [cell,select]=useState('')
   const [date,seek]=useState<number>()
@@ -111,7 +114,7 @@ export function LakeWorkspace({lake,delivery,onUnsaved,review}:{lake:ReturnType<
         document.querySelector('.dc-grid')?.scrollIntoView({block:'start'})
       })
     }}
-  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} onOpenData={review}/>
+  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} onOpenData={review}/>
 }
 
 type GeoLayer={features:{geometry:{type:string;coordinates:unknown};properties?:Record<string,unknown>}[]}
@@ -125,14 +128,25 @@ function faiFill(t:number){
 function ringPath(ring:[number,number][],x:(v:number)=>number,y:(v:number)=>number){
   return ring.map((pt,i)=>(i?'L':'M')+x(pt[0]).toFixed(1)+','+y(pt[1]).toFixed(1)).join('')+'Z'
 }
-export default function Meeting({cx,onUnsaved,delivery,onOpenData}:MeetingProps & {delivery?:boolean}){
+export default function Meeting({cx,onUnsaved,delivery,inspectTick,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number}){
   const {state,update,notice,saving}=useMeeting(cx)
   const [checking,check]=useState(false),[pending,flag]=useState(''),[task,mark]=useState<string>()
   const [busy,wait]=useState(false),[message,note]=useState('')
   const [playing,setPlaying]=useState(false)
+  const [showSatBg,setShowSatBg]=useState(true)
   const [geo,setGeo]=useState<{basin:GeoLayer|null;rivers:GeoLayer|null}>({basin:null,rivers:null})
   const warning=pending||(checking?'核查仍在进行':task?'台账尚未保存':saving?'正在保存':notice)
   useEffect(()=>{onUnsaved(warning);return ()=>onUnsaved('')},[warning,onUnsaved])
+  useEffect(()=>{
+    if(!inspectTick||delivery||!cx||!state)return
+    if(!state.claims.rows.length&&typeof document!=='undefined'&&document.documentElement.dataset.jinshaMode==='public'){
+      void update({...state,claims:demoClaimState(cx)})
+    }
+    requestAnimationFrame(()=>{
+      document.getElementById('claim-review-panel')?.scrollIntoView({behavior:'smooth',block:'start'})
+      document.getElementById('claim-review-title')?.focus({preventScroll:true})
+    })
+  },[inspectTick])
   useEffect(()=>{
     if(delivery)return
     const stop=new AbortController()
@@ -179,39 +193,73 @@ export default function Meeting({cx,onUnsaved,delivery,onOpenData}:MeetingProps 
       note('已下载一页会审简报。')
     }catch{note('简报未能导出，请检查字体与资料包。')}finally{wait(false)}
   }
-  const confirmedCount=visible.filter(c=>c.status==='confirmed').length
-  const recurrentCount=visible.filter(c=>c.status==='recurrent').length
+  const totalValid=visible.reduce((n,c)=>n+c.level.filter(v=>v!=null).length,0)
+  const totalSlots=visible.length*info.frames.length
+  const totalMissing=totalSlots-totalValid
   const statusLabel=(s?:string)=>s==='recurrent'?'首达后反弹':s==='confirmed'?'首次消退达线':s==='insufficient'?'有效月不足':'一般观测'
+  const satPackages=nearbyPackages.filter(p=>p.id==='caohai'||p.id==='haigeng')
+  const placeLabels=[
+    {name:'草海',lon:102.646,lat:24.994},
+    {name:'海埂大坝',lon:102.658,lat:24.962},
+    {name:'西山',lon:102.634,lat:24.969},
+    {name:'盘龙江口',lon:102.681,lat:24.965},
+    {name:'外海北岸',lon:102.665,lat:24.941},
+  ]
+  const isPublicMode=typeof document!=='undefined'&&document.documentElement.dataset.jinshaMode==='public'
+  const demoActive=isDemoClaims(state.claims)||state.claims.draft===PUBLIC_DEMO_DRAFT
   return <div className="meeting">
     {warning&&<p role="status">{warning}</p>}
     <Suspense fallback={<p>正在加载会审工具…</p>}>
     {delivery?<><Delivery cx={cx} state={state} update={update} pending={warning} resume={()=>onOpenData?.()} locked={locked}/>
       {state.ledger.tasks.length>0&&<ReviewLedger cx={cx} state={state.ledger} onPending={mark} disabled={!!state.issued} onChange={ledger=>update({...state,ledger})}/>}</>:
       <>
-        <div className="dc-kpi-band" aria-label="本批关键指标">
-          <div className="dc-kpi"><span>监测格网总数</span><strong data-tone="accent">{visible.length} 格</strong><small>250 m · 草海与外海北岸</small></div>
-          <div className="dc-kpi"><span>连续观测时间窗</span><strong>{info.frames.length} 期</strong><small>{info.event.start} 至 {info.event.end}</small></div>
-          <div className="dc-kpi"><span>首次消退达线</span><strong data-tone="accent">{confirmedCount+recurrentCount} 格</strong><small>连续达 P80 后首次回落 P50</small></div>
-          <div className="dc-kpi"><span>首达后再反弹</span><strong data-tone="warn">{recurrentCount} 格</strong><small>达线后再次升至 P80 以上</small></div>
-          <div className="dc-kpi"><span>当期有效 / 缺测</span><strong>{valid.length} / {visible.length-valid.length}</strong><small>全期未定 {visible.length-confirmedCount-recurrentCount} 格</small></div>
-        </div>
         <div className="dc-split">
         <section className="dc-paper dc-grid">
           <div className="dc-row"><h2>草海与外海北岸</h2><select aria-label="观测月份" value={frame} onChange={e=>{setPlaying(false);cx.change({frame:+e.target.value})}}>{info.frames.map((p,i)=><option key={p.start} value={i}>{p.start.slice(0,7)}</option>)}</select></div>
-          <p>250 m 格网 · {valid.length} 格有效读数 · {visible.length-valid.length} 格云遮缺测</p>
+          <div className="dc-caliber-strip" aria-label="本批数据口径">
+            <strong>{visible.length} 格</strong>
+            <span>· {info.frames.length} 月</span>
+            <span>· {totalValid.toLocaleString('en-US')} 有效 / {totalMissing.toLocaleString('en-US')} 缺测</span>
+            <span>· 缺测不插值</span>
+          </div>
+          <p>当月 250 m 格网 · {valid.length} 格有效读数 · {visible.length-valid.length} 格云遮缺测</p>
           <div className="dc-map-frame">
-            <svg className="dc-map" viewBox={'-35 -35 '+width+' '+height} aria-label="表层漂浮藻类指数空间分布">
-              <defs><pattern id="missing" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8L8 0" stroke="#304e56" strokeWidth="1.5"/></pattern></defs>
-              {basinPaths.map((d,i)=><path key={'b'+i} d={d} fill="rgba(56,217,184,0.06)" stroke="rgba(56,217,184,0.28)" strokeWidth="2.4" vectorEffect="non-scaling-stroke"/>)}
-              {riverPaths.map((d,i)=><path key={'r'+i} d={d} fill="none" stroke="rgba(88,180,232,0.52)" strokeWidth="1.6" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>)}
-              {visible.map(c=>{
-                const v=c.level[frame]
-                return <polygon key={c.id} points={c.polygon.map(([lon,lat])=>x(lon)+','+y(lat)).join(' ')}
-                  fill={v==null?'url(#missing)':faiFill((v-min)/(max-min||1))}
-                  fillOpacity={v==null?0.78:0.9}
-                  stroke={c===current?'#ffd166':'rgba(8,16,21,0.75)'} strokeWidth={c===current?4.5:1} onClick={()=>cx.choose(c.id)}>
-                  <title>{c.id} · {v?.toFixed(5)??'缺测'}</title></polygon>})}
+            <div className="dc-map-overlay-bar">
+              <span className="dc-map-compass">N 北 · 卫星配准底图</span>
+              <button type="button" className="dc-map-toggle" aria-pressed={showSatBg} onClick={()=>setShowSatBg(v=>!v)}>
+                {showSatBg?'隐藏卫星底图':'显示卫星底图'}
+              </button>
+            </div>
+            <svg className="dc-map" viewBox={`-110 -50 ${width+150} ${height+30}`} aria-label="表层漂浮藻类指数空间分布">
+              <defs>
+                <pattern id="missing" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8L8 0" stroke="#456b75" strokeWidth="1.5"/></pattern>
+                <clipPath id="dc-map-clip"><rect x="-110" y="-50" width={width+150} height={height+30}/></clipPath>
+              </defs>
+              <g clipPath="url(#dc-map-clip)">
+                {showSatBg&&<>
+                  {(()=>{
+                    const [bw,bs,be,bn]=dianchiBasinScene.imagery.bounds
+                    return <image href={nearbyAsset(dianchiBasinScene.imagery.file)} x={x(bw)} y={y(bn)} width={x(be)-x(bw)} height={y(bs)-y(bn)} preserveAspectRatio="none" opacity={0.82}/>
+                  })()}
+                  {satPackages.map(pkg=>{
+                    const [pw,ps,pe,pn]=pkg.imagery.bounds
+                    return <image key={pkg.id} href={nearbyAsset(pkg.imagery.file)} x={x(pw)} y={y(pn)} width={x(pe)-x(pw)} height={y(ps)-y(pn)} preserveAspectRatio="none" opacity={0.88}/>
+                  })}
+                  <rect x="-110" y="-50" width={width+150} height={height+30} fill="rgba(7,14,19,0.28)"/>
+                </>}
+                {basinPaths.map((d,i)=><path key={'b'+i} d={d} fill="rgba(56,217,184,0.05)" stroke="rgba(164,239,223,0.45)" strokeWidth="2.2" vectorEffect="non-scaling-stroke"/>)}
+                {riverPaths.map((d,i)=><path key={'r'+i} d={d} fill="none" stroke="rgba(96,184,234,0.68)" strokeWidth="1.8" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>)}
+                {visible.map(c=>{
+                  const v=c.level[frame]
+                  return <polygon key={c.id} points={c.polygon.map(([lon,lat])=>x(lon)+','+y(lat)).join(' ')}
+                    fill={v==null?'url(#missing)':faiFill((v-min)/(max-min||1))}
+                    fillOpacity={showSatBg?(v==null?0.64:0.72):(v==null?0.78:0.9)}
+                    stroke={c===current?'#fbbf24':'rgba(8,16,21,0.72)'} strokeWidth={c===current?4.5:0.9} onClick={()=>cx.choose(c.id)}>
+                    <title>{c.id} · {v?.toFixed(5)??'缺测'}</title></polygon>})}
+                {placeLabels.map(lbl=><text key={lbl.name} x={x(lbl.lon)} y={y(lbl.lat)} textAnchor="middle" fill="#eef5f4" stroke="rgba(7,14,19,0.92)" strokeWidth="4.5" paintOrder="stroke" fontSize="19" fontWeight="600" style={{pointerEvents:'none'}}>{lbl.name}</text>)}
+              </g>
             </svg>
+            <div className="dc-map-scale" aria-hidden="true"><i/><span>约 1 km</span></div>
           </div>
           <div className="dc-ramp"><span>{values.length?min.toFixed(4):'—'}</span><div className="dc-ramp-bar" aria-hidden="true"/><span>{values.length?max.toFixed(4):'—'}</span><span>斜纹为缺测</span></div>
           <div className="dc-cell-card">
@@ -227,7 +275,10 @@ export default function Meeting({cx,onUnsaved,delivery,onOpenData}:MeetingProps 
           <p>{info.event.start} 至 {info.event.end} · {(info as LakeInfo).sample?'联调样例，未校准水华阈值。':'研究性观测。'}FAI 不能判定水质类别。</p>
         </section>
         <div><fieldset disabled={!!state.issued}><ClaimReview cx={cx} state={state.claims} issued={!!state.issued} onChecking={check} onPending={flag}
-          revisionLocked={locked} onChange={claims=>update({...state,claims})} onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}
+          revisionLocked={locked} isPublicMode={isPublicMode} isDemo={demoActive}
+          onResetDemo={()=>update({...state,claims:demoClaimState(cx)})}
+          onStartBlank={()=>update({...state,claims:{...state.claims,version:state.claims.version+1,draft:'',checkedAt:'',rows:[]}})}
+          onChange={claims=>update({...state,claims})} onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}
           onExportPdf={locked?undefined:pdf} pdfPending={busy}/></fieldset>
           <p role="status">{message}</p></div>
       </div></>}

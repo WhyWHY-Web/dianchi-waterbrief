@@ -1,50 +1,34 @@
-# 滇池河湖生态智能评估工作台
+# 滇池水华简报核查台（dianchi-waterbrief）
 
-当前唯一维护的产品是 `新工作台/`，主产品聚焦滇池小流域（2,920 km²，经海口、螳螂川和普渡河汇入金沙江）的河湖生态会审、2015–2025 历年变化、Sentinel-2 近景遥感监测与赛项合规交接。同一套工作台可在网页中使用，也可由 Windows 便携软件启动。
+把 **Sentinel-2 250 m FAI 格网（281 格 × 132 月）**、**63 格河口岸带 NDVI**、**生态环境部 24 期湖体月报** 与 **人工复核签发台账** 锁进同一条可溯源证据链。规则只认证据，AI 只审隐晦措辞，签发必须由人。
 
-- **公开网站**：[打开最新版工作台](https://whywhy-web.github.io/jinsha2026/)（公开基准资料与发布快照）· [Gitee 公开仓](https://gitee.com/why20060912/dianchi-evidence)。
-- **网页运行**：在 `新工作台/` 构建并启动服务，浏览器访问 `http://127.0.0.1:8732/`。
-- **Windows 软件**：从 [最新版下载页](https://github.com/WhyWHY-Web/jinsha2026/releases/latest) 获取，完整解压 Windows ZIP，再双击其中的启动程序。包内包含 Node.js 运行时与离线研究资料。
-- **静态网页分发**：`新工作台/scripts/export_web.mjs` 导出同一产品的只读版本（支持 `--dianchi --cloudbase`），可放到静态网站服务器。
+- **国内主访问入口（腾讯云 CloudBase）**：[https://dianchi-prod-d4gr6rxhz6b8abea4-1540439561.tcloudbaseapp.com](https://dianchi-prod-d4gr6rxhz6b8abea4-1540439561.tcloudbaseapp.com)
+- **GitHub 主仓库与 Pages 镜像**：[WhyWHY-Web/dianchi-waterbrief](https://github.com/WhyWHY-Web/dianchi-waterbrief) · [GitHub Pages](https://whywhy-web.github.io/dianchi-waterbrief/) · [Gitee 镜像](https://gitee.com/why20060912/dianchi-evidence)
+- **离线分发包与复现**：[v1.0.0-dianchi 离线包](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.0.0-dianchi) · [可复现输出实录](docs/demo-output.txt) · [基层部署说明](docs/部署说明-基层单位.md)
 
 ```powershell
 cd 新工作台
 npm.cmd ci
 npm.cmd run build
-npm.cmd start
+npm.cmd run verify:demo   # 输出 4 句判定与 401 条逐期证据至 docs/demo-output.txt
+npm.cmd start             # 启动本机读写服务 http://127.0.0.1:8732/
 ```
 
-需要 Node.js 24。详细操作、数据条件、打包与导出命令见 [产品说明](新工作台/README.md)。
+## 核心能力（2015–2025 滇池档案）
 
-## 当前核心能力（滇池河湖生态评估）
+1. **河湖生态会审**：草海与外海北岸 281 格 × 132 月（`17,996` 有效 / `19,096` 缺测，不插值）；自动拦截四类高风险表述，点击证据定位至 `R01C10 | 2021-10 | -0.0176606` 及卫星底图，支持「一数三稿」（河长 / 科研 / 公众）与 `AI 补充 · 规则未覆盖` 协同核查（502/断网自动回退本地规则）。
+2. **三维滇池与历年演变**：3× 浮雕地形与大气斜射光（支持 `海埂岸线 z18` 与 `高清卫星 z19`；无 WebGL 自动降级高清静态卫星图），联动展示 FAI ≥ P80、63 格 200 m 岸带 NDVI（`3,568` 有效 / `4,748` 缺测、`insufficient` 未定态）、ERA5 + NOAA 气候及生态环境部 24 期湖体月报。
+3. **遥感解译与实地核查**：EO Browser 风格地理配准叠置草海 / 海埂北岸 / 捞鱼河口 20 m GeoTIFF（FAI/NDVI/MNDWI）与 z14 真彩底图对照（0–100% 透明度滑块）及实地补证入口。
+4. **成果交接与质量审计**：经办/复核分离，一键导出 **一页简报 PDF**、**10 文件 SHA-256 ZIP 交接包** 与 **5 工作表会审台账 XLSX**；审校看板披露 18/18 开发集、30/30 受控问答 0 越界及折叠未见 Holdout `7/13` 真实边界。
 
-1. **河湖生态会审**：默认进入草海与外海北岸 281 格 × 132 月（2015–2025 年）Sentinel-2 FAI 格网筛查，区分首次消退达线、首达后反弹与云遮缺测未定；支持公文越权四维本地规则+大模型语用协同审稿、一数三稿溯源、会审台账 XLSX 导出与一页 PDF + 10 文件 SHA-256 交接包。
-2. **历年变化与三维滇池**：盘龙江/斗南/捞鱼河 63 个 200 m 岸带格网 NDVI/MNDWI、草海与外海 FAI ≥ P80 态势、Open-Meteo ERA5-Land 11 年气候与 NOAA GHCN 昆明站、生态环境部公开湖体月报与 15 断面缺测登记、三维流域轮廓与 7 天风温预报参考。
-3. **遥感监测与实地核查**：草海、海埂北岸、捞鱼河口三处近景与 20 m Sentinel-2 离线栅格（FAI/NDVI/MNDWI）及环湖 DC-01~DC-05 实地 CSV 补证入口。
-4. **成果交接与赛项合规**：18 句固定回归 + 15 句未见隐晦 Holdout 泛化消融、真人盲测填报、本地打包核验与全程宋体「部分 AI 生成」标识。
+## 目录、许可与文档索引
 
----
+| 路径 | 用途 |
+|---|---|
+| `新工作台/` | React + TypeScript 前端、Node 服务与全套自动化回归（[产品说明](新工作台/README.md)） |
+| `系统/data/` | 原始只读研究数据源（保持不改） |
+| `docs/` | 设计简报、前后台对比截图、20 条自检、模型选型与交付报告 |
+| `submission/` | 作品说明书、评审一页纸、175 秒演示脚本、答辩 10 问与评委 3 次点击卡 |
+| [LICENSE](LICENSE) | MIT 开源协议及 Sentinel-2 / EOxCloudless / Terrarium / Esri / ERA5 / NOAA / 生态环境部公开数据署名 |
 
-## 历史底座档案（金沙江流域）
-
-以下说明保留用于历史金沙江流域生态底座与回归测试模块（研究工作台、监测检索、生态评估、数据管理、成果中心、算法回测与生态协同智能体）：
-
-[森林恢复研究底座](https://whywhy-web.github.io/jinsha2026/?board=study&mode=recovery)按事前固定参考期对照同季绿度，区分未检出下降、缺测、再旱和随访不足。原有年度选站、图表大屏和地图仍可打开。各类研究页面及新发布的数据副本仅含 2015—2025 年研究资料，保留源档案供复算。预报和实时监测按各自的资料时效单独展示。
-
-算法中心提供数据—模型—应用架构，以及随机森林、双隐层神经网络、线性 ε-SVR、梯度提升树、年度 LSTM 的真实 NDVI 研究回测；生态过程耦合实验共享站点覆盖变化，运行 SCS-CN、RUSLE 因子公式和碳库参数对照，明确区分实验假设与地面校准。生态协同智能体检索产品文档与后端实现，可管理页面、图层、资料检查与区域修正草稿；现场资料可手动或 CSV 添加。原生桌面控制中心已替换旧启动面板。
-
-EEI 沿用项目经验模型，无固定 100 分上限。站点均值不代表流域面积统计；未来页面提供气象驱动和研究核查线索，生态风险模型尚未校准，不提供灾害概率。模拟总览、查表情景、虚拟预案、示例视频及假动态告警已移除。
-
-## 资料与目录
-
-| 位置 | 用途 |
-| --- | --- |
-| `新工作台/` | React 前端、Node 后端、数据导入与交付工具 |
-| `系统/data/` | 原始数据源；不要移动、重命名或覆盖 |
-| `新工作台/data/` | 新增公开研究资料与地图背景 |
-| `新工作台/data/live-data/` | 后台采集的运行快照，忽略提交 |
-| `dist/` | 软件与网页交付产物，忽略提交 |
-
-旧版 Python 系统已清理，不再作为启动或发布入口。数据大文件的获取条件见 [数据获取说明](数据获取说明.md)。原始影像、切片、运行数据库及凭据不进入 Git。
-
-提交合入 `main` 后，GitHub Actions 测试、构建并发布公开网站，随后核对线上发布清单中的提交号。静态网站使用公开气象快照，资料时间在工作台内显示。 [发布记录](https://github.com/WhyWHY-Web/jinsha2026/actions/workflows/publish-workbench.yml) · [线上发布清单](https://whywhy-web.github.io/jinsha2026/RELEASE.json)
+- 前期流域工程底座历史归档见：[docs/legacy-jinsha.md](docs/legacy-jinsha.md)

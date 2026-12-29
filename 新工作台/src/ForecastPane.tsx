@@ -8,9 +8,9 @@ export function ForecastPane(){
   const point=batch?.stations.find(s=>s.lon>=102.4&&s.lon<=103.1&&s.lat>=24.4&&s.lat<=25.5)
   const hours=(point?.hours??[]) as (ForecastHour&{windSpeed?:number|null})[]
   const days=[...new Set(hours.map(h=>h.time.slice(0,10)))].slice(0,7)
-  return <article className="dc-paper">
+  return fresh&&point&&days.length?<article className="dc-paper">
     <div className="dc-row"><h3>七天风温参考</h3><button onClick={retry}>更新</button></div>
-    {fresh&&point&&days.length?<><p>{point.name} · {batch.retrievedAt}</p>
+    <p>{point.name} · {batch.retrievedAt}</p>
       <table><thead><tr><th>日期</th><th>风速 m/s</th><th>气温 °C</th></tr></thead><tbody>{days.map(d=>{
         const rows=hours.filter(h=>h.time.startsWith(d))
         function range(key:'windSpeed'|'temperature'){
@@ -18,7 +18,7 @@ export function ForecastPane(){
           return nums.length?Math.min(...nums).toFixed(1)+' – '+Math.max(...nums).toFixed(1)+'（'+nums.length+' 时次）':'缺测'
         }
         return <tr key={d}><td>{d}</td><td>{range('windSpeed')}</td><td>{range('temperature')}</td></tr>
-      })}</tbody></table></>:<p>{error?'预报读取失败':value?'暂无有效的滇池风温预报。':'正在核对有效期…'}</p>}
+      })}</tbody></table>
     <small>仅供研判表层聚集条件，不能据此推算暴发概率。</small>
-  </article>
+  </article>:<details className="dc-paper"><summary>预报说明</summary><p>{error?'预报读取失败，可稍后重试。':'预报通道未接入；不编造风温数据。'}</p></details>
 }

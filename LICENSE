@@ -1,0 +1,34 @@
+MIT License
+
+Copyright (c) 2026 dianchi-waterbrief contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+## Third-Party Data & Basemap Attributions
+
+- **Sentinel-2 L2A Multispectral & Derived 250 m FAI / 20 m NDVI / MNDWI Grids**: European Space Agency (ESA) Copernicus Sentinel-2 data, open access under the Copernicus Sentinel Data Terms and Conditions.
+- **EOxCloudless 2024 Satellite Basemap Mosaic (z13/z14 offline backdrop)**: EOX IT Services GmbH, licensed under CC BY-NC-SA 4.0 (https://s2maps.eu/).
+- **Esri World_Imagery (optional online high-resolution z19 zoom view)**: Esri, Maxar, Earthstar Geographics, and the GIS User Community.
+- **Mapzen Terrarium / SRTM Elevation Tiles**: Public domain SRTM / AWS Open Data Terrarium encoding (https://www.mapzen.com/rights/).
+- **Open-Meteo ERA5-Seamless Climate Archive**: Copernicus Climate Change Service (C3S) ERA5 reanalysis via Open-Meteo (CC BY 4.0).
+- **NOAA GHCN Daily (Station CHM00056778 Kunming)**: NOAA National Centers for Environmental Information (public domain).
+- **MEE Surface Water Quality Monthly Reports (2020–2025, 24 issues)**: Ministry of Ecology and Environment of the People's Republic of China (public government releases).
+- **Open-Source Libraries & Fonts**: React (MIT), MapLibre GL JS (BSD-3-Clause), Apache ECharts (Apache-2.0), Lucide React (ISC), jsPDF & fflate (MIT), Noto Sans SC / Noto Serif SC (SIL Open Font License 1.1).

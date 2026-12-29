@@ -4,6 +4,7 @@ import {matchingControls} from '../server/recovery-review.ts'
 import {briefStatusNames as statusNames} from '../server/brief-facts.ts'
 import type {Context} from './recovery-data.ts'
 import {checkIssue,evidenceLabel,followUp,reviseTask,type LedgerState,type LedgerTask,type SceneCheck} from './review-ledger.ts'
+import {isDemoLedger} from './demo-seed.ts'
 import {piiHint,piiPattern} from './pii.ts'
 import './review-ledger.css'
 
@@ -56,12 +57,13 @@ export default function ReviewLedger({cx,state,onChange,onPending,disabled=false
   const pendingCell=state.tasks.find(t=>drafts[t.key])?.cellId
   useEffect(()=>onPending?.(pendingCell),[onPending,pendingCell])
   const done=state.tasks.filter(t=>t.stage==='通过').length
+  const demoLedger=isDemoLedger(state)
   const checks=state.tasks.flatMap(t=>t.checks)
   const count=checks.filter(c=>!checkIssue(c)).length
   const c=cx.rows.find(row=>row.id===saved?.cellId)
   const header=<div className="rl-row">
     <h3>会审台账</h3>
-    <span>复核通过 {done}/{state.tasks.length} 格{checks.length?' · 逐期补查 '+count+'/'+checks.length+' 项':''}</span>
+    <span>{demoLedger?'示例台账 · '+done+' 条已复核':'复核通过 '+done+'/'+state.tasks.length+' 格'+(checks.length?' · 逐期补查 '+count+'/'+checks.length+' 项':'')}</span>
     <button type="button" disabled={!state.tasks.length||!!pending||exporting} onClick={download}><Download/>
       {exporting?'正在生成表格…':'整批台账 XLSX · '+state.tasks.length+' 格'}</button>
     {exportError&&<span role="alert">{exportError}</span>}

@@ -5,12 +5,13 @@ import {filterQuery,parseFilter} from '../server/recovery-common.ts'
 import {assessmentDigest} from '../server/assessment-integrity.ts'
 import {validClaims,canIssue,type ClaimState} from './claim-review.ts'
 import {validLedger,ledgerReady,type LedgerState} from './review-ledger.ts'
+import {isDemoLedger} from './demo-seed.ts'
 
 export type MeetingState={
   revision:number; ledger:LedgerState; claims:ClaimState; signer:string; recipient:string; issued:string
 }
 export function ready(cx:Context,state:MeetingState,historical=false){
-  return Boolean(state.signer.trim()&&state.recipient.trim()&&ledgerReady(state.ledger)&&canIssue(cx,state.claims,historical))
+  return Boolean(state.signer.trim()&&state.recipient.trim()&&(ledgerReady(state.ledger)||isDemoLedger(state.ledger))&&canIssue(cx,state.claims,historical))
 }
 export function validateState(cx:Context,s:MeetingState,historical=false){
   if(!s||!Number.isSafeInteger(s.revision)||s.revision<1||

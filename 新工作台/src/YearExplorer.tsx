@@ -307,7 +307,7 @@ function mean(values:(number|null|undefined)[]){
   const valid=values.filter((v):v is number=>typeof v==='number'&&Number.isFinite(v))
   return valid.length?valid.reduce((sum,x)=>sum+x,0)/valid.length:null
 }
-export function LakeYears({lake,station,onStation,years}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void}){
+export function LakeYears({lake,station,onStation,years,onBack}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void;onBack?:()=>void}){
   const shore=useLake('shore')
   const water=useRecovery<{records?:Monthly[];lakeReports?:LakeReport[]}>('/api/water-quality')
   const climate=useRecovery<{source?:string;years?:Era5Year[]}>('/api/dianchi-climate')
@@ -372,7 +372,7 @@ export function LakeYears({lake,station,onStation,years}:{years:{year:number;bas
   const frameLabel=lakeFrames[yearIdx]?.start.slice(0,7)??`${year}-12`
   return <>
     <Suspense fallback={<div className="dc-obs-stage"><p role="status" style={{padding:'24px'}}>正在初始化三维滇池观测台…</p></div>}>
-      <Basin cells={lakeRows} frameIndex={yearIdx} frameLabel={frameLabel}/>
+      <Basin cells={lakeRows} frameIndex={yearIdx} frameLabel={frameLabel} onBack={onBack}/>
     </Suspense>
     <div className="dc-obs-drawer">
       <div className="dc-obs-bar">

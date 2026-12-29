@@ -4,6 +4,7 @@ import {filterQuery,selectCells,summarize} from '../server/recovery-common.ts'
 import {initialClaims} from './claim-state.ts'
 import {claimPromptVersion} from '../server/claim-analysis.ts'
 import {initialLedger} from './ledger-state.ts'
+import {demoMeetingState} from './demo-seed.ts'
 import type {MeetingState} from './meeting-state.ts'
 export type {MeetingState} from './meeting-state.ts'
 type RecordVersion={token:string;state:MeetingState}
@@ -12,7 +13,8 @@ export function scoped(cx:Context,filter:Filter):Context{
   const visible=selectCells(cx.rows,filter)
   return {...cx,view:{...cx.view,filter},visible,totals:summarize(visible),selection:cx.info.runId+'?'+filterQuery(filter)}
 }
-export function startMeeting(cx:Context):MeetingState{
+export function startMeeting(cx:Context,demo=false):MeetingState{
+  if(demo)return demoMeetingState(cx)
   return {revision:1,ledger:initialLedger(cx),claims:initialClaims(cx),signer:'',recipient:'',issued:''}
 }
 const table='batches'
