@@ -1,0 +1,105 @@
+{
+  "id": "dianchi-era5",
+  "label": "Open-Meteo ERA5-Land/ERA5 滇池格点气象再分析（24.88°N, 102.70°E）",
+  "source": "Open-Meteo Historical Weather Archive · ECMWF ERA5-Seamless",
+  "model": "era5_seamless",
+  "latitude": 24.900002,
+  "longitude": 102.70001,
+  "elevationM": 1886.0,
+  "timezone": "Asia/Shanghai",
+  "sourceUrl": "https://archive-api.open-meteo.com/v1/archive?latitude=24.88&longitude=102.70&start_date=2015-01-01&end_date=2025-12-31&daily=precipitation_sum,temperature_2m_mean&timezone=Asia%2FShanghai&models=era5_seamless",
+  "retrievedAt": "2026-12-29T08:00:59.229746+00:00",
+  "startDate": "2015-01-01",
+  "endDate": "2025-12-31",
+  "note": "ERA5-Seamless（约 9–25 km 网格再分析，用于陆面/湖面连续降水与气温）与 NOAA GHCN 昆明地面站（CHM00056778）口径不同，分系列展示，不直接混算。",
+  "years": [
+    {
+      "year": 2015,
+      "precipitationMm": 1543.7,
+      "tempMeanC": 16.56,
+      "validPrecipDays": 365,
+      "validTempDays": 365,
+      "totalDays": 365
+    },
+    {
+      "year": 2016,
+      "precipitationMm": 1398.4,
+      "tempMeanC": 16.29,
+      "validPrecipDays": 366,
+      "validTempDays": 366,
+      "totalDays": 366
+    },
+    {
+      "year": 2017,
+      "precipitationMm": 1550.2,
+      "tempMeanC": 16.21,
+      "validPrecipDays": 365,
+      "validTempDays": 365,
+      "totalDays": 365
+    },
+    {
+      "year": 2018,
+      "precipitationMm": 1402.4,
+      "tempMeanC": 16.39,
+      "validPrecipDays": 365,
+      "validTempDays": 365,
+      "totalDays": 365
+    },
+    {
+      "year": 2019,
+      "precipitationMm": 1188.7,
+      "tempMeanC": 17.58,
+      "validPrecipDays": 365,
+      "validTempDays": 365,
+      "totalDays": 365
+    },
+    {
+      "year": 2020,
+      "precipitationMm": 1398.8,
+      "tempMeanC": 16.84,
+      "validPrecipDays": 366,
+      "validTempDays": 366,
+      "totalDays": 366
+    },
+    {
+      "year": 2021,
+      "precipitationMm": 1329.6,
+      "tempMeanC": 16.62,
+      "validPrecipDays": 365,
+      "validTempDays": 365,
+      "totalDays": 365
+    },
+    {
+      "year": 2022,
+      "precipitationMm": 1422.3,
+      "tempMeanC": 16.23,
+      "validPrecipDays": 365,
+      "validTempDays": 365,
+      "totalDays": 365
+    },
+    {
+      "year": 2023,
+      "precipitationMm": 1131.5,
+      "tempMeanC": 17.3,
+      "validPrecipDays": 365,
+      "validTempDays": 365,
+      "totalDays": 365
+    },
+    {
+      "year": 2024,
+      "precipitationMm": 1362.3,
+      "tempMeanC": 17.25,
+      "validPrecipDays": 366,
+      "validTempDays": 366,
+      "totalDays": 366
+    },
+    {
+      "year": 2025,
+      "precipitationMm": 1900.9,
+      "tempMeanC": 16.01,
+      "validPrecipDays": 365,
+      "validTempDays": 365,
+      "totalDays": 365
+    }
+  ]
+}

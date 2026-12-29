@@ -566,6 +566,10 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     reply(request, response, 200, await readWaterQuality());
     return;
   }
+  if (path === "/api/dianchi-climate") {
+    reply(request, response, 200, await getJson(join(newData, "dianchi-era5", "annual-climate.json")));
+    return;
+  }
   if (path === "/api/flood/replay") {
     reply(request, response, 200, await readFloodReplay(newData));
     return;

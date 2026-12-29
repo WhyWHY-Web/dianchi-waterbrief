@@ -75,6 +75,18 @@ async function auditDianchi(){
   const water=await read('data/dianchi-water-quality.json')
   assert.equal(water.sections.length,15)
   assert.equal(water.records.length,water.rows)
+  assert.ok(Array.isArray(water.lakeReports)&&water.lakeReports.length>=2,'expected multi-period MEE lakeReports')
+  for(const r of water.lakeReports){
+    assert.match(r.month,/^\d{4}-\d{2}$/)
+    assert.ok(r.sourceUrl?.startsWith('https://www.mee.gov.cn/')&&r.publishedAt)
+    assert.ok(r.conditions?.草海&&r.conditions?.外海&&r.conditions?.全湖&&r.trophic)
+  }
+  const era5=await read('data/dianchi-era5/manifest.json')
+  await check('data/dianchi-era5/'+era5.file,era5.sha256)
+  await check('data/dianchi-era5/'+era5.annualFile,era5.annualSha256)
+  const era5Annual=await read('data/dianchi-era5/'+era5.annualFile)
+  assert.equal(era5Annual.years.length,11)
+  assert.ok(era5Annual.years.every(y=>typeof y.precipitationMm==='number'&&typeof y.tempMeanC==='number'))
   assert.equal(Object.keys((await read('data/dianchi-water/gaps.json')).monthly).length,132)
   const packs=(await read('public/nearby/v1/manifest.json')).packages
   assert.equal(packs.length,3)

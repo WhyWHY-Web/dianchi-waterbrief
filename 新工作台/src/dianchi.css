@@ -61,7 +61,7 @@ body[data-update-ready] .dc-app .site-update{display:inline-flex}
 @container(max-width:1000px){.dc-split{grid-template-columns:1fr}.dc-grid{order:2}.dc-app .claim-grid{grid-template-columns:1fr}.dc-app .claim-grid>*+*{border-left:none;border-top:1px solid var(--ui-line)}}
 @media(prefers-reduced-motion:reduce){.dc-app *{animation:none!important;transition:none!important}}
 
-.dc-trends{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:12px;margin:15px 0}
+.dc-trends{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr));gap:12px;margin:15px 0}
 .dc-trends svg{width:100%;cursor:pointer}
 .dc-width>.dc-paper{margin-bottom:12px}
 

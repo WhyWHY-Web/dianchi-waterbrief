@@ -80,7 +80,7 @@ export type MeetingProps={
 }
 
 import type {Catalog,RunInfo,ResultCell} from '../server/recovery-types.ts'
-export type LakeCell=ResultCell & {coverage?:number[];sector?:string;ndvi?:(number|null)[];mndwi?:(number|null)[]}
+export type LakeCell=ResultCell & {high?:number|null;low?:number|null;rebound?:number|null;coverage?:number[];sector?:string;ndvi?:(number|null)[];mndwi?:(number|null)[]}
 export type LakeInfo=RunInfo & {sample?:boolean;ruleVersion?:string}
 export function useLake(area='dianchi'){
   const [rev,reload]=useState(0)

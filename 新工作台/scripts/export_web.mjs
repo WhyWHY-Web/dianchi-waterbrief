@@ -80,7 +80,7 @@ if(values.dianchi){
   const remote=await readJson(join(assets,'remote-sensing','manifest.json'))
   if(remote.areas.length!==3||remote.areas.some(a=>!['草海','海埂北岸','捞鱼河口'].includes(a.name)))throw new Error('请核对滇池遥感样区')
   snapshots['/api/remote-sensing']={areas:remote.areas,jobs:[],automaticUpdates:false}
-  for(const path of ['water-quality','live/forecast','live/observations']){
+  for(const path of ['water-quality','dianchi-climate','live/forecast','live/observations']){
     snapshots['/api/'+path]=await endpoint(path)
   }
   await bundle({base,publicDir:false,resolve:{alias:{'../public/nearby/v1/manifest.json':manifestPath.replaceAll('\\','/')}},build:{outDir:output,emptyOutDir:false}})

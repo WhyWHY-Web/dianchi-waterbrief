@@ -1,0 +1,15 @@
+{
+  "id": "dianchi-era5",
+  "source": "Open-Meteo Historical Weather Archive · ECMWF ERA5-Seamless",
+  "sourceUrl": "https://archive-api.open-meteo.com/v1/archive?latitude=24.88&longitude=102.70&start_date=2015-01-01&end_date=2025-12-31&daily=precipitation_sum,temperature_2m_mean&timezone=Asia%2FShanghai&models=era5_seamless",
+  "retrievedAt": "2026-12-29T08:00:59.229746+00:00",
+  "startYear": 2015,
+  "endYear": 2025,
+  "rows": 4018,
+  "file": "daily-climate.csv.gz",
+  "sha256": "7c53fd2f76c727e383e86ae3d0729e97a18ad5ecea8f3013e6dd250a604c9914",
+  "bytes": 20511,
+  "annualFile": "annual-climate.json",
+  "annualSha256": "70a6f4a97c7b8543036e27cdd3185adc519e40b0348c412468883f577313b532",
+  "annualBytes": 2788
+}
