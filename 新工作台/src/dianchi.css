@@ -1,4 +1,4 @@
-:root{--ui-ground:#edf3f2;--ui-paper:#fff;--ui-ink:#143537;--ui-ink-2:#294b50;--ui-muted:#4c6769;--ui-line:#dbe6e4;--ui-edge:#c6d8d5;--ui-deep:#eff6f5;--ui-accent:#006959;--ui-active:#def3ec;--ui-blue:#195994;--ui-accent-edge:#86baad;--ui-alert:#943e0c;--ui-soft:#f3f7f6}
+:root{--ui-ground:#edf3f2;--ui-paper:#fff;--ui-ink:#143537;--ui-ink-2:#294b50;--ui-muted:#4c6769;--ui-line:#dbe6e4;--ui-edge:#c6d8d5;--ui-deep:#eff6f5;--ui-accent:#006959;--ui-action:#006959;--ui-action-hover:#005347;--ui-on-accent:#ffffff;--ui-focus:#006959;--ui-active:#def3ec;--ui-hover:#e5efed;--ui-blue:#195994;--ui-accent-edge:#86baad;--ui-alert:#943e0c;--ui-negative:#b5382a;--ui-negative-bg:#fdeceb;--ui-warning:#fdf6e9;--ui-warning-line:#e5cb9a;--ui-soft:#f3f7f6;--ui-shadow:0 10px 28px rgba(17,41,42,0.12)}
 body:has(.dc-app){color-scheme:light;color:var(--ui-ink);background:var(--ui-ground)}
 .dc-app{display:flex;flex-direction:column;height:100dvh;font:15px/1.6 "Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
 .dc-app :is(p,li,h2,h3){text-wrap:pretty;margin:6px 0}
