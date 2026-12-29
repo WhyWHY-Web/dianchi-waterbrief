@@ -965,15 +965,20 @@ export function LakeTerrain(){
     nearbyProtocol()
     const [w,s,e,n]=site.imagery.bounds
     const dem=site.elevation
-    prefetchNearby(...(site.center as [number,number]),13,stop.signal).then(()=>{
+    Promise.all([
+      prefetchNearby(...(site.center as [number,number]),13,stop.signal),
+      fetch('/api/layers/basin',{signal:stop.signal}).then(r=>r.ok?r.json():null).catch(()=>null),
+      fetch('/api/layers/river-network',{signal:stop.signal}).then(r=>r.ok?r.json():null).catch(()=>null),
+    ]).then(([,basinData,riverData])=>{
       if(!alive||!surface.current)return
+      const empty={type:'FeatureCollection',features:[]}
       const map=current.current=new MapLibreMap({container:surface.current,center:site.center as [number,number],
         zoom:12.7,minZoom:8.5,pitch:0,maxZoom:15,attributionControl:false,
         style:{version:8,sources:{
           scene:{type:'image',url:nearbyAsset(site.imagery.file),coordinates:[[w,n],[e,n],[e,s],[w,s]]},
           dem:{type:'raster-dem',tiles:['jinsha-nearby://'+site.id+'/{z}/{x}/{y}'],encoding:'terrarium',tileSize:256,minzoom:dem.zoom,maxzoom:dem.zoom,bounds:dem.bounds as [number,number,number,number]},
-          basin:{type:'geojson',data:'/api/layers/basin'},
-          rivers:{type:'geojson',data:'/api/layers/river-network'}
+          basin:{type:'geojson',data:basinData??empty},
+          rivers:{type:'geojson',data:riverData??empty}
         },layers:[
           {id:'land',type:'background',paint:{'background-color':'#e2eeec'}},
           {id:'basin-fill',type:'fill',source:'basin',paint:{'fill-color':'#0f766e','fill-opacity':.06}},
