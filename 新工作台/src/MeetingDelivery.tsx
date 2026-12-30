@@ -97,6 +97,10 @@ export default function Delivery({cx,state,update,locked,pending,resume,viewingF
   }
   const diff=incoming?.ledger.tasks.filter((t,i)=>JSON.stringify(t)!==JSON.stringify(ledger.tasks[i]))
   return <section id="mt-delivery" className="mt-delivery rg-surface">
+    <nav aria-label="一条主路径" style={{display:'flex',flexWrap:'wrap',gap:'6px 12px',alignItems:'center',padding:'8px 12px',marginBottom:10,border:'1px solid var(--ui-edge)',borderRadius:8,background:'var(--ui-soft)',fontSize:13}}>
+      <strong>一条主路径</strong>
+      <span>① 贴稿逐句核查 → ② 点击证据定位原件/格网 → ③ 人工逐句裁决与台账复核 → ④ 签发导出 PDF / ZIP / XLSX</span>
+    </nav>
     <div className="mt-row"><h2>签发与交接</h2><strong>V{state.revision} · {issued?'已签发 '+issued.slice(0,10):stage==='待签发'?'待签发':'待补证/待审稿'}</strong></div>
     {pending&&<div role="status" className="mt-alert mt-row">
       <span>{pending}，处理完再导出、签发或导入。</span><button onClick={resume}>返回处理</button>

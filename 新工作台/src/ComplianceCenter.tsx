@@ -48,8 +48,9 @@ export default function ComplianceCenter({onModels,showEvaluation,cx}:{
   showEvaluation?:boolean
   data?:Dashboard|null;report?:AssessmentReport|null;onModels:()=>void;cx?:Context|null
 }){
-  const evaluation=useRef<HTMLHeadingElement>(null)
-  useEffect(()=>{if(showEvaluation)evaluation.current?.scrollIntoView({block:'start'})},[showEvaluation])
+  const evaluation=useRef<HTMLDetailsElement>(null)
+  const [appendixOpen,setAppendixOpen]=useState(Boolean(showEvaluation))
+  useEffect(()=>{if(showEvaluation){setAppendixOpen(true);evaluation.current?.scrollIntoView({block:'start'})}},[showEvaluation])
 
   const devHybrid=editorial.groups.find(g=>g.arm==='hybrid')
   const holdoutProp=holdout.groups.find(g=>g.arm==='protocolProposed')
@@ -73,72 +74,77 @@ export default function ComplianceCenter({onModels,showEvaluation,cx}:{
   }
 
   return <div className="compliance-center" aria-label="质量审计与数据溯源中心">
-    <article className="sheet-card">
-      <div className="dc-row">
-        <div>
-          <h3 ref={evaluation} style={{margin:0,display:'flex',alignItems:'center',gap:8}}><ShieldCheck size={18} style={{color:'var(--ui-accent)'}}/>神经符号审稿消融与防编造评测看板</h3>
-          <small>18 句固定开发集 + 30 题受控问答；未见 Holdout 失败对照放在附录，供复核。</small>
-        </div>
-        <div className="dc-row">
-          <button type="button" onClick={onModels}>返回签发与交接</button>
-          <button type="button" className="claim-action" onClick={exportAudit}><Download size={15}/>导出质量审计报告</button>
-        </div>
+    <details ref={evaluation} className="audit-appendix sheet-card" open={appendixOpen} onToggle={e=>setAppendixOpen(e.currentTarget.open)}>
+      <summary style={{cursor:'pointer',fontWeight:600}}>证据与基准（附录）：32 题回归基线、独立未见 Holdout 盲测、核查依据库与数据溯源（点击展开）</summary>
+      <div style={{display:'grid',gap:16,marginTop:14}}>
+        <article className="sheet-card">
+          <div className="dc-row">
+            <div>
+              <h3 style={{margin:0,display:'flex',alignItems:'center',gap:8}}><ShieldCheck size={18} style={{color:'var(--ui-accent)'}}/>神经符号审稿消融与防编造评测看板</h3>
+              <small>18 句固定开发集 + 30 题受控问答 + 15 句独立未见 Holdout（未针对 Holdout 调参）。</small>
+            </div>
+            <div className="dc-row">
+              <button type="button" onClick={onModels}>返回签发与交接</button>
+              <button type="button" className="claim-action" onClick={exportAudit}><Download size={15}/>导出质量审计报告</button>
+            </div>
+          </div>
+
+          <div className="dc-audit-bars">
+            <div className="dc-audit-bar">
+              <span>开发集严格组合</span>
+              <strong style={{fontSize:22,color:'var(--ui-accent)'}}>{devHybrid?`${devHybrid.hits} / ${devHybrid.expected}`:'—'}</strong>
+              <div className="dc-audit-track"><div className="dc-audit-fill" style={{width:`${devHybrid?pct(devHybrid.hits,devHybrid.expected):0}%`}}/></div>
+              <small>18 句固定回归，漏报 {devHybrid?.missed??0} 误报 {devHybrid?.falsePositives??0}</small>
+            </div>
+            <div className="dc-audit-bar">
+              <span>{online.totalQuestions} 题受控问答（禁止证据外数字）</span>
+              <strong style={{fontSize:22,color:'var(--ui-accent)'}}>{online.counts.passedCount} / {online.totalQuestions}</strong>
+              <div className="dc-audit-track"><div className="dc-audit-fill" style={{width:`${pct(online.counts.passedCount,online.totalQuestions)}%`}}/></div>
+              <small>{online.generatedAt.slice(0,10)} · {online.model}</small>
+            </div>
+            <div className="dc-audit-bar">
+              <span>数字越界</span>
+              <strong style={{fontSize:22,color:'var(--ui-accent)'}}>{online.counts.fabricatedCount + (holdoutProp?.outside??0)} 项</strong>
+              <div className="dc-audit-track"><div className="dc-audit-fill" style={{width:'100%',background:'#38d9b8'}}/></div>
+              <small>Protocol v3 证据池强制约束，严禁生成外部数值</small>
+            </div>
+          </div>
+
+          <p><strong>怎么读：</strong>18/18 是固定开发集，不代表泛化；隐晦表达仍会漏，所以我们不自动签发。</p>
+          <p>{legacy?'金沙江历史对照。':'固定开发集对照：'}{editorial.cases.length} 句，按风险项计数。</p>
+          <div className="research-table"><table><thead><tr><th>方法</th><th>命中 / 参考</th><th>漏报</th><th>误报</th></tr></thead>
+            <tbody>{editorial.groups.map(row=><tr key={row.arm}><td>{row.arm==='model'?'裸模型':row.arm==='rules'?'规则':'严格组合'}</td><td>{row.hits} / {row.expected}</td><td>{row.missed}</td><td>{row.falsePositives}</td></tr>)}</tbody></table></div>
+
+          <div style={{marginTop:14}}>
+            <strong>独立未见 Holdout 失败对照（说明为什么不能自动签发）</strong>
+            <p>独立未见 Holdout 盲试 · {holdout.cases.length} 句隐晦与审慎对照（Protocol v3 提议 {holdoutProp?.hits??7}/{holdoutProp?.expected??13}；严格保持规则未针对 Holdout 调参，纯规则 {holdoutRules?.hits??1}/{holdoutRules?.expected??13}，按风险项计数）。</p>
+            <div className="research-table"><table><thead><tr><th>方法</th><th>命中 / 参考</th><th>漏报</th><th>误报</th><th>数字越界</th></tr></thead>
+              <tbody>{holdout.groups.map(row=>{const label=row.arm==='rules'?'规则（未调参）':row.arm==='model'?'裸模型':row.arm==='protocolProposed'?'Protocol v3 提议':'严格组合';return <tr key={row.arm}><td>{label}</td><td>{row.hits} / {row.expected}</td><td>{row.missed}</td><td>{row.falsePositives}</td><td>{row.outside}</td></tr>})}</tbody></table></div>
+          </div>
+
+          {!isPublicBuild() && <Trials/>}
+        </article>
+
+        <Suspense fallback={<article className="sheet-card"><p>正在加载核查依据库与 32 题回归基准…</p></article>}>
+          <HandbookBench cx={cx}/>
+        </Suspense>
+
+        <article className="sheet-card" id="data-provenance">
+          <h3 style={{display:'flex',alignItems:'center',gap:8}}><Database size={17} style={{color:'var(--ui-accent)'}}/>多源公开数据溯源与边界声明</h3>
+          <div className="research-table"><table><thead><tr><th>数据集</th><th>时空覆盖</th><th>处理口径与实测缺口</th></tr></thead>
+            <tbody>{dataSources.map(([name,scope,note])=><tr key={name}><th>{name}</th><td>{scope}</td><td>{note}</td></tr>)}</tbody></table></div>
+        </article>
+
+        <article className="sheet-card">
+          <h3>开源技术栈与透明声明</h3>
+          <div className="research-table"><table><tbody>{assets.map(([key,detail])=><tr key={key}><th>{key}</th><td>{detail}</td></tr>)}</tbody></table></div>
+          <div className="dc-row" style={{marginTop:12}}>
+            <a href="https://github.com/WhyWHY-Web/dianchi-waterbrief" target="_blank" rel="noreferrer">GitHub 独立主仓</a>
+            <a href="https://gitee.com/why20060912/dianchi-evidence" target="_blank" rel="noreferrer">Gitee 独立源码快照</a>
+            <small style={{margin:0}}>部分内容由 AI 在证据白名单约束下辅助审读与生成，最终结论均须人工复核后签发。</small>
+          </div>
+        </article>
       </div>
-
-      <div className="dc-audit-bars">
-        <div className="dc-audit-bar">
-          <span>开发集严格组合</span>
-          <strong style={{fontSize:22,color:'var(--ui-accent)'}}>{devHybrid?`${devHybrid.hits} / ${devHybrid.expected}`:'—'}</strong>
-          <div className="dc-audit-track"><div className="dc-audit-fill" style={{width:`${devHybrid?pct(devHybrid.hits,devHybrid.expected):0}%`}}/></div>
-          <small>18 句固定回归，漏报 {devHybrid?.missed??0} 误报 {devHybrid?.falsePositives??0}</small>
-        </div>
-        <div className="dc-audit-bar">
-          <span>{online.totalQuestions} 题受控问答（禁止证据外数字）</span>
-          <strong style={{fontSize:22,color:'var(--ui-accent)'}}>{online.counts.passedCount} / {online.totalQuestions}</strong>
-          <div className="dc-audit-track"><div className="dc-audit-fill" style={{width:`${pct(online.counts.passedCount,online.totalQuestions)}%`}}/></div>
-          <small>{online.generatedAt.slice(0,10)} · {online.model}</small>
-        </div>
-        <div className="dc-audit-bar">
-          <span>数字越界</span>
-          <strong style={{fontSize:22,color:'var(--ui-accent)'}}>{online.counts.fabricatedCount + (holdoutProp?.outside??0)} 项（0%）</strong>
-          <div className="dc-audit-track"><div className="dc-audit-fill" style={{width:'100%',background:'#38d9b8'}}/></div>
-          <small>Protocol v3 证据池强制约束，严禁生成外部数值</small>
-        </div>
-      </div>
-
-      <p><strong>怎么读：</strong>18/18 是固定开发集，不代表泛化；隐晦表达仍会漏，所以我们不自动签发。</p>
-      <p>{legacy?'金沙江历史对照。':'固定开发集对照：'}{editorial.cases.length} 句，按风险项计数。</p>
-      <div className="research-table"><table><thead><tr><th>方法</th><th>命中 / 参考</th><th>漏报</th><th>误报</th></tr></thead>
-        <tbody>{editorial.groups.map(row=><tr key={row.arm}><td>{row.arm==='model'?'裸模型':row.arm==='rules'?'规则':'严格组合'}</td><td>{row.hits} / {row.expected}</td><td>{row.missed}</td><td>{row.falsePositives}</td></tr>)}</tbody></table></div>
-
-      <details className="audit-appendix">
-        <summary>附录：未见隐晦表达失败对照（说明为什么不能自动签发）</summary>
-        <p>独立未见 Holdout 盲试 · {holdout.cases.length} 句隐晦与审慎对照（Protocol v3 提议 {holdoutProp?.hits??7}/{holdoutProp?.expected??13}；严格保持规则未针对 Holdout 调参，纯规则 {holdoutRules?.hits??1}/{holdoutRules?.expected??13}，按风险项计数）。</p>
-        <div className="research-table"><table><thead><tr><th>方法</th><th>命中 / 参考</th><th>漏报</th><th>误报</th><th>数字越界</th></tr></thead>
-          <tbody>{holdout.groups.map(row=>{const label=row.arm==='rules'?'规则（未调参）':row.arm==='model'?'裸模型':row.arm==='protocolProposed'?'Protocol v3 提议':'严格组合';return <tr key={row.arm}><td>{label}</td><td>{row.hits} / {row.expected}</td><td>{row.missed}</td><td>{row.falsePositives}</td><td>{row.outside}</td></tr>})}</tbody></table></div>
-      </details>
-
-      {!isPublicBuild() && <Trials/>}
-    </article>
-
-    <article className="sheet-card" id="data-provenance">
-      <h3 style={{display:'flex',alignItems:'center',gap:8}}><Database size={17} style={{color:'var(--ui-accent)'}}/>多源公开数据溯源与边界声明</h3>
-      <div className="research-table"><table><thead><tr><th>数据集</th><th>时空覆盖</th><th>处理口径与实测缺口</th></tr></thead>
-        <tbody>{dataSources.map(([name,scope,note])=><tr key={name}><th>{name}</th><td>{scope}</td><td>{note}</td></tr>)}</tbody></table></div>
-    </article>
-
-    <article className="sheet-card">
-      <h3>开源技术栈与透明声明</h3>
-      <div className="research-table"><table><tbody>{assets.map(([key,detail])=><tr key={key}><th>{key}</th><td>{detail}</td></tr>)}</tbody></table></div>
-      <div className="dc-row" style={{marginTop:12}}>
-        <a href="https://github.com/WhyWHY-Web/dianchi-waterbrief" target="_blank" rel="noreferrer">GitHub 独立主仓</a>
-        <a href="https://gitee.com/why20060912/dianchi-evidence" target="_blank" rel="noreferrer">Gitee 独立源码快照</a>
-        <small style={{margin:0}}>部分内容由 AI 在证据白名单约束下辅助审读与生成，最终结论均须人工复核后签发。</small>
-      </div>
-    </article>
-
-    <Suspense fallback={<article className="sheet-card"><p>正在加载 64 项权威证据库与 32 题基准评测台…</p></article>}>
-      <HandbookBench cx={cx}/>
-    </Suspense>
+    </details>
   </div>
 }

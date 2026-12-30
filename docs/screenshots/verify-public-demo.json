@@ -1,5 +1,5 @@
 {
-  "gitCommit": "b32a82b3addeaacf26e35564f0e8f6694484fa97",
+  "gitCommit": "2cf00e8b58c79ae7e0b32ea8eb0ee319b2cc255b",
   "viewports": {
     "1440x900": {
       "h1Size": 48,
@@ -9,7 +9,7 @@
       "minFontText": "-0.0149",
       "lowContrastCount": 0,
       "lowContrastSample": [],
-      "cls": 0.0449,
+      "cls": 0.0459,
       "hasExampleProof": true,
       "hasFourReviewed": true,
       "hasVersionFooter": true,
@@ -115,6 +115,7 @@
   "webglFallbackVerified": true,
   "z18Verified": true,
   "downloadsVerified": [
+    "滇池会审-V1-待签发.pdf",
     "滇池会审-V1-签发版.pdf",
     "滇池会审-V1-签发版.zip",
     "会审台账-7eef9ecea7.xlsx"

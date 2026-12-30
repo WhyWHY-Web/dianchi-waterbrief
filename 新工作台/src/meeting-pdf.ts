@@ -9,6 +9,7 @@ import { mountAndPrintBrief, renderPrintBriefHtml, type PrintBriefData } from '.
 
 export type Brief = {
   revision: number
+  stage?: '签发版' | '待签发' | '待审稿'
   text: string
   signer: string
   issued: string
@@ -170,7 +171,7 @@ export function buildMeetingPrintBriefData(cx: Context, args: Brief): PrintBrief
     kicker: '金沙江流域森林生态智能评估 · 历史事件会审',
     title: info.name + '森林绿度复核简报',
     subtitle: '偏干时段 ' + event.start + ' 至 ' + event.end + ' · ' + spec.index + ' · ' + qaNames[spec.qa] + ' · MOD13Q1 16 天',
-    statusLabel: (args.issued ? '签发版' : '待审稿') + ' V' + args.revision,
+    statusLabel: (args.stage ?? (args.issued ? '签发版' : '待审稿')) + ' V' + args.revision,
     statusTone: args.issued ? 'ok' : 'warn',
     conclusion: {
       heading: '一、会审结论',
@@ -669,7 +670,7 @@ export async function generateMeetingPdfBytes(
     cx.info.spec.eventId +
     '-V' +
     args.revision +
-    (args.issued ? '-签发版' : '-待审稿') +
+    '-' + (args.stage ?? (args.issued ? '签发版' : '待审稿')) +
     '.pdf'
   const bytes = new Uint8Array(doc.output('arraybuffer'))
   return { filename, bytes, pages: totalPages, data }

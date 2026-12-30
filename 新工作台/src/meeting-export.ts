@@ -8,7 +8,7 @@ import { ledgerXlsx } from './ledger-workbook.ts'
 import { buildMeetingPrintHtml, downloadMeetingPdf } from './meeting-pdf.ts'
 import { trialCsv } from './meeting-trial.ts'
 import { path, readRecovery, type Context } from './recovery-data.ts'
-import { evidence, handoff, validateState, type MeetingState } from './meeting-state.ts'
+import { deliveryStage, evidence, handoff, validateState, type MeetingState } from './meeting-state.ts'
 
 export async function observations(cx: Context) {
   const rows = []
@@ -47,7 +47,8 @@ export async function exportMeeting(
   cx = { ...cx, frame: cx.info.frames.length - 1 }
   validateState(cx, state, true)
   const { info, selection, catalog } = cx
-  const prefix = info.name + '-' + info.spec.eventId + '-V' + state.revision + (state.issued ? '-签发版' : '-待审稿')
+  const stage = deliveryStage(cx, state)
+  const prefix = info.name + '-' + info.spec.eventId + '-V' + state.revision + '-' + stage
   const claims = state.claims
   const prior = claims.rows.flatMap((row) => row.external ?? []).find((entry) => entry.id === 'prior/R16C10')
   const priorDate = prior?.text.match(/与 (\d{4}-\d{2}-\d{2}) 两景/)?.[1]
@@ -63,7 +64,7 @@ export async function exportMeeting(
       ? prior.text.split('。')[0] + (priorDate ? '（影像 ' + priorDate + '）' : '') + '。请核历史地表用途及巡护记录。'
       : '',
   }
-  const briefArgs = { ...state, text: reviewedText(claims), review }
+  const briefArgs = { ...state, stage, text: reviewedText(claims), review }
   if (!zip) {
     await downloadMeetingPdf(cx, briefArgs)
     return
