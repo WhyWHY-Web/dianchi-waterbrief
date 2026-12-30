@@ -45,6 +45,7 @@ jobs:
         working-directory: 新工作台
         run: |
           npm ci
+          npm run verify:release -- --local-only
           npm run test:ai
           npm test
           npm run test:remote
@@ -88,6 +89,7 @@ jobs:
           node "$browser_tools/node_modules/playwright-core/cli.js" install --with-deps chromium
           JINSHA_PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright-core" npm run test:browser
           JINSHA_PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright-core" npm run test:browser-public
+          JINSHA_PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright-core" node tools/verify_offline.mjs --site "$RUNNER_TEMP/jinsha-pages" --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

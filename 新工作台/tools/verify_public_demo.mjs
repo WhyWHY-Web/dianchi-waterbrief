@@ -61,6 +61,7 @@ const report = {
   practicalActionsVerified: false,
   strangerChaosVerified: false,
   aiSupplementalVerified: false,
+  aiDemoDeepLinkVerified: false,
   ai502FriendlyVerified: false,
   webglFallbackVerified: false,
   z18Verified: false,
@@ -238,6 +239,7 @@ try {
           cls: Number((window.__clsTotal || 0).toFixed(4)),
           hasExampleProof: bodyText.includes('示例 · 已核查'),
           hasFourReviewed: bodyText.includes('4/4') || bodyText.includes('4 处越界'),
+          hasVersionFooter: bodyText.includes('v1.1.0'),
           hasSplitCounts: bodyText.includes('20,299') && bodyText.includes('第 1 句 401'),
           hasForbidden: new RegExp(forbiddenPattern).test(bodyText),
           primaryBtnHeight: primaryRect ? Number(primaryRect.height.toFixed(1)) : 0,
@@ -250,6 +252,8 @@ try {
       assert.equal(metrics.scrollWidth, width, `${width}×${height} 不得存在横向溢出`)
       assert.equal(metrics.hasForbidden, false, `${width}×${height} Tab 0 含禁用自曝文案`)
       assert.equal(metrics.hasExampleProof, true, `${width}×${height} 缺少示例 · 已核查标识`)
+      assert.equal(metrics.hasFourReviewed, true, `${width}×${height} 缺少 4 处越界标识`)
+      assert.equal(metrics.hasVersionFooter, true, `${width}×${height} 缺少 v1.1.0 版本标识`)
       assert.equal(metrics.hasSplitCounts, true, `${width}×${height} 缺少 20,299 与第 1 句 401 条清晰标注`)
       assert.ok(metrics.h1Size >= (width >= 1000 ? 48 : 24), `H1 字号 ${metrics.h1Size} 不达标`)
       assert.ok(metrics.minFont >= 12, `Tab 0 最小可见字号 ${metrics.minFont} (${metrics.minFontText}) < 12px`)
@@ -258,7 +262,7 @@ try {
       if (width <= 700) {
         assert.ok(metrics.primaryBtnHeight >= 44, `移动端主按钮高度 ${metrics.primaryBtnHeight} < 44px`)
         assert.ok(metrics.minNavHeight >= 44, `移动端导航按钮高度 ${metrics.minNavHeight} < 44px`)
-        assert.ok(metrics.chunkLineCounts.length === 2 && metrics.chunkLineCounts.every(n => n === 1), `移动端 H1 词块折行: ${JSON.stringify(metrics.chunkLineCounts)}`)
+        assert.ok(metrics.chunkLineCounts.length >= 2 && metrics.chunkLineCounts.every(n => n === 1), `移动端 H1 词块折行: ${JSON.stringify(metrics.chunkLineCounts)}`)
         report.mobileNoWrapVerified[`${width}x${height}`] = true
       }
 
@@ -267,6 +271,13 @@ try {
       if (width === 1440) {
         assert.equal(requestedBasinWebpOnTab0, false, 'Tab 0 首屏不得加载 2.15 MB dianchi-lake-imagery.webp')
         report.tab0TrimmedPayloadVerified = true
+
+        // Verify collapsible data-window details ("为什么是 132 期？")
+        await page.locator('.dc-hero-trust-summary').click()
+        await page.locator('.dc-hero-window-note > summary').click()
+        const windowText = await page.locator('.dc-hero-trust-wrap').innerText()
+        assert.ok(windowText.includes('35 个月') && windowText.includes('97 个月') && windowText.includes('77 个月') && windowText.includes('2017-12'), '数据与口径抽屉应写明 35/97/77/2017-12')
+        await page.locator('.dc-hero-trust-summary').click()
 
         // Verify Light Theme toggle + WCAG AA >= 4.5:1 contrast + screenshot
         await page.getByRole('button', { name: '切换浅色纸面' }).click()
@@ -518,6 +529,18 @@ try {
         assert.equal(afterAiText.includes('没有可用引用'), false, '未绑定单格时不得显示 没有可用引用')
         report.aiSupplementalVerified = afterAiText.includes('AI 补充 · 规则未覆盖')
         assert.equal(forbiddenText.test(afterAiText), false, 'AI 响应后不得出现禁用术语')
+
+        // Verify ?demo=ai deep link: loads H03, pauses before sending, shows 3-stage triage + replay card, no DemoGuide dialog
+        const beforeDeepLinkRequests = aiRequestCount
+        await aiPage.goto(origin + '/?demo=ai')
+        await aiPage.locator('.claim-send-confirm').waitFor()
+        await aiPage.locator('.claim-ai-replay').waitFor()
+        assert.equal(await aiPage.getByRole('dialog').count(), 0, '?demo=ai 不得弹出 DemoGuide 对话框')
+        const deepLinkText = await aiPage.locator('#claim-review-panel').innerText()
+        assert.ok(deepLinkText.includes('规则风险 0 项') && deepLinkText.includes('AI 补充 2 项'), '?demo=ai 应呈现三段式')
+        assert.ok(deepLinkText.includes('非实时') && deepLinkText.includes('glm-4-flash-250414'), '?demo=ai 应标明模型与非实时')
+        assert.equal(aiRequestCount - beforeDeepLinkRequests, 0, '?demo=ai 进入时不得自动发送 AI 请求')
+        report.aiDemoDeepLinkVerified = true
 
         aiMode = '502'
         expectMock502 = true

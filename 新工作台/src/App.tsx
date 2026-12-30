@@ -5,6 +5,7 @@ import {Hero} from './Hero'
 import type {AgentReply} from './ecology-types'
 import {piiHint} from './pii'
 import {useObservatoryFx} from './observatory-fx'
+import {APP_VERSION, RELEASE_ZIP_URL} from './version.ts'
 import './styles.css'
 import './dianchi.css'
 import './ui-v2.css'
@@ -40,6 +41,7 @@ export default function App(){
   const [years,setYears]=useState({year:2025,base:2018})
   const [inspectTick,setInspectTick]=useState(0)
   const [pasteTick,setPasteTick]=useState(0)
+  const [aiDemoTick,setAiDemoTick]=useState(()=>new URLSearchParams(location.search).get('demo')==='ai'?1:0)
   const [focusTarget,setFocusTarget]=useState<{cell:string;frame:number;tick:number}|null>(null)
   const [theme,setTheme]=useState<'dark'|'light'>(()=>{
     try{return typeof localStorage!=='undefined'&&localStorage.getItem('dianchi-theme')==='light'?'light':'dark'}catch{return 'dark'}
@@ -66,6 +68,10 @@ export default function App(){
   }
   function pasteDraft(){
     setPasteTick(t=>t+1)
+  }
+  function inspectAiDemo(){
+    setPage(0)
+    setAiDemoTick(t=>t+1)
   }
   function go(next:number,pop=false){
     if(next!==page&&pending&&!window.confirm(pending+'。仍要离开吗？')){
@@ -115,7 +121,7 @@ export default function App(){
     finally{wait(false)}
   }
   return <div className="dc-app" ref={shell}>
-    {demo&&<Suspense fallback={null}><Guide compact={demo==='compact'} onClose={()=>{guide('');const url=new URL(location.href);url.searchParams.delete('demo');history.replaceState(null,'',url)}} onStep={step=>{
+    {demo&&demo!=='ai'&&<Suspense fallback={null}><Guide compact={demo==='compact'} onClose={()=>{guide('');const url=new URL(location.href);url.searchParams.delete('demo');history.replaceState(null,'',url)}} onStep={step=>{
       evaluate(step==='models')
       go(step==='overview'?1:step==='models'||step==='delivery'?3:0)
     }}/></Suspense>}
@@ -132,15 +138,19 @@ export default function App(){
     <div className="dc-body">
       <main ref={content}>
         <div className="dc-width" data-stage={page===1?'observatory':undefined}>
-          {page===0&&<Hero evidenceCount={evidenceCount} totalEvidenceCount={totalEvidenceCount} onInspectDemo={inspectDemo} onPasteDraft={pasteDraft} onOpenSources={()=>{evaluate(true);go(3)}}/>}
+          {page===0&&<Hero evidenceCount={evidenceCount} totalEvidenceCount={totalEvidenceCount} onInspectDemo={inspectDemo} onPasteDraft={pasteDraft} onInspectAiDemo={inspectAiDemo} onOpenSources={()=>{evaluate(true);go(3)}}/>}
           {(page===2||page===3)&&<div className="dc-row dc-heading"><h2>{tabs[page][0]}</h2>
           <details><summary>口径与边界</summary><p>2015–2025 年为研究窗口。按实载日期展示，缺测不插值。表层水华与断面水质分开核查，预报风温只作观测参考。助手建议须经人工复核。</p></details></div>}
-          <Suspense fallback={<p role="status" style={{padding:'24px'}}>正在准备资料…</p>}>
-            {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} pasteTick={pasteTick} focusTarget={focusTarget} onOpenDelivery={()=>go(3)} onUnsaved={guard} review={()=>go(0)}/>}
+          <Suspense fallback={<p role="status" style={{padding:'24px',minHeight:'680px'}}>正在准备资料…</p>}>
+            {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} focusTarget={focusTarget} onOpenDelivery={()=>go(3)} onUnsaved={guard} review={()=>go(0)}/>}
             {page===1&&<Years theme={theme} years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}}/>}
             {page===2&&<Monitoring/>}
             {page===3&&<Compliance showEvaluation={showEvaluation} onModels={()=>{evaluate(false);content.current?.scrollTo(0,0)}}/>}
           </Suspense>
+          {(page===1||page===2||Boolean(lake.rows)||lake.error)&&<footer className="dc-footer">
+            <span>滇池水华简报核查台 {APP_VERSION} · 281 格 × 132 月（2015-01—2025-12，首个有效月 2017-12）</span>
+            <span>规则只认证据，AI 只审措辞，签发必须由人 · <a href={RELEASE_ZIP_URL} target="_blank" rel="noreferrer">{APP_VERSION} 离线包与校验码</a> · <button type="button" className="dc-footer-link" onClick={()=>{evaluate(true);go(3)}}>数据与口径审计</button></span>
+          </footer>}
         </div>
       </main>
       {agent&&<aside className="dc-agent" aria-label="证据助手">

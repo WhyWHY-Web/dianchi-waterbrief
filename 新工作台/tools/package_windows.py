@@ -313,6 +313,14 @@ def write_package(zip_path, launcher, node, source, geo):
                     "forecast": "Open-Meteo meteorological drivers; ecology stress model uncalibrated",
                     **read_json(projected / "window.json"), "assets": asset_hashes}
         archive.writestr(f"{PACKAGE}/BUILD.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+        release_manifest = {
+            "product": PACKAGE,
+            "version": manifest["version"],
+            "gitCommit": revision,
+            "uncommittedChanges": dirty,
+            "builtAt": manifest["builtAt"],
+        }
+        archive.writestr(f"{PACKAGE}/RELEASE.json", json.dumps(release_manifest, ensure_ascii=False, indent=2))
 
 
 def local_url(base, route, body=None, *, timeout=5):

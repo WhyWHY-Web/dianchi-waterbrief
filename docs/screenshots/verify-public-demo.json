@@ -1,5 +1,5 @@
 {
-  "gitCommit": "c16439092f9e193fc69a13fabd5da795313a6950",
+  "gitCommit": "d0cae0b149c1b32b074dad3e4fc6f38474496eb6",
   "viewports": {
     "1440x900": {
       "h1Size": 48,
@@ -9,14 +9,17 @@
       "minFontText": "-0.0149",
       "lowContrastCount": 0,
       "lowContrastSample": [],
-      "cls": 0.0016,
+      "cls": 0.0449,
       "hasExampleProof": true,
       "hasFourReviewed": true,
+      "hasVersionFooter": true,
       "hasSplitCounts": true,
       "hasForbidden": false,
       "primaryBtnHeight": 44,
       "minNavHeight": 38.7,
       "chunkLineCounts": [
+        1,
+        1,
         1,
         1
       ]
@@ -29,14 +32,17 @@
       "minFontText": "-0.0149",
       "lowContrastCount": 0,
       "lowContrastSample": [],
-      "cls": 0.0003,
+      "cls": 0.0273,
       "hasExampleProof": true,
       "hasFourReviewed": true,
+      "hasVersionFooter": true,
       "hasSplitCounts": true,
       "hasForbidden": false,
       "primaryBtnHeight": 44,
       "minNavHeight": 38.7,
       "chunkLineCounts": [
+        1,
+        1,
         1,
         1
       ]
@@ -52,11 +58,14 @@
       "cls": 0.0072,
       "hasExampleProof": true,
       "hasFourReviewed": true,
+      "hasVersionFooter": true,
       "hasSplitCounts": true,
       "hasForbidden": false,
       "primaryBtnHeight": 44,
       "minNavHeight": 44,
       "chunkLineCounts": [
+        1,
+        1,
         1,
         1
       ]
@@ -72,11 +81,14 @@
       "cls": 0.0071,
       "hasExampleProof": true,
       "hasFourReviewed": true,
+      "hasVersionFooter": true,
       "hasSplitCounts": true,
       "hasForbidden": false,
       "primaryBtnHeight": 44,
       "minNavHeight": 44,
       "chunkLineCounts": [
+        1,
+        1,
         1,
         1
       ]
@@ -95,6 +107,7 @@
   "practicalActionsVerified": true,
   "strangerChaosVerified": true,
   "aiSupplementalVerified": true,
+  "aiDemoDeepLinkVerified": true,
   "ai502FriendlyVerified": true,
   "webglFallbackVerified": true,
   "z18Verified": true,

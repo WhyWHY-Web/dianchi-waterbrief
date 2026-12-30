@@ -528,3 +528,25 @@ body[data-update-ready] .dc-app .site-update{display:inline-flex}
   .dc-app .claim-grid>*+*{border-left:none;border-top:1px solid var(--ui-line)}
 }
 @media(prefers-reduced-motion:reduce){.dc-app *{animation:none!important;transition:none!important}}
+.dc-footer{
+  margin-top:26px;
+  padding:14px 4px 4px;
+  border-top:1px solid var(--ui-line);
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:8px 18px;
+  font-size:12.5px;
+  color:var(--ui-ink-2);
+}
+.dc-width[data-stage="observatory"] .dc-footer{padding:14px 24px 4px}
+.dc-footer-link{
+  border:0!important;
+  background:transparent!important;
+  padding:0 4px!important;
+  min-height:auto!important;
+  color:var(--ui-accent)!important;
+  text-decoration:underline;
+  text-underline-offset:3px;
+  font-size:inherit;
+}

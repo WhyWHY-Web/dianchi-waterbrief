@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { dianchiReader } from '../server/recovery-dianchi.ts'
 import { canIssue, checkClaims } from '../src/claim-review.ts'
 import { demoMeetingState, isDemoLedger, PUBLIC_DEMO_DRAFT } from '../src/demo-seed.ts'
+import { H03_AI_REPLAY, H03_DEMO_SENTENCE } from '../src/ai-demo-replay.ts'
+import { lockBrief } from '../src/brief-editions.ts'
+import { ruleSpans } from '../src/brief-language.ts'
 import { ready, validateState } from '../src/meeting-state.ts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -40,6 +43,21 @@ const firstCell = batch.cells.find((c) => c.id === firstRef.cell)
 const firstFrame = batch.info.frames[firstRef.frame]
 assert.ok(firstCell && firstFrame, '首条引用必须对应真实格网与观测月份')
 
+const h03Rows = checkClaims(cx, H03_DEMO_SENTENCE)
+const lock = lockBrief(cx)
+const h03RuleRisks = ruleSpans(h03Rows, !!lock.checklist.length)
+assert.equal(h03RuleRisks.length, 0, 'H03 示例在本地审校规则（ruleSpans）中应检出 0 项风险')
+const holdout = JSON.parse(await readFile(resolve(root, 'src', 'data', 'editorial-holdout-eval.json'), 'utf8'))
+const h03Record = holdout.cases.find((c) => c.id === 'H03')
+assert.ok(h03Record, '缺少 H03 Holdout 回放源记录')
+assert.equal(holdout.model, H03_AI_REPLAY.model)
+assert.equal(h03Record.protocolProposed.outside.length, 0)
+assert.deepEqual(
+  H03_AI_REPLAY.risks.map((r) => ({ code: r.code, quote: r.quote })),
+  h03Record.protocolProposed.risks
+)
+assert.equal(H03_AI_REPLAY.rewrite, h03Record.protocolProposed.rewrite)
+
 const lines = [
   '=== 滇池水华简报核查台 · 可复现演示核验（verify:demo） ===',
   `批次 ID: ${runId}`,
@@ -55,6 +73,10 @@ const lines = [
   `canIssue(cx, demoClaims): ${canIssue(cx, meeting.claims)}`,
   `ready(cx, demoMeeting): ${ready(cx, meeting)}`,
   `示例台账已复核: ${meeting.ledger.tasks.filter((t) => t.stage === '通过').length} 条通过 / ${meeting.ledger.tasks.filter((t) => t.stage === '待复核').length} 条待复核（总任务 ${meeting.ledger.tasks.length} 格）`,
+  '--- H03 AI 补充示例回放核验 ---',
+  `H03 原句: ${H03_DEMO_SENTENCE}`,
+  `本地规则风险: 0 项 (${h03Rows.length} 个片段均未触及硬规则)`,
+  `真实模型回放 (${H03_AI_REPLAY.model} · ${H03_AI_REPLAY.recordedAt} · 非实时): ${H03_AI_REPLAY.risks.map((r) => `${r.label}「${r.quote}」`).join('；')} | 数字越界 ${H03_AI_REPLAY.outsideCount} 处`,
 ]
 
 const reportText = lines.join('\n') + '\n'

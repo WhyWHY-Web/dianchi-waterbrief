@@ -187,8 +187,8 @@ export function buildMeetingPrintBriefData(cx: Context, args: Brief): PrintBrief
         ...(reviewSummary ? [reviewSummary] : []),
       ],
       signMeta: [
-        { label: '负责人', value: args.issued ? args.signer : args.signer || '待填' },
-        { label: '接收人', value: args.recipient || '待填' },
+        { label: '负责人', value: args.issued ? args.signer : args.signer || '未填写' },
+        { label: '接收人', value: args.recipient || '未填写' },
         { label: '签发日期', value: args.issued ? args.issued.slice(0, 10) : '待人工复核' },
         { label: '核查方式', value: args.review?.adopted ? '确定性规则 + 智能改写（人工裁决）' : '确定性规则核查与人工记录' },
         { label: '运行编号', value: runId.slice(0, 16) + '…' },
@@ -927,7 +927,7 @@ export async function lakeBrief(cx:Context,state:MeetingState,digest:string,font
   y+=4.5
   doc.setFontSize(8.3)
   doc.setTextColor(25,40,45)
-  doc.text(`经办代号：${state.claims.reviewer||'待填'}    复核代号：${state.signer||'待填'}    接收人：${state.recipient||'待填'}    状态：${stage}${state.issued?' ('+state.issued.slice(0,10)+')':''}`,marginX,y)
+  doc.text(`经办代号：${state.claims.reviewer||'未填写'}    复核代号：${state.signer||'未填写'}    接收人：${state.recipient||'未填写'}    状态：${stage}${state.issued?' ('+state.issued.slice(0,10)+')':''}`,marginX,y)
   y+=4.3
   doc.setFontSize(7.8)
   doc.setTextColor(75,95,100)

@@ -1,34 +1,40 @@
-import { ArrowRight, ClipboardPaste, Download } from 'lucide-react'
+import { ArrowRight, ClipboardPaste, Download, Sparkles } from 'lucide-react'
+import { APP_VERSION, DATA_WINDOW, RELEASE_ZIP_URL as VERSION_ZIP_URL } from './version.ts'
 import './hero.css'
 
-export const RELEASE_ZIP_URL =
-  'https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.0.0-dianchi'
+export const RELEASE_ZIP_URL = VERSION_ZIP_URL
 
 export function Hero({
   evidenceCount,
   totalEvidenceCount = 20299,
   onInspectDemo,
   onPasteDraft,
+  onInspectAiDemo,
   onOpenSources,
 }: {
   evidenceCount: number
   totalEvidenceCount?: number
   onInspectDemo: () => void
   onPasteDraft: () => void
+  onInspectAiDemo: () => void
   onOpenSources: () => void
 }) {
   return (
     <section className="dc-hero" aria-labelledby="hero-title">
       <div className="dc-hero-copy">
-        <p className="dc-hero-eyebrow">滇池 · 研究窗 2015—2025（首个有效月 2017-12）· 281 格 × 132 月证据档案</p>
+        <p className="dc-hero-eyebrow">滇池 · {DATA_WINDOW.start.slice(0, 4)}—{DATA_WINDOW.end.slice(0, 4)} · {DATA_WINDOW.cells} 格 × {DATA_WINDOW.periods} 月</p>
         <h1 id="hero-title" className="dc-hero-title">
           <span className="dc-hero-line">
-            <span className="dc-hero-chunk">水华简报发出前，</span>
-            <span className="dc-hero-chunk">先查哪句话证据不足</span>
+            <span className="dc-hero-chunk">一份水华简报，</span>
+            <span className="dc-hero-chunk">4 处越界。</span>
+          </span>
+          <span className="dc-hero-line">
+            <span className="dc-hero-chunk">发出前，</span>
+            <span className="dc-hero-chunk">先查哪句话证据不足。</span>
           </span>
         </h1>
         <p className="dc-hero-sub">
-          对照草海和外海北岸格网及生态环境部湖体月报，标出缺测、范围和归因风险。AI 只审措辞，规则只认证据，签发必须由人。
+          1 处矛盾 + 3 处证据不足/范围不明 · 首句 {evidenceCount} / 四句 {totalEvidenceCount.toLocaleString('en-US')} 条逐期证据；对照草海和外海北岸格网及生态环境部湖体月报。AI 只审措辞，规则只认证据，签发必须由人。
         </p>
         <div className="dc-hero-actions">
           <button type="button" className="dc-hero-primary" onClick={onPasteDraft}>
@@ -38,19 +44,36 @@ export function Hero({
           <button type="button" className="dc-hero-secondary" onClick={onInspectDemo}>
             查看示例
           </button>
+          <button type="button" className="dc-hero-ai-link" onClick={onInspectAiDemo}>
+            <Sparkles size={14} aria-hidden="true" />
+            看一个 AI 补充示例 →
+          </button>
           <a className="dc-hero-download-link" href={RELEASE_ZIP_URL} target="_blank" rel="noreferrer">
             <Download size={15} aria-hidden="true" />
-            下载离线包
+            下载 {APP_VERSION} 离线包
           </a>
         </div>
-        <details className="dc-hero-trust-wrap" open>
-          <summary className="dc-hero-trust-summary">数据口径与运行边界</summary>
+        <details className="dc-hero-trust-wrap">
+          <summary className="dc-hero-trust-summary">数据与口径 · 首个有效月 {DATA_WINDOW.firstValidMonth} 与四类缺测</summary>
           <ul className="dc-hero-trust" aria-label="核心可验证指标">
-            <li>示例 1 处矛盾 + 3 处证据不足/范围不明 · 首句 {evidenceCount} 条 / 四句合计 {totalEvidenceCount.toLocaleString('en-US')} 条</li>
-            <li>281 格 × 132 月 = 37,092 格期 · 缺测分四类（无入选影像 14,612 · 云雪掩膜 3,383 · 覆盖不足 926 · 无有效反射率 175）</li>
-            <li>默认本地核查；开启云端复核后会向 ai.hicedu.cn 发送原句与必要证据，请先脱敏</li>
-            <li>完整离线请先下载网页包并启动本地服务 · 一页核查单 + 10 文件交接包</li>
+            <li>
+              {DATA_WINDOW.cells} 格 × {DATA_WINDOW.periods} 月 = {DATA_WINDOW.slots.toLocaleString('en-US')} 格期 · 有效{' '}
+              {DATA_WINDOW.validSlots.toLocaleString('en-US')} / 缺测 {DATA_WINDOW.missingSlots.toLocaleString('en-US')}（首个有效月 {DATA_WINDOW.firstValidMonth}）
+            </li>
+            <li>
+              缺测分四类：无入选影像 {DATA_WINDOW.gapCounts.noScene.toLocaleString('en-US')} · 云雪掩膜{' '}
+              {DATA_WINDOW.gapCounts.cloudShadowSnow.toLocaleString('en-US')} · 覆盖不足 {DATA_WINDOW.gapCounts.lowCoverage} · 无有效反射率{' '}
+              {DATA_WINDOW.gapCounts.noValidReflectance}
+            </li>
+            <li>默认本地核查；开启云端复核需先在发送清单确认后向 ai.hicedu.cn 发送脱敏句与必要证据</li>
+            <li>完整离线请下载 {APP_VERSION} 网页包并启动本地服务 · 一页核查单 + 10 文件交接包</li>
           </ul>
+          <details className="dc-hero-window-note">
+            <summary>为什么是 {DATA_WINDOW.periods} 期？（35 个月前导空窗 + 97 个月覆盖跨度 / 77 个有效观测月）</summary>
+            <p>
+              2015-01—2017-11 共 35 个月 281 格均无入选 Sentinel-2 L2A 影像；2017-12—2025-12 共 97 个月覆盖跨度，其中 77 个月有有效读数、20 个月因无入选影像或云雪遮挡整月缺测（累计 55 个空月、19,096 缺测格期）。保留 2015 起点是为了不挑起点，空窗不插值。
+            </p>
+          </details>
         </details>
       </div>
 

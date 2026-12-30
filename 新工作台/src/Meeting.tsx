@@ -6,6 +6,8 @@ import {studyWindow,windowLabel} from '../server/study-window.ts'
 import {outcomeText} from '../server/brief-facts.ts'
 import {canReplace,readBatch,scoped,startMeeting,storeBatch,type MeetingState} from './meeting-storage.ts'
 import {demoClaimState,isDemoClaims,PUBLIC_DEMO_DRAFT} from './demo-seed.ts'
+import {H03_DEMO_SENTENCE} from './ai-demo-replay.ts'
+import {checkClaims,initialClaims,rulesOnly} from './claim-review.ts'
 import {nearbyAsset,nearbyPackages} from './nearby-assets.ts'
 import {briefExamples,type PendingDraft} from './brief-examples.ts'
 import {isAiConfigured} from './ai-client.ts'
@@ -99,7 +101,7 @@ export function useLake(area='dianchi'){
   return {catalog:catalog.value,info:valid?info:undefined,rows:valid?rows:undefined,
     error:!!(catalog.error||batch.error||catalog.value&&!meta||batch.value&&!valid),retry:()=>reload(n=>n+1)}
 }
-export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,focusTarget,onOpenDelivery,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;pasteTick?:number;focusTarget?:{cell:string;frame:number;tick:number}|null;onOpenDelivery?:()=>void;onUnsaved:(s:string)=>void;review:()=>void}){
+export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,aiDemoTick,focusTarget,onOpenDelivery,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;focusTarget?:{cell:string;frame:number;tick:number}|null;onOpenDelivery?:()=>void;onUnsaved:(s:string)=>void;review:()=>void}){
   const {info,rows,catalog}=lake
   const [cell,select]=useState('')
   const [date,seek]=useState<number>()
@@ -108,7 +110,7 @@ export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,focusTarget,o
     select(focusTarget.cell)
     seek(focusTarget.frame)
   },[focusTarget?.tick])
-  if(!info||!rows||!catalog)return <section className="dc-paper"><h2>草海与外海北岸</h2>{lake.error?<p>滇池格网尚未就绪，暂不能审稿。<button onClick={lake.retry}>重新读取</button></p>:'正在读取格网和观测日期…'}</section>
+  if(!info||!rows||!catalog)return <section className="dc-paper" style={{minHeight:'680px'}}><h2>草海与外海北岸</h2>{lake.error?<p>滇池格网尚未就绪，暂不能审稿。<button onClick={lake.retry}>重新读取</button></p>:'正在读取格网和观测日期…'}</section>
   const selected=rows.find(c=>c.id===cell)??rows[0]
   const frame=Math.min(date??info.frames.length-1,info.frames.length-1)
   const cx:Context={info,catalog,rows,visible:rows,selected,frame,selection:info.runId+'?',totals:info.totals,
@@ -120,7 +122,7 @@ export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,focusTarget,o
         document.querySelector('.dc-grid')?.scrollIntoView({block:'start'})
       })
     }}
-  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} pasteTick={pasteTick} onOpenDelivery={onOpenDelivery} onOpenData={review}/>
+  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} onOpenDelivery={onOpenDelivery} onOpenData={review}/>
 }
 
 type GeoLayer={features:{geometry:{type:string;coordinates:unknown};properties?:Record<string,unknown>}[]}
@@ -134,15 +136,40 @@ function faiFill(t:number){
 function ringPath(ring:[number,number][],x:(v:number)=>number,y:(v:number)=>number){
   return ring.map((pt,i)=>(i?'L':'M')+x(pt[0]).toFixed(1)+','+y(pt[1]).toFixed(1)).join('')+'Z'
 }
-export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,onOpenDelivery,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number;pasteTick?:number;onOpenDelivery?:()=>void}){
+export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiDemoTick,onOpenDelivery,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;onOpenDelivery?:()=>void}){
   const {state,update,notice,saving}=useMeeting(cx)
   const [checking,check]=useState(false),[pending,flag]=useState(''),[task,mark]=useState<string>()
   const [busy,wait]=useState(false),[message,note]=useState('')
   const [playing,setPlaying]=useState(false)
   const [showSatBg,setShowSatBg]=useState(true)
   const [geo,setGeo]=useState<{basin:GeoLayer|null;rivers:GeoLayer|null}>({basin:null,rivers:null})
+  const handledAiTick=useRef(0)
+  const [aiConfirmTrigger,setAiConfirmTrigger]=useState(0)
   const warning=pending||(checking?'核查仍在进行':task?'台账尚未保存':saving?'正在保存':notice)
   useEffect(()=>{onUnsaved(warning);return ()=>onUnsaved('')},[warning,onUnsaved])
+  function activateAiDemo(){
+    if(!cx||!state||state.issued||delivery)return
+    const nextClaims={
+      ...initialClaims(cx),
+      version:state.claims.version+1,
+      draft:H03_DEMO_SENTENCE,
+      checkedAt:new Date().toISOString(),
+      rows:checkClaims(cx,H03_DEMO_SENTENCE),
+      attempts:[],
+      meta:{...rulesOnly,notice:''},
+    }
+    void update({...state,claims:nextClaims})
+    setAiConfirmTrigger(t=>t+1)
+    requestAnimationFrame(()=>{
+      document.getElementById('claim-review-panel')?.scrollIntoView({behavior:'smooth',block:'start'})
+      document.getElementById('claim-review-title')?.focus({preventScroll:true})
+    })
+  }
+  useEffect(()=>{
+    if(!aiDemoTick||handledAiTick.current===aiDemoTick||delivery||!cx||!state)return
+    handledAiTick.current=aiDemoTick
+    activateAiDemo()
+  },[aiDemoTick,delivery,Boolean(cx),Boolean(state)])
   useEffect(()=>{
     if(!inspectTick||delivery||!cx||!state)return
     if(!state.claims.rows.length&&typeof document!=='undefined'&&document.documentElement.dataset.jinshaMode==='public'){
@@ -289,6 +316,7 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,onO
         </section>
         <div><fieldset disabled={!!state.issued}><ClaimReview cx={cx} state={state.claims} issued={!!state.issued} onChecking={check} onPending={flag}
           revisionLocked={locked} isPublicMode={isPublicMode} isDemo={demoActive}
+          aiConfirmTrigger={aiConfirmTrigger} onInspectAiDemo={activateAiDemo}
           onResetDemo={()=>update({...state,claims:demoClaimState(cx)})}
           onStartBlank={()=>update({...state,claims:{...state.claims,version:state.claims.version+1,draft:'',checkedAt:'',rows:[],attempts:[],meta:{...state.claims.meta,notice:''}}})}
           onOpenDelivery={onOpenDelivery}

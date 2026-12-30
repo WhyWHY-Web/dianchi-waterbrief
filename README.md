@@ -4,19 +4,20 @@
 
 - **国内主访问入口（腾讯云 CloudBase）**：[https://dianchi-prod-d4gr6rxhz6b8abea4-1540439561.tcloudbaseapp.com](https://dianchi-prod-d4gr6rxhz6b8abea4-1540439561.tcloudbaseapp.com)
 - **GitHub 主仓库与 Pages 镜像**：[WhyWHY-Web/dianchi-waterbrief](https://github.com/WhyWHY-Web/dianchi-waterbrief) · [GitHub Pages](https://whywhy-web.github.io/dianchi-waterbrief/) · [Gitee 镜像](https://gitee.com/why20060912/dianchi-evidence)
-- **离线分发包与复现**：[v1.0.0-dianchi 离线包](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.0.0-dianchi) · [可复现输出实录](docs/demo-output.txt) · [基层部署说明](docs/部署说明-基层单位.md)
+- **离线分发包与复现**：[v1.1.0 定稿离线包](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.1.0)（[v1.0.0-dianchi 历史版本](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.0.0-dianchi)）· [可复现输出实录](docs/demo-output.txt) · [基层部署说明](docs/部署说明-基层单位.md) · [安全与隐私](docs/安全与隐私.md)
 
 ```powershell
 cd 新工作台
 npm.cmd ci
 npm.cmd run build
-npm.cmd run verify:demo   # 输出 4 句判定与 401 条逐期证据至 docs/demo-output.txt
+npm.cmd run verify:demo   # 输出 4 句判定、401 条逐期证据与 H03 回放至 docs/demo-output.txt
+npm.cmd run verify:window # 校验 132 期 = 35 个月前导空窗 + 97 个月覆盖跨度（77 有效月 + 20 整月缺测）与四类缺测合计
 npm.cmd start             # 启动本机读写服务 http://127.0.0.1:8732/
 ```
 
 ## 核心能力（2015–2025 滇池档案）
 
-1. **河湖生态会审**：草海与外海北岸 281 格 × 132 月（`17,996` 有效 / `19,096` 缺测，不插值）；自动拦截四类高风险表述，点击证据定位至 `R01C10 | 2021-10 | -0.0176606` 及卫星底图，支持「一数三稿」（河长 / 科研 / 公众）与 `AI 补充 · 规则未覆盖` 协同核查（502/断网自动回退本地规则）。
+1. **河湖生态会审**：草海与外海北岸 281 格 × 132 月（`2015-01—2017-11` 共 35 个月前导空窗，`2017-12—2025-12` 共 97 个月覆盖跨度含 77 个有效观测月与 20 个整月缺测；全期 `17,996` 有效 / `19,096` 缺测，不插值）；自动拦截四类高风险表述，点击证据定位至 `R01C10 | 2021-10 | -0.0176606` 及卫星底图，支持「一数三稿」（河长 / 科研 / 公众）、`?demo=ai` H03 示例回放与 `AI 补充 · 规则未覆盖` 协同核查（两步确认后发送，502/断网自动回退本地规则）。
 2. **三维滇池与历年演变**：3× 浮雕地形与大气斜射光（支持 `海埂岸线 z18` 与 `高清卫星 z19`；无 WebGL 自动降级高清静态卫星图），联动展示 FAI ≥ P80、63 格 200 m 岸带 NDVI（`3,568` 有效 / `4,748` 缺测、`insufficient` 未定态）、ERA5 + NOAA 气候及生态环境部 24 期湖体月报。
 3. **遥感解译与实地核查**：EO Browser 风格地理配准叠置草海 / 海埂北岸 / 捞鱼河口 20 m GeoTIFF（FAI/NDVI/MNDWI）与 z14 真彩底图对照（0–100% 透明度滑块）及实地补证入口。
 4. **成果交接与质量审计**：经办/复核分离，一键导出 **一页简报 PDF**、**10 文件 SHA-256 ZIP 交接包** 与 **5 工作表会审台账 XLSX**；审校看板披露 18/18 开发集、30/30 受控问答 0 越界及折叠未见 Holdout `7/13` 真实边界。

@@ -7,18 +7,20 @@ import {localOnly,privatePattern} from '../server/agent-analysis.ts'
 import {piiHint,piiPattern} from './pii.ts'
 import {briefExamples,type PendingDraft} from './brief-examples.ts'
 import {isCompleteBatch,lockBrief} from './brief-editions.ts'
-import {prosePattern} from './brief-language.ts'
+import {prosePattern,ruleSpans} from './brief-language.ts'
 import {BriefStudio,LanguageInsights,type LanguageStatus} from './BriefStudio.tsx'
 import type {Context} from './recovery-data.ts'
 import {checkClaims,canIssue,claimInputError,claimTypeLabels,decisions,demoDraft,describeUnderstanding,initialClaims,reviewedText,rulesOnly,sentenceEvidence,validClaims,
   type ClaimRow,type ClaimState,type Decision,type ReviewAttempt} from './claim-review.ts'
 import {PUBLIC_DEMO_DRAFT} from './claim-state.ts'
+import {H03_AI_REPLAY,H03_DEMO_SENTENCE} from './ai-demo-replay.ts'
 import {summarizeBatchGaps} from './lake-gaps.ts'
 import './claim-review.css'
 
 export type ClaimReviewProps={cx:Context;state:ClaimState;onChange:(state:ClaimState)=>void;onPending?:(message:string)=>void
   revisionLocked:boolean;onRevise:(state:ClaimState)=>Promise<boolean>
   pendingDraft?:PendingDraft|null;onConsumeDraft?:(accepted:boolean)=>void;issued?:boolean;onChecking?:(checking:boolean)=>void
+  aiConfirmTrigger?:number;onInspectAiDemo?:()=>void
   onExportPdf?:()=>void;pdfPending?:boolean;isPublicMode?:boolean;isDemo?:boolean;onResetDemo?:()=>void;onStartBlank?:()=>void;onOpenDelivery?:()=>void}
 
 const REVIEWER_KEY='dianchi-reviewer-name'
@@ -272,7 +274,7 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
   </form>
 }
 
-export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,onRevise,pendingDraft,onConsumeDraft,onExportPdf,pdfPending,issued,onChecking,isPublicMode,isDemo,onResetDemo,onStartBlank,onOpenDelivery}:ClaimReviewProps){
+export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,onRevise,pendingDraft,onConsumeDraft,aiConfirmTrigger,onInspectAiDemo,onExportPdf,pdfPending,issued,onChecking,isPublicMode,isDemo,onResetDemo,onStartBlank,onOpenDelivery}:ClaimReviewProps){
   const [dirty,setDirty]=useState(false)
   const [revision,reset]=useState(0)
   const [index,setIndex]=useState(0)
@@ -285,6 +287,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const cloudAvailable=isAiConfigured()
   const [cloudPref,setCloudPref]=useState(false)
   const [aiConfirmOpen,setAiConfirmOpen]=useState(false)
+  const [h03ReplayAck,setH03ReplayAck]=useState(false)
   const [studio,setStudio]=useState(false)
   const [semanticRun,setSemanticRun]=useState('')
   const [progress,setProgress]=useState(0)
@@ -318,9 +321,14 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const message=dirty&&selected?'第 '+selected.sentence+' 句的复核意见尚未保存':''
   useEffect(()=>onPending?.(message),[message,onPending])
   useEffect(()=>{
-    setIndex(0);setPending(false);setNotice('');setLiveSentCount(0);setLangStatus({pending:false,succeeded:false,failed:false,extraCount:0,model:''});setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false)
+    setIndex(0);setPending(false);setNotice('');setLiveSentCount(0);setLangStatus({pending:false,succeeded:false,failed:false,extraCount:0,model:''});setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setH03ReplayAck(false)
     return ()=>{generation.current++;active.current?.abort()}
   },[cx.selection])
+  useEffect(()=>{
+    if(!aiConfirmTrigger)return
+    setIndex(0);setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(true);setH03ReplayAck(false)
+    setNotice('已载入 H03 隐晦缺测示例并完成本地规则核查；请确认下方发送清单，或查看非实时示例回放记录。')
+  },[aiConfirmTrigger])
   useEffect(()=>{
     if(!pendingDraft||consumedDraft.current===pendingDraft.id)return
     const error=claimInputError(pendingDraft.text)
@@ -619,6 +627,10 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const locate=(cell:string,frame:number)=>cx.change({cell,frame})
   const reviewedDone=rows.filter(r=>r.decidedAt).length
   const statusLine=dirty?message+'，请先保存或放弃更改。':notice||(aiSucceeded?'':meta.notice)
+  const isH03Demo=draft.trim()===H03_DEMO_SENTENCE&&rows.length>0
+  const ruleRiskCount=ruleSpans(rows,Boolean(lock?.checklist.length)).length
+  const aiCandidateCount=aiSucceeded?aiExtraTotal:H03_AI_REPLAY.risks.length
+  const humanAckDone=rows.some(r=>r.ai?.accepted)||reviewedDone>0||h03ReplayAck
   return <section id="claim-review-panel" className="claim-review" data-pending={anyPending||undefined} aria-label="简报核查">
     <div className="claim-head">
       <h3 id="claim-review-title" tabIndex={-1}>简报核查</h3>
@@ -681,9 +693,33 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
             <button type="button" className="claim-ai-switch" aria-pressed={cloudPref||aiConfirmOpen} disabled={anyPending||dirty||revising} onClick={toggleAi}>
               {cloudPref?'关闭 AI 语义复核':'AI 语义复核（智谱 GLM）'}
             </button>
+            {onInspectAiDemo&&<button type="button" className="claim-ai-demo-btn" disabled={anyPending||dirty||revising||issued} onClick={onInspectAiDemo}>看一个 AI 补充示例 →</button>}
           </div>
           <p className="claim-ai-division">默认本地核查（不发往云端）。开启 AI 复核需先预览发送内容并确认，模型只补查隐晦措辞风险，不替代数字校验与人工签发。</p>
         </div>
+        {isH03Demo&&<div className="claim-ai-triage" role="region" aria-label="AI 辅助边界三段式">
+          <div className="claim-ai-triage-row">
+            <span>规则风险 {ruleRiskCount} 项</span>
+            <span>AI 补充 {aiCandidateCount} 项（仅作候选，不自动改判）</span>
+            <span>人工确认：{humanAckDone?'已确认':'待确认'}</span>
+          </div>
+          {!aiSucceeded&&!anyPending&&<div className="claim-ai-replay">
+            <div className="claim-ai-replay-head">
+              <strong>AI 补充 · 示例回放记录（非实时）</strong>
+              <small>模型 {H03_AI_REPLAY.model} · 记录日期 {H03_AI_REPLAY.recordedAt} · 数字越界 {H03_AI_REPLAY.outsideCount} 处</small>
+            </div>
+            <ul>
+              {H03_AI_REPLAY.risks.map(item=><li key={item.code}><b>{item.label}</b>：「{item.quote}」—— {item.detail}</li>)}
+            </ul>
+            <p className="claim-ai-replay-rewrite">示例建议改写：{H03_AI_REPLAY.rewrite}</p>
+            <div className="claim-ai-supplement-actions">
+              <button type="button" aria-pressed={h03ReplayAck} onClick={()=>setH03ReplayAck(v=>!v)}>
+                {h03ReplayAck?'已人工确认候选':'确认候选待复核'}
+              </button>
+              <small>此卡片展示真实模型留档结果（断网亦可查看）；点击下方「确认发送到云端复核」可发起实时模型校验。</small>
+            </div>
+          </div>}
+        </div>}
         {aiConfirmOpen&&!cloudPref&&<div className="claim-send-confirm" role="region" aria-label="发送前确认清单">
           <strong>发送前确认（尚未发出任何网络请求）</strong>
           <ul>
