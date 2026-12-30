@@ -1,7 +1,7 @@
 import {exact, type AIRequest, type EvidenceText, validRewrite, validFinding} from './ai-evidence.ts'
-import {validExtractedClaims} from './claim-analysis.ts'
 import {validOutput} from './ai-request.ts'
-import {lakeLimits,lakeTopic,lakeRisks} from './claim-analysis.ts'
+import {lakeLimits,lakeRisks,lakeTopic,validExtractedClaims} from './claim-analysis.ts'
+import {lakeClaimKinds,lakeClaimMetrics,lakeClaimScopes} from './lake-claim-schema.ts'
 import {localQuestion} from './editorial.ts'
 
 export function answerFacts(evidence:EvidenceText[]){
@@ -75,6 +75,17 @@ function lakeKeys(sentence:string,evidence:EvidenceText[],choices:Record<string,
 }
 export function modelData(input:AIRequest){
   const {task,model,includeUsage,protocol,...data}=input
+  if(input.task==='extract-lake-claims'){
+    return {
+      sentence:input.sentence,
+      allowed:{
+        scopes:lakeClaimScopes,
+        metrics:lakeClaimMetrics,
+        claims:lakeClaimKinds,
+        periodRange:'2015-01..2025-12 或 第1期..第132期',
+      },
+    }
+  }
   if(input.task==='language-review')return {evidence:input.evidence,segments:quoteSlots(input.sentence)}
   if(input.task==='assistant-answer'&&protocol===3){
     if(withheld(input.question))return {question:input.question,facts:[],context:'范围、证据或所指对象不足，只能空选。'}
@@ -166,6 +177,7 @@ export function outputProblem(input:AIRequest,value:unknown):string{
     if(input.task==='compose-briefs')return '三个文体都必须把每个 E 编号各用一次，每个编号末尾加 a 或 b，不可输出正文。'
     if(input.task==='language-review')return '四个字段必须齐全。值只能填 segments 中存在的 S 编号或空字符串，禁止填证据编号或复制原文。'
     if(input.task==='extract-claims')return '核对枚举和必填项，quote 必须原样截取。'
+    if(input.task==='extract-lake-claims')return '仅返回 {"claims":[...]}，quote 逐字截取，value 必须出现在 quote 中，period 限定 2015-01..2025-12，禁止输出 verdict 或证据。'
     const rewrite=(value as {rewrite?:unknown})?.rewrite
     if(typeof rewrite==='string'&&rewrite.split(/[。！？!?]+/).filter(s=>s.trim()).length!==1)
       return '改写必须是一个完整句子，内部用逗号，句末只用一个句号。'

@@ -142,6 +142,18 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
   const [busy,wait]=useState(false),[message,note]=useState('')
   const [playing,setPlaying]=useState(false)
   const [showSatBg,setShowSatBg]=useState(true)
+  const [mapInView,setMapInView]=useState(false)
+  const mapFrameRef=useRef<HTMLDivElement|null>(null)
+  useEffect(()=>{
+    const el=mapFrameRef.current
+    if(!el||mapInView)return
+    if(typeof IntersectionObserver==='undefined'){setMapInView(true);return}
+    const io=new IntersectionObserver(entries=>{
+      if(entries.some(e=>e.isIntersecting)){setMapInView(true);io.disconnect()}
+    },{rootMargin:'80px'})
+    io.observe(el)
+    return ()=>io.disconnect()
+  },[mapInView,delivery])
   const [geo,setGeo]=useState<{basin:GeoLayer|null;rivers:GeoLayer|null}>({basin:null,rivers:null})
   const handledAiTick=useRef(0)
   const handledAssistantDraft=useRef(0)
@@ -285,10 +297,10 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
             <span>· 缺测不插值</span>
           </div>
           <p>当月 250 m 格网 · {frameGaps.validCount} 格有效读数 · {frameGaps.summaryText}</p>
-          <div className="dc-map-frame">
+          <div ref={mapFrameRef} className="dc-map-frame">
             <div className="dc-map-overlay-bar">
               <span className="dc-map-compass">N 北 · 卫星配准底图</span>
-              <button type="button" className="dc-map-toggle" aria-pressed={showSatBg} onClick={()=>setShowSatBg(v=>!v)}>
+              <button type="button" className="dc-map-toggle" aria-pressed={showSatBg} onClick={()=>{setMapInView(true);setShowSatBg(v=>!v)}}>
                 {showSatBg?'隐藏卫星底图':'显示卫星底图'}
               </button>
             </div>
@@ -299,7 +311,7 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
               </defs>
               <g clipPath="url(#dc-map-clip)">
                 <rect x="-110" y="-50" width={width+150} height={height+30} fill="#0b171f"/>
-                {showSatBg&&<>
+                {showSatBg&&mapInView&&<>
                   {satPackages.map(pkg=>{
                     const [pw,ps,pe,pn]=pkg.imagery.bounds
                     return <image key={pkg.id} href={nearbyAsset(pkg.imagery.file)} x={x(pw)} y={y(pn)} width={x(pe)-x(pw)} height={y(ps)-y(pn)} preserveAspectRatio="none" opacity={0.9}/>

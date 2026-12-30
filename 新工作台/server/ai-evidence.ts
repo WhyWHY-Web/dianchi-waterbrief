@@ -7,7 +7,9 @@ export const answerVersion='answer-3'
 export const languageVersion='language-2'
 export const draftVersion='brief-1'
 export const extractVersion='extract-1'
+export const extractLakeVersion='lake-claims-1'
 export const timeoutMs=20_000
+export const claimParserTimeoutMs=12_000
 export const workerTimeoutMs=timeoutMs-1000
 export const desktopEvidenceEndpoint='https://ai.hicedu.cn/'
 export function desktopEvidenceOrigin(origin:string|null){
@@ -20,13 +22,15 @@ export type AIRequest={model:string;includeUsage?:true;protocol?:3}&(
   {task:'assistant-answer';question:string;evidence:EvidenceText[]}|
   {task:'language-review';sentence:string;evidence:EvidenceText[]}|
   {task:'compose-briefs';evidence:EvidenceText[]}|
-  {task:'extract-claims';sentence:string})
+  {task:'extract-claims';sentence:string}|
+  {task:'extract-lake-claims';sentence:string})
 
 export function promptVersion(input:AIRequest){
   switch(input.task){
     case 'review-sentence': return input.protocol===3?reviewVersion:'sentence-2'
     case 'assistant-answer': return input.protocol===3?answerVersion:'answer-2'
     case 'extract-claims': return extractVersion
+    case 'extract-lake-claims': return extractLakeVersion
     case 'language-review': return languageVersion
     case 'compose-briefs': return draftVersion
   }

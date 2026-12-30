@@ -347,6 +347,33 @@ try {
           body: JSON.stringify({ error: 'upstream', status: 401, code: '1001', traceId: 'dc_mock502' }),
         })
       }
+      if (reqBody.task === 'extract-lake-claims') {
+        return route.fulfill({
+          status: 200,
+          headers: { ...corsHeaders, 'X-Jinsha-Trace': 'dc_parse200', 'X-Jinsha-Worker-Ms': '15', 'X-Jinsha-Upstream-Ms': '140' },
+          contentType: 'application/json',
+          body: JSON.stringify({
+            model: reqBody.model,
+            promptVersion: promptVersion(reqBody),
+            result: {
+              claims: [
+                {
+                  quote: 'R01C10的FAI是-0.01766',
+                  scope: 'whole_lake',
+                  cells: [],
+                  period: '2021-10',
+                  metric: 'bloom',
+                  value: null,
+                  claim: 'scope_overclaim',
+                  negated: false,
+                  caution: false,
+                  needs_human: false,
+                },
+              ],
+            },
+          }),
+        })
+      }
       return route.fulfill({
         status: 200,
         headers: { ...corsHeaders, 'X-Jinsha-Trace': 'dc_mock200', 'X-Jinsha-Worker-Ms': '12', 'X-Jinsha-Upstream-Ms': '118' },
@@ -384,6 +411,36 @@ try {
     assert.equal(aiRequests.length, 1, 'P0-4 重试只能产生 1 次上游 POST')
     const panel200 = await page.locator('#claim-review-panel').innerText()
     assert.ok(panel200.includes('glm-4-flash-250414') && panel200.includes('dc_mock200') && /\d+\s*ms/.test(panel200), 'P0-4 live 成功应展示模型/耗时/trace')
+
+    // Scheme A Browser check: AI 结构化解析 two-step confirm, 502 fallback, 200 conflict side-by-side & copy gate
+    await page.getByRole('button', { name: '从空白开始' }).click()
+    await box.fill('2021年10月，R01C10的FAI是-0.01766。')
+    await page.getByRole('button', { name: '逐句核查' }).click()
+    await page.locator('.claim-parts button').nth(1).waitFor()
+    aiRequests = []
+    await page.getByRole('button', { name: 'AI 结构化解析（发送脱敏原句）' }).click()
+    await page.getByRole('region', { name: 'AI 结构化解析发送确认' }).waitFor()
+    assert.equal(aiRequests.length, 0, '未确认执行 AI 结构化解析前不得发网')
+    allowExpected502 = true
+    aiMode = '502'
+    await page.getByRole('button', { name: '确认执行 AI 结构化解析' }).click()
+    await page.waitForFunction(() => document.querySelector('#claim-review-panel')?.innerText.includes('实时解析未完成'))
+    assert.deepEqual(aiRequests, ['extract-lake-claims'], '结构化解析 502 只能产生 1 次 POST')
+    allowExpected502 = false
+
+    aiMode = '200'
+    aiRequests = []
+    await page.getByRole('button', { name: 'AI 结构化解析（发送脱敏原句）' }).click()
+    await page.getByRole('button', { name: '确认执行 AI 结构化解析' }).click()
+    await page.waitForFunction(() => document.querySelector('#claim-review-panel')?.innerText.includes('AI 结构化解析已完成'))
+    assert.deepEqual(aiRequests, ['extract-lake-claims'], '结构化解析 200 只能产生 1 次 POST')
+    await page.locator('.claim-parts button').nth(1).click()
+    await page.locator('.claim-conflict-grid').waitFor()
+    const conflictText = await page.locator('.claim-conflict-grid').innerText()
+    assert.ok(conflictText.includes('规则解析') && conflictText.includes('AI 解析'), '冲突必须并列展示规则与 AI 解析')
+    assert.equal(await page.getByRole('button', { name: /复制.*修订稿/ }).isDisabled(), true, '冲突未人工选择前必须阻断复制参考修订稿')
+    await page.getByRole('button', { name: '采信规则解析' }).click()
+    assert.equal(await page.getByRole('button', { name: /复制.*修订稿/ }).isDisabled(), false, '人工选择采信规则解析后恢复可复制')
 
     // Verify 375x812 mobile viewport has no horizontal overflow
     await page.setViewportSize({ width: 375, height: 812 })

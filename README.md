@@ -4,7 +4,7 @@
 
 - **国内主访问入口（腾讯云 CloudBase）**：[https://dianchi-prod-d4gr6rxhz6b8abea4-1540439561.tcloudbaseapp.com](https://dianchi-prod-d4gr6rxhz6b8abea4-1540439561.tcloudbaseapp.com)
 - **GitHub 主仓库与 Pages 镜像**：[WhyWHY-Web/dianchi-waterbrief](https://github.com/WhyWHY-Web/dianchi-waterbrief) · [GitHub Pages](https://whywhy-web.github.io/dianchi-waterbrief/) · [Gitee 镜像](https://gitee.com/why20060912/dianchi-evidence)
-- **离线分发包与复现**：[v1.3.0 最新定稿离线包](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.3.0)（[v1.2.0 历史版本](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.2.0)、[v1.1.0 历史版本](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.1.0)、[v1.0.0-dianchi 历史版本](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.0.0-dianchi)）· [可复现输出实录](docs/demo-output.txt) · [基层部署说明](docs/部署说明-基层单位.md) · [安全与隐私](docs/安全与隐私.md)
+- **离线分发包与复现**：[v1.4.0 最新定稿离线包](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.4.0)（[v1.3.0 历史版本](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.3.0)、[v1.2.0 历史版本](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.2.0)、[v1.1.0 历史版本](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.1.0)、[v1.0.0-dianchi 历史版本](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.0.0-dianchi)）· [可复现输出实录](docs/demo-output.txt) · [基层部署说明](docs/部署说明-基层单位.md) · [安全与隐私](docs/安全与隐私.md)
 
 ```powershell
 cd 新工作台

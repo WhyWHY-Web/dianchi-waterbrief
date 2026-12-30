@@ -12,8 +12,10 @@ export const activeUrl=()=>{
 }
 export const aiConfigured=!!url
 export const isAiConfigured=()=>!!activeUrl()
+export const aiClaimParserDefaultFlag=env.VITE_AI_CLAIM_PARSER==='1'||(hasDom&&new URLSearchParams(location.search).get('ai_parser')==='1')
 export const reviewModel=model||services[1]
 export const reviewTimeoutMs=timeoutMs
+export const claimParserTimeoutMs=12_000
 export const unavailable='本地规则核查'
 
 export const reviewProgress=['本地核查已就绪，正在送审','正在比对原句与证据',`仍在核对，${reviewTimeoutMs/1000} 秒内未完成将保留本地结论`] as const

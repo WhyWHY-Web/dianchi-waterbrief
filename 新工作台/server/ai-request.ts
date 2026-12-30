@@ -2,6 +2,7 @@ import {validLanguageReview,validDraftPlan} from './editorial.ts'
 import {piiPattern} from '../src/pii.ts'
 import {localOnly,privatePattern} from './agent-analysis.ts'
 import {validExtractedClaims} from './claim-analysis.ts'
+import {validLakeExtractedClaims} from './lake-claim-schema.ts'
 import {exact,grounded,services,validFinding,validRewrite,type AIRequest,type Answer,type EvidenceText} from './ai-evidence.ts'
 
 function clean(value:unknown,limit:number):value is string{
@@ -16,7 +17,7 @@ export function validRequest(value:unknown):value is AIRequest{
   const keys=['task','model']
   if(protocol===3)keys.push('protocol')
   if(includeUsage===true)keys.push('includeUsage')
-  if(task==='extract-claims')return exact(input,[...keys,'sentence'])&&clean(input.sentence,600)
+  if(task==='extract-claims'||task==='extract-lake-claims')return exact(input,[...keys,'sentence'])&&clean(input.sentence,600)
   if(task!=='review-sentence'&&task!=='assistant-answer'&&task!=='language-review'&&task!=='compose-briefs')return false
   if(task!=='compose-briefs'){
     const field=task==='assistant-answer'?'question':'sentence'
@@ -42,6 +43,9 @@ export function validAnswer(value:unknown,evidence:EvidenceText[]):value is Answ
 export function validOutput(input:AIRequest,result:unknown){
   if(input.task==='extract-claims'){
     return exact(result,['claims'])&&!!validExtractedClaims(result.claims,input.sentence)
+  }
+  if(input.task==='extract-lake-claims'){
+    return exact(result,['claims'])&&!!validLakeExtractedClaims(result.claims,input.sentence)
   }
   if(input.task==='assistant-answer')return validAnswer(result,input.evidence)
   if(input.task==='language-review')return validLanguageReview(result,input.sentence)

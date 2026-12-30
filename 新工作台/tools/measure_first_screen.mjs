@@ -20,6 +20,7 @@ const { values } = parseArgs({
   options: {
     site: { type: 'string' },
     chrome: { type: 'string' },
+    'max-wire-kib': { type: 'string' },
   },
 })
 
@@ -185,12 +186,15 @@ try {
     assert.ok(heroWithoutData.includes('粘贴简报开始核查') && heroWithoutData.includes('20,299'))
     await noDataCtx.close()
 
+    const totalWireBytes = sum(resources, 'gzipBytes')
+    const maxWireKib = values['max-wire-kib'] ? Number(values['max-wire-kib']) : null
     console.log(
       JSON.stringify(
         {
           totalCount: resources.length,
           totalEncodedBytes: sum(resources, 'encodedBodySize'),
-          totalGzipOrWireBytes: sum(resources, 'gzipBytes'),
+          totalGzipOrWireBytes: totalWireBytes,
+          totalWireKiB: Number((totalWireBytes / 1024).toFixed(1)),
           heroIndependentOfSnapshot: true,
           byKind,
           topResources: [...resources].sort((a, b) => b.encodedBodySize - a.encodedBodySize).slice(0, 12),
@@ -199,6 +203,12 @@ try {
         2
       )
     )
+    if (maxWireKib && Number.isFinite(maxWireKib)) {
+      assert.ok(
+        totalWireBytes <= maxWireKib * 1024,
+        `首屏总传输 ${(totalWireBytes / 1024).toFixed(1)} KiB 超过阈值 ${maxWireKib} KiB`
+      )
+    }
     await context.close()
   } finally {
     await browser.close()

@@ -1,18 +1,19 @@
 import {validAnswer,validOutput,validRequest} from '../server/ai-request.ts'
 import {clarification,localQuestion, type DraftPlan, type LanguageReview} from '../server/editorial.ts'
 import {outputProblem} from '../server/ai-response.ts'
-import {promptVersion,desktopEvidenceEndpoint,desktopEvidenceOrigin,exact,extractVersion,reviewVersion,services,timeoutMs,validFinding,validRewrite,
+import {promptVersion,desktopEvidenceEndpoint,desktopEvidenceOrigin,exact,extractLakeVersion,extractVersion,reviewVersion,services,timeoutMs,validFinding,validRewrite,
   type AIRequest,type EvidenceText,type ExtractedClaims,type Finding} from '../server/ai-evidence.ts'
 import {validExtractedClaims,type StructuredClaim} from '../server/claim-analysis.ts'
+import {inspectLakeExtractedClaims,type LakeExtractedClaim} from '../server/lake-claim-schema.ts'
 import type {AgentReply} from './ecology-types.ts'
 import {forestAnswerFacts} from '../server/brief-facts.ts'
 
 import {
-  activeUrl,aiConfigured,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,reviewProgress,AICallError,
+  activeUrl,aiClaimParserDefaultFlag,aiConfigured,claimParserTimeoutMs,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,reviewProgress,AICallError,
   type FailureKind,type HttpRequestRecord,type ReviewAttemptStage
 } from './ai-config.ts'
 export {
-  aiConfigured,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,reviewProgress,AICallError,
+  aiClaimParserDefaultFlag,aiConfigured,claimParserTimeoutMs,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,reviewProgress,AICallError,
   type FailureKind,type HttpRequestRecord,type ReviewAttemptStage
 }
 const cachePrefix='jinsha-claim-ai-v4:'
@@ -87,7 +88,7 @@ function classifyFailure(status:number|null,errorCode?:string,aborted?:boolean,c
   return 'upstream'
 }
 
-async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpRequestRecord)=>void){
+async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpRequestRecord)=>void,customDeadlineMs?:number){
   const endpointUrl=activeUrl()
   input={...input,includeUsage:true,protocol:3}
   if(!validRequest(input))throw new AICallError('内容含隐私、缺少证据或超出发送范围',null,[],'validation')
@@ -100,7 +101,7 @@ async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpR
       throw new AICallError('代理地址无效',null,[],'connection')
     }
   }
-  const deadlineMs=reviewTimeoutMs
+  const deadlineMs=customDeadlineMs??reviewTimeoutMs
   const stop=AbortSignal.any([signal,AbortSignal.timeout(deadlineMs)])
   const httpRequests:HttpRequestRecord[]=[]
   const traceId=makeTraceId()
@@ -423,4 +424,68 @@ export async function reviewLanguage(sentence:string,evidence:EvidenceText[],sig
 export async function composeBriefs(evidence:EvidenceText[],signal:AbortSignal){
   const r=await generate({task:'compose-briefs',model:reviewModel,evidence},signal)
   return {...r,result:r.result as DraftPlan}
+}
+
+const lakeClaimCache=new Map<string,{claims:LakeExtractedClaim[];dropped:{index:number;reason:string}[];used:string;tokens:number|null;traceId:string;elapsedMs:number;cachedAt:string}>()
+
+function hashSentenceKey(text:string){
+  let h=0x811c9dc5
+  for(let i=0;i<text.length;i++){
+    h^=text.charCodeAt(i)
+    h=Math.imul(h,0x01000193)>>>0
+  }
+  return h.toString(16).padStart(8,'0')+'_'+text.length
+}
+
+export async function extractLakeClaimsRaw(
+  sentence:string,
+  signal:AbortSignal,
+  allowedCells?:Set<string>,
+  modelOverride?:string
+){
+  const targetModel=modelOverride&&services.includes(modelOverride as typeof services[number])?modelOverride:reviewModel
+  const cacheKey=JSON.stringify([targetModel,extractLakeVersion,hashSentenceKey(sentence),sentence])
+  const cached=lakeClaimCache.get(cacheKey)
+  if(cached){
+    return {
+      claims:cached.claims,
+      dropped:cached.dropped,
+      used:cached.used,
+      tokens:cached.tokens,
+      httpStatus:200,
+      httpRequests:[] as HttpRequestRecord[],
+      traceId:cached.traceId,
+      elapsedMs:0,
+      fromCache:true,
+    }
+  }
+  const start=performance.now()
+  const r=await generate({task:'extract-lake-claims',model:targetModel,sentence},signal,undefined,claimParserTimeoutMs)
+  const elapsedMs=Math.round(performance.now()-start)
+  const rawList=(r.result as {claims?:unknown})?.claims
+  const inspected=inspectLakeExtractedClaims(rawList,sentence,allowedCells)
+  if(inspected.schemaError||!inspected.valid.length){
+    throw new AICallError('模型结构化解析未通过合法性与不造数校验',r.httpStatus,r.httpRequests,'validation')
+  }
+  if(lakeClaimCache.size>=64)lakeClaimCache.delete(lakeClaimCache.keys().next().value!)
+  lakeClaimCache.set(cacheKey,{
+    claims:inspected.valid,
+    dropped:inspected.dropped,
+    used:r.used,
+    tokens:r.tokens,
+    traceId:r.traceId,
+    elapsedMs,
+    cachedAt:new Date().toISOString(),
+  })
+  return {
+    claims:inspected.valid,
+    dropped:inspected.dropped,
+    used:r.used,
+    tokens:r.tokens,
+    httpStatus:r.httpStatus,
+    httpRequests:r.httpRequests,
+    traceId:r.traceId,
+    elapsedMs,
+    fromCache:false,
+  }
 }
