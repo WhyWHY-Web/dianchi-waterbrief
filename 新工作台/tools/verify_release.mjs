@@ -85,8 +85,17 @@ assert.ok(dianchiTargetLine, `远端 dianchi 缺少 tag ${values.tag}`)
 const dianchiTagSha = dianchiTargetLine.split(/\s+/)[0]
 assert.equal(dianchiTagSha, headSha, `远端 dianchi tag ${values.tag} (${dianchiTagSha}) 与 HEAD (${headSha}) 不一致`)
 
-const giteeMain = run('git', ['ls-remote', 'gitee', 'refs/heads/main']).split(/\s+/)[0]
-assert.equal(giteeMain, headSha, `远端 gitee main (${giteeMain}) 与 HEAD (${headSha}) 不一致`)
+const giteeTagOut = run('git', ['ls-remote', '--tags', 'gitee', `refs/tags/${values.tag}^{}`, `refs/tags/${values.tag}`])
+const giteeTagLines = giteeTagOut.split(/\r?\n/).filter(Boolean)
+const giteeTargetLine = giteeTagLines.find((l) => l.includes('^{}')) || giteeTagLines[0]
+assert.ok(giteeTargetLine, `远端 gitee 缺少 tag ${values.tag}`)
+const giteeTagSha = giteeTargetLine.split(/\s+/)[0]
+assert.equal(giteeTagSha, headSha, `远端 gitee tag ${values.tag} (${giteeTagSha}) 与 HEAD (${headSha}) 不一致`)
+
+run('git', ['fetch', 'gitee', 'main'])
+const giteeTree = run('git', ['rev-parse', 'FETCH_HEAD^{tree}'])
+const workbenchTree = run('git', ['rev-parse', 'HEAD:新工作台'])
+assert.equal(giteeTree, workbenchTree, `远端 gitee main 目录树 (${giteeTree}) 与 HEAD:新工作台 (${workbenchTree}) 不一致`)
 
 // 3. Offline ZIP manifests parity
 const summary = {
@@ -94,7 +103,8 @@ const summary = {
   tag: values.tag,
   headSha,
   dianchiTagSha,
-  giteeMain,
+  giteeTagSha,
+  giteeTree,
 }
 
 if (values['web-zip']) {
