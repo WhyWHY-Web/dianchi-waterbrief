@@ -195,12 +195,33 @@ export function missingSummary({snapshot,checklist}:BriefLock){
   return all+(checklist.length?'其中 '+checklist.length+' 个未定林格的 '+tasks+' 个缺测位置列入优先补查。':'')
 }
 
+export type DriftCheckItem={id:string;label:string;ok:boolean;detail:string}
+export function auditEditionsDrift(lock:BriefLock,plan:DraftPlan):{passed:boolean;checks:DriftCheckItem[]}{
+  const rendered=renderEditions(lock,plan)
+  const validIds=new Set(lock.sources.map(s=>s.id))
+  const allRows=[...rendered.office,...rendered.science,...rendered.public]
+  const allText=allRows.map(r=>r.text).join('\n')
+  const sourceBound=allRows.length>0&&allRows.every(r=>validIds.has(r.id))
+  const noConflation=!/营养状态.*(?:就是|等于|等同于).*(?:水华等级|水质达标)|(?:水华消退|表面变绿|看不见水华).*(?:证明|说明|等于).*水质已?(?:达标|优良)/.test(allText)
+  const zonePreserved=/草海/.test(lock.snapshot.name)||/草海与外海/.test(allText)||/锁定的?\s*\d+\s*格|这片区域|局部/.test(allText)
+  const missingNotZero=!/缺测.*(?:按\s*0|填\s*0|视为无水华|记为\s*0)/.test(allText)
+  const checks:DriftCheckItem[]=[
+    {id:'source_bound',label:'证据编号全绑定',ok:sourceBound,detail:sourceBound?`全部 ${allRows.length} 句均绑定合法 E 编号`:'存在未绑定来源的悬空句'},
+    {id:'no_trophic_bloom_conflation',label:'不混淆营养状态/表层信号与水质达标',ok:noConflation,detail:noConflation?'未将营养状态或表层信号偷换为水华等级或国考达标':'检测到跨指标混淆改写'},
+    {id:'zone_boundary_preserved',label:'保留草海/外海与局部空间边界',ok:zonePreserved,detail:zonePreserved?'三稿均保留空间边界与锁定格网口径':'空间范围界限不明确'},
+    {id:'missing_not_zero',label:'缺测留空不填零',ok:missingNotZero,detail:missingNotZero?'三稿均遵守缺测不填零原则':'检测到缺测填零表述'},
+  ]
+  return {passed:checks.every(c=>c.ok),checks}
+}
+
 export function editionText(lock:BriefLock,plan:DraftPlan,digest:string,model:string,only?:Audience){
   const rendered=renderEditions(lock,plan)
+  const audit=auditEditionsDrift(lock,plan)
   const {snapshot,sources,checklist}=lock
   return ['# '+snapshot.name+' · 待审草稿',model+' · '+(model==='本地编排'?'按观测套用本地句式':'部分AI生成，模型在有据句式中选择与排序')+'，须人工复核。',missingSummary(lock),
     ...audiences.filter(k=>!only||k===only).flatMap(a=>['## '+editionNames[a],...rendered[a].map(s=>s.text+' ['+s.id+']'),
       ...(a==='office'&&checklist.length?['### 补查清单',...checklist.map(t=>'- '+t.cell+' · '+t.missing.map(m=>'第 '+m.step+' 期（'+m.start+' 至 '+m.end+'）').join('、')+' ['+sources.find(s=>s.title==='待补查林格'||s.title==='巡湖补查')!.id+']')]:[])]),
+    '## 签发前一致性质检（'+audit.checks.filter(c=>c.ok).length+'/'+audit.checks.length+'）',...audit.checks.map(c=>`- [${c.ok?'通过':'告警'}] ${c.label}：${c.detail}`),
     '## 引用依据',...sources.map(s=>'['+s.id+'] '+s.title+' · '+s.source),
     '试验 '+snapshot.runId,'资料版本 '+snapshot.spec.version,'SHA-256（证据快照） '+digest].join('\n\n')
 }

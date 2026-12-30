@@ -1,12 +1,18 @@
+export type LakeZoneGrades = { 全湖: string; 草海: string; 外海: string }
+
 export type LakeMonthlyReport = {
   month: string
   publishedAt: string
   sourceUrl: string
   conditions: { 草海: string; 外海: string; 全湖: string }
   trophic: string
+  trophicByZone?: LakeZoneGrades
+  tnRating?: { 草海?: string; 外海?: string; 全湖?: string; omittedInSection?: boolean }
+  pages?: { code: string; print: string; pdf: string; section: string }
+  notes?: string
 }
 
-// Mirrors 新工作台/data/dianchi-water-quality.json lakeReports (24 MEE official monthly PDFs, 2020-2025).
+// Mirrors 新工作台/data/dianchi-water-quality.json lakeReports (26 MEE official monthly PDFs, 2020-2026).
 export const MEE_LAKE_REPORTS: readonly LakeMonthlyReport[] = [
   { month: '2020-01', publishedAt: '2020-03-24', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202002/P020200324430824314845.pdf', conditions: { 草海: '良好', 外海: '轻度污染', 全湖: '轻度污染' }, trophic: '轻度富营养' },
   { month: '2020-04', publishedAt: '2020-05-26', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202005/P020200526318752263488.pdf', conditions: { 草海: '轻度污染', 外海: '重度污染', 全湖: '中度污染' }, trophic: '中度富营养' },
@@ -28,12 +34,64 @@ export const MEE_LAKE_REPORTS: readonly LakeMonthlyReport[] = [
   { month: '2024-04', publishedAt: '2024-05-21', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202405/W020240521411248690563.pdf', conditions: { 草海: '轻度污染', 外海: '中度污染', 全湖: '轻度污染' }, trophic: '中度富营养' },
   { month: '2024-07', publishedAt: '2024-08-23', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202408/W020240823816507138944.pdf', conditions: { 草海: '轻度污染', 外海: '中度污染', 全湖: '中度污染' }, trophic: '中度富营养' },
   { month: '2024-10', publishedAt: '2024-11-22', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202411/W020241122862690190858.pdf', conditions: { 草海: '轻度污染', 外海: '轻度污染', 全湖: '轻度污染' }, trophic: '中度富营养' },
-  { month: '2025-01', publishedAt: '2025-02-25', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202502/W020250225574855032854.pdf', conditions: { 草海: '良好', 外海: '轻度污染', 全湖: '轻度污染' }, trophic: '轻度富营养' },
+  {
+    month: '2025-01',
+    publishedAt: '2025-02-25',
+    sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202502/W020250225574855032854.pdf',
+    conditions: { 草海: '良好', 外海: '轻度污染', 全湖: '轻度污染' },
+    trophic: '轻度富营养',
+    trophicByZone: { 全湖: '轻度富营养', 草海: '轻度富营养', 外海: '轻度富营养' },
+    tnRating: { 草海: '劣Ⅴ类' },
+    pages: { code: 'G05', print: '正文第 27 页', pdf: 'PDF 第 29 页', section: '§3.1–3.2' },
+    notes: '草海水质良好与轻度富营养同时成立；草海总氮单评为劣Ⅴ类。',
+  },
   { month: '2025-04', publishedAt: '2025-05-30', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202505/W020250530361137722586.pdf', conditions: { 草海: '轻度污染', 外海: '轻度污染', 全湖: '轻度污染' }, trophic: '轻度富营养' },
   { month: '2025-07', publishedAt: '2025-08-29', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202508/W020250829441171814376.pdf', conditions: { 草海: '轻度污染', 外海: '中度污染', 全湖: '轻度污染' }, trophic: '中度富营养' },
-  { month: '2025-10', publishedAt: '2025-11-28', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202511/W020251128613740373682.pdf', conditions: { 草海: '良好', 外海: '轻度污染', 全湖: '轻度污染' }, trophic: '轻度富营养' },
+  {
+    month: '2025-10',
+    publishedAt: '2025-11-28',
+    sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202511/W020251128613740373682.pdf',
+    conditions: { 草海: '良好', 外海: '轻度污染', 全湖: '轻度污染' },
+    trophic: '轻度富营养（草海中度富营养）',
+    trophicByZone: { 全湖: '轻度富营养', 草海: '中度富营养', 外海: '轻度富营养' },
+    pages: { code: 'G06', print: '正文第 27 页', pdf: 'PDF 第 29 页', section: '§3.1–3.2' },
+    notes: '全湖与外海为轻度富营养，草海为中度富营养；环湖河流仅定性描述，无大观河入湖口总磷数值。',
+  },
+  {
+    month: '2026-08',
+    publishedAt: '2026-09-25',
+    sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/',
+    conditions: { 草海: '轻度污染', 外海: '轻度污染', 全湖: '轻度污染' },
+    trophic: '中度富营养（草海轻度富营养）',
+    trophicByZone: { 全湖: '中度富营养', 草海: '轻度富营养', 外海: '中度富营养' },
+    pages: { code: 'G07', print: '正文第 14–15 页（跨页）', pdf: 'PDF 第 16–17 页', section: '§3.1–3.2' },
+    notes: '全湖、草海、外海水质均为轻度污染；营养状态全湖/外海为中度富营养，草海为轻度富营养。',
+  },
+  {
+    month: '2026-10',
+    publishedAt: '2026-11-25',
+    sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/',
+    conditions: { 草海: '轻度污染', 外海: '中度污染', 全湖: '中度污染' },
+    trophic: '中度富营养',
+    trophicByZone: { 全湖: '中度富营养', 草海: '中度富营养', 外海: '中度富营养' },
+    tnRating: { omittedInSection: true },
+    pages: { code: 'G08', print: '正文第 14–15 页（跨页）', pdf: 'PDF 第 16–17 页', section: '§3.1–3.2' },
+    notes: '全湖与外海为中度污染，草海为轻度污染；§3.1 未单列总氮，记「本段未列」，严禁填零。',
+  },
 ]
 
 export function findLakeReport(month: string): LakeMonthlyReport | undefined {
   return MEE_LAKE_REPORTS.find((r) => r.month === month)
+}
+
+export function formatSixCellReport(r: LakeMonthlyReport): string {
+  const z = r.trophicByZone
+  const trophicText = z ? `全湖 ${z.全湖}、草海 ${z.草海}、外海 ${z.外海}` : r.trophic
+  const tnText = r.tnRating?.omittedInSection
+    ? '；§3.1 未单列总氮（本段未列，禁填零）'
+    : r.tnRating?.草海
+      ? `；草海总氮单评 ${r.tnRating.草海}`
+      : ''
+  const pageText = r.pages ? ` [${r.pages.code} ${r.pages.print} / ${r.pages.pdf} ${r.pages.section}]` : ''
+  return `${r.month} 六格月报：水质 全湖 ${r.conditions.全湖} / 草海 ${r.conditions.草海} / 外海 ${r.conditions.外海}；营养状态 ${trophicText}${tnText}${pageText}`
 }

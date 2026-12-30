@@ -1,14 +1,17 @@
-import {useEffect,useRef,useState} from 'react'
+import {lazy,Suspense,useEffect,useRef,useState} from 'react'
 import {Database,Download,ShieldCheck} from 'lucide-react'
 import {dependencies,version} from '../package.json'
 import {downloadText} from './assessment-export'
 import {isPublicBuild} from './public-mode'
 import type {Dashboard} from './data'
 import type {AssessmentReport} from './ecology-types'
+import type {Context} from './recovery-data.ts'
 import online from './data/llm-eval-report.json'
 import editorial from './data/editorial-eval.json'
 import holdout from './data/editorial-holdout-eval.json'
 import './compliance.css'
+
+const HandbookBench=lazy(()=>import('./HandbookBench.tsx'))
 
 const dataSources=[
   ['表层水华格网（FAI）','草海与外海北岸 250 m · 281 格 × 132 月（2015–2025）','Sentinel-2 L2A + SCL 云掩膜；有效 17,996 / 缺测 19,096，仅作光学高值筛查'],
@@ -41,9 +44,9 @@ function Trials(){
   </details>
 }
 
-export default function ComplianceCenter({onModels,showEvaluation}:{
+export default function ComplianceCenter({onModels,showEvaluation,cx}:{
   showEvaluation?:boolean
-  data?:Dashboard|null;report?:AssessmentReport|null;onModels:()=>void
+  data?:Dashboard|null;report?:AssessmentReport|null;onModels:()=>void;cx?:Context|null
 }){
   const evaluation=useRef<HTMLHeadingElement>(null)
   useEffect(()=>{if(showEvaluation)evaluation.current?.scrollIntoView({block:'start'})},[showEvaluation])
@@ -133,5 +136,9 @@ export default function ComplianceCenter({onModels,showEvaluation}:{
         <small style={{margin:0}}>部分内容由 AI 在证据白名单约束下辅助审读与生成，最终结论均须人工复核后签发。</small>
       </div>
     </article>
+
+    <Suspense fallback={<article className="sheet-card"><p>正在加载 64 项权威证据库与 32 题基准评测台…</p></article>}>
+      <HandbookBench cx={cx}/>
+    </Suspense>
   </div>
 }

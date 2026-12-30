@@ -35,12 +35,24 @@ export function FieldDataPanel({map,stations=[]}:{map?:MapConfig;stations?:Stati
     window.addEventListener('jinsha-workspace-change',changed)
     return ()=>window.removeEventListener('jinsha-workspace-change',changed)
   },[])
-  const [manual,setManual]=useState({kind:'sensor',recordId:'DC-03',name:'盘龙江入湖河口公园',observedAt:'',lon:'102.681',lat:'24.965',bounds:'',variable:'tp',value:'',source:''})
+  const [manual,setManual]=useState({kind:'sensor',recordId:'DC-03',name:'盘龙江入湖河口公园',observedAt:'',lon:'102.681',lat:'24.965',bounds:'',variable:'tp',value:'',source:'',measurementStatus:'measured',detectionLimit:''})
+  const [fluxConc,setFluxConc]=useState('')
+  const [fluxFlow,setFluxFlow]=useState('')
+  const [cardSite,setCardSite]=useState('DC-03 盘龙江入湖河口公园')
+  const [cardDoubt,setCardDoubt]=useState('高值后缺测 / 近岸水生植被混杂核查')
+  const [cardSentenceId,setCardSentenceId]=useState('T03 / 第 2 句')
+  const [cardSatLag,setCardSatLag]=useState('同期 ±2 小时内')
+  const [cardAppearance,setCardAppearance]=useState('岸边可见风驱聚集浮沫，外海清澈')
+  const [cardBearing,setCardBearing]=useState('朝南 180°，岸线 200 m 范围')
+  const [cardOutcome,setCardOutcome]=useState<'已取证待复核'|'未到达'|'无法判断'|'证据不齐'>('已取证待复核')
+  const [cardNote,setCardNote]=useState('')
   const variables:Record<string,{label:string;unit:string}>={
     tp:{label:'总磷 TP',unit:'mg/L'},
     nh3_n:{label:'氨氮 NH3-N',unit:'mg/L'},
     chl_a:{label:'叶绿素 a',unit:'μg/L'},
     cod_mn:{label:'高锰酸盐指数 CODMn',unit:'mg/L'},
+    cod:{label:'化学需氧量 COD（与 CODMn 区分）',unit:'mg/L'},
+    bod5:{label:'五日生化需氧量 BOD5',unit:'mg/L'},
     secchi:{label:'透明度 SD',unit:'m'},
     do:{label:'溶解氧 DO',unit:'mg/L'},
     temperature:{label:'水温 / 气温',unit:'°C'},
@@ -88,9 +100,9 @@ export function FieldDataPanel({map,stations=[]}:{map?:MapConfig;stations?:Stati
     event.preventDefault()
     const quote=(value:string)=>'"'+value.replaceAll('"','""')+'"'
     const bounds=manual.bounds.split(',').map(value=>value.trim())
-    const fields=[manual.kind,manual.recordId,manual.name,manual.observedAt,manual.kind==='sensor'?manual.lon:'',manual.kind==='sensor'?manual.lat:'',...Array.from({length:4},(_,index)=>manual.kind==='uav'?bounds[index] ?? '':''),manual.variable,manual.value,variables[manual.variable].unit,manual.source]
+    const fields=[manual.kind,manual.recordId,manual.name,manual.observedAt,manual.kind==='sensor'?manual.lon:'',manual.kind==='sensor'?manual.lat:'',...Array.from({length:4},(_,index)=>manual.kind==='uav'?bounds[index] ?? '':''),manual.variable,manual.value,variables[manual.variable].unit,manual.source,manual.measurementStatus,manual.detectionLimit]
     if(fields.some(value=>/[\r\n]/.test(value))){setError('单条记录不支持换行内容');return}
-    const content='kind,record_id,object_name,observed_at,lon,lat,west,south,east,north,variable,value,unit,source\r\n'+fields.map(quote).join(',')
+    const content='kind,record_id,object_name,observed_at,lon,lat,west,south,east,north,variable,value,unit,source,measurement_status,detection_limit\r\n'+fields.map(quote).join(',')
     setPreview(null);setCsv(content);await send(false,content)
   }
   return <section className="sheet-card connection-workspace" aria-label="现场设备与无人机真实资料导入"><div className="management-section-title"><h3>环湖实地核查</h3><span>五处公开点位 · 空白模板</span></div>
@@ -105,8 +117,38 @@ export function FieldDataPanel({map,stations=[]}:{map?:MapConfig;stations?:Stati
     </fieldset>
     <div className="connection-form"><button type="button" onClick={()=>downloadText('滇池-现场资料模板.csv','\uFEFFkind,record_id,object_name,observed_at,lon,lat,west,south,east,north,variable,value,unit,source\r\n','text/csv;charset=utf-8')}><Download size={16}/>下载空白 CSV 模板</button>
       <button type="button" aria-expanded={manualOpen} onClick={()=>setManualOpen(!manualOpen)}>手动添加一条水质/实测记录</button><label className="button-label"><Upload size={16}/>读取真实 CSV<input aria-label="读取现场资料 CSV" type="file" accept=".csv,text/csv" onChange={event=>{void file(event.target.files?.[0]);event.target.value=''}}/></label><button type="button" disabled={!csv || busy} onClick={()=>void send(false)}>预览导入</button></div>
-    {manualOpen && <form className="manual-field-form" onSubmit={event=>void previewManual(event)}><fieldset disabled={busy}><legend>指定点位或区域 · 原值与来源完整保留</legend><label>空间支持<select value={manual.kind} onChange={event=>updateManual({kind:event.target.value})}><option value="sensor">点位 / 传感器或断面实测</option><option value="uav">区域 / 无人机统计</option></select></label><label>滇池公开点位（自动填经纬度）<select value={sites.some(s=>s.id===manual.recordId)?manual.recordId:''} onChange={event=>{const site=sites.find(row=>row.id===event.target.value);if(site)updateManual({recordId:site.id,name:site.name,lon:site.lon,lat:site.lat})}}><option value="">手动填写位置</option>{sites.map(site=><option key={site.id} value={site.id}>{site.id} · {site.name}</option>)}</select></label><label>记录号<input required maxLength={100} value={manual.recordId} onChange={event=>updateManual({recordId:event.target.value})}/></label><label>对象名称<input required maxLength={80} value={manual.name} onChange={event=>updateManual({name:event.target.value})}/></label><label>观测时间（带时区 ISO）<input required placeholder="2025-12-01T10:00:00+08:00" value={manual.observedAt} onChange={event=>updateManual({observedAt:event.target.value})}/></label><button type="button" onClick={()=>updateManual({observedAt:'2025-12-01T10:00:00+08:00'})}>填入示例时间</button>{manual.kind==='sensor'?<><label>经度 °E<input type="number" min={-180} max={180} step="any" required value={manual.lon} onChange={event=>updateManual({lon:event.target.value})}/></label><label>纬度 °N<input type="number" min={-85} max={85} step="any" required value={manual.lat} onChange={event=>updateManual({lat:event.target.value})}/></label></>:<label>区域范围（西,南,东,北）<input required placeholder="102.62,24.94,102.70,25.01" value={manual.bounds} onChange={event=>updateManual({bounds:event.target.value})}/></label>}<label>变量<select aria-label="实测变量" value={manual.variable} onChange={event=>updateManual({variable:event.target.value})}>{Object.entries(variables).map(([id,row])=><option key={id} value={id}>{row.label} · {row.unit}</option>)}</select></label><label>数值（{variables[manual.variable].unit}，缺测留空）<input type="number" step="any" value={manual.value} onChange={event=>updateManual({value:event.target.value})}/></label><label>真实资料来源<input required minLength={2} maxLength={250} placeholder="如：盘龙江断面 2025-12 手工实验室检测" value={manual.source} onChange={event=>updateManual({source:event.target.value})}/></label><button type="submit">校验并预览这条记录</button></fieldset></form>}
-    <p className="management-footnote">支持总磷 `tp`(mg/L)、氨氮 `nh3_n`(mg/L)、叶绿素 a `chl_a`(μg/L)、高锰酸盐 `cod_mn`(mg/L)、透明度 `secchi`(m)、溶解氧 `do`(mg/L)、水温/水位及岸带 `ndvi`。缺测 `value` 留空，每批最多 200 行 / 12 KB。</p>
+    {manualOpen && <form className="manual-field-form" onSubmit={event=>void previewManual(event)}><fieldset disabled={busy}><legend>指定点位或区域 · 原值与来源完整保留</legend><label>空间支持<select value={manual.kind} onChange={event=>updateManual({kind:event.target.value})}><option value="sensor">点位 / 传感器或断面实测</option><option value="uav">区域 / 无人机统计</option></select></label><label>滇池公开点位（自动填经纬度）<select value={sites.some(s=>s.id===manual.recordId)?manual.recordId:''} onChange={event=>{const site=sites.find(row=>row.id===event.target.value);if(site)updateManual({recordId:site.id,name:site.name,lon:site.lon,lat:site.lat})}}><option value="">手动填写位置</option>{sites.map(site=><option key={site.id} value={site.id}>{site.id} · {site.name}</option>)}</select></label><label>记录号<input required maxLength={100} value={manual.recordId} onChange={event=>updateManual({recordId:event.target.value})}/></label><label>对象名称<input required maxLength={80} value={manual.name} onChange={event=>updateManual({recordId:manual.recordId,name:event.target.value})}/></label><label>观测时间（带时区 ISO）<input required placeholder="2025-12-01T10:00:00+08:00" value={manual.observedAt} onChange={event=>updateManual({observedAt:event.target.value})}/></label><button type="button" onClick={()=>updateManual({observedAt:'2025-12-01T10:00:00+08:00'})}>填入示例时间</button>{manual.kind==='sensor'?<><label>经度 °E<input type="number" min={-180} max={180} step="any" required value={manual.lon} onChange={event=>updateManual({lon:event.target.value})}/></label><label>纬度 °N<input type="number" min={-85} max={85} step="any" required value={manual.lat} onChange={event=>updateManual({lat:event.target.value})}/></label></>:<label>区域范围（西,南,东,北）<input required placeholder="102.62,24.94,102.70,25.01" value={manual.bounds} onChange={event=>updateManual({bounds:event.target.value})}/></label>}<label>变量<select aria-label="实测变量" value={manual.variable} onChange={event=>updateManual({variable:event.target.value})}>{Object.entries(variables).map(([id,row])=><option key={id} value={id}>{row.label} · {row.unit}</option>)}</select></label><label>质量状态（防缺测填零）<select aria-label="实测质量状态" value={manual.measurementStatus} onChange={event=>updateManual({measurementStatus:event.target.value,value:event.target.value==='measured'||event.target.value==='pending_review'?manual.value:''})}><option value="measured">正常实测 (measured)</option><option value="unmeasured">未测 (unmeasured · 禁填零)</option><option value="below_dl">低于检出限 (below_dl · 填检出限)</option><option value="invalid">无效 (invalid · 留空)</option><option value="pending_review">待复核 (pending_review)</option></select></label>{manual.measurementStatus==='below_dl'&&<label>检出限 ({variables[manual.variable].unit})<input type="number" min="0" step="any" required placeholder="如 0.01" value={manual.detectionLimit} onChange={event=>updateManual({detectionLimit:event.target.value})}/></label>}<label>数值（{variables[manual.variable].unit}，缺测/未测/低于检出限留空）<input type="number" step="any" value={manual.value} disabled={manual.measurementStatus==='unmeasured'||manual.measurementStatus==='invalid'||manual.measurementStatus==='below_dl'} onChange={event=>updateManual({value:event.target.value})}/></label><label>真实资料来源<input required minLength={2} maxLength={250} placeholder="如：盘龙江断面 2025-12 手工实验室检测" value={manual.source} onChange={event=>updateManual({source:event.target.value})}/></label><button type="submit">校验并预览这条记录</button></fieldset></form>}
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))',gap:12,marginTop:12}}>
+      <section aria-label="入湖负荷口径核验器" style={{padding:'10px 12px',border:'1px solid var(--ui-edge)',borderRadius:10,background:'var(--ui-soft)',display:'grid',gap:6}}>
+        <strong>入湖负荷口径核验器（浓度 × 流量 = 负荷 · D17/T27）</strong>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+          <label>总磷/指标浓度 (mg/L)<input type="number" min="0" step="any" placeholder="如 0.08" value={fluxConc} onChange={e=>setFluxConc(e.target.value)}/></label>
+          <label>同期入湖流量 (m³/s)<input type="number" min="0" step="any" placeholder="留空检验拦截" value={fluxFlow} onChange={e=>setFluxFlow(e.target.value)}/></label>
+        </div>
+        {(()=>{const c=Number(fluxConc),q=Number(fluxFlow);if(!fluxConc.trim())return <small>输入浓度与同期流量以核算通量；若仅知浓度，系统禁止推断负荷最大。</small>;if(!fluxFlow.trim()||!Number.isFinite(q)||q<=0)return <p className="claim-issue" role="status">缺同期入湖流量（m³/s），禁止由总磷浓度最高直接推出入湖磷负荷最大。</p>;if(!Number.isFinite(c)||c<0)return <small>请输入合法非负浓度值。</small>;const dailyKg=c*q*86.4,monthlyTon=dailyKg*30/1000;return <p role="status">日通量 <strong>{dailyKg.toFixed(2)} kg/d</strong> · 30 日估算负荷 <strong>{monthlyTon.toFixed(3)} 吨</strong>（仍须对齐同河段时序积分）。</p>})()}
+      </section>
+      <section aria-label="疑点驱动现场核查卡" style={{padding:'10px 12px',border:'1px solid var(--ui-edge)',borderRadius:10,background:'var(--ui-soft)',display:'grid',gap:6}}>
+        <strong>疑点驱动现场核查卡（诚实外业结果记录 · 手册 p.16）</strong>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+          <label>点位编号与名称<select value={cardSite} onChange={e=>setCardSite(e.target.value)}>{sites.map(s=><option key={s.id} value={`${s.id} ${s.name}`}>{s.id} {s.name}</option>)}</select></label>
+          <label>关联疑点句号<input placeholder="如 T03 / 第 2 句" value={cardSentenceId} onChange={e=>setCardSentenceId(e.target.value)}/></label>
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+          <label>疑点类型<input value={cardDoubt} onChange={e=>setCardDoubt(e.target.value)}/></label>
+          <label>卫星过境时差<input placeholder="如 +2.5 小时" value={cardSatLag} onChange={e=>setCardSatLag(e.target.value)}/></label>
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+          <label>现场表征<input placeholder="如：水华油膜/岸带挺水植被" value={cardAppearance} onChange={e=>setCardAppearance(e.target.value)}/></label>
+          <label>拍摄朝向与可见范围<input placeholder="如：向南 180°，约 200 m" value={cardBearing} onChange={e=>setCardBearing(e.target.value)}/></label>
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+          <label>外业结论<select aria-label="外业诚实结果" value={cardOutcome} onChange={e=>setCardOutcome(e.target.value as typeof cardOutcome)}><option value="已取证待复核">已取证待复核</option><option value="未到达">未到达</option><option value="无法判断">无法判断</option><option value="证据不齐">证据不齐</option></select></label>
+          <label>现场说明<input placeholder="如：风驱聚集/植被遮挡说明" value={cardNote} onChange={e=>setCardNote(e.target.value)}/></label>
+        </div>
+        <button type="button" onClick={()=>downloadText('滇池疑点现场核查卡.md',[`# 滇池疑点驱动现场核查卡`,`- 点位：${cardSite}`,`- 关联疑点句号：${cardSentenceId||'待填'}`,`- 疑点类型：${cardDoubt}`,`- 卫星过境时差：${cardSatLag||'未记录'}`,`- 现场表征：${cardAppearance||'未记录'}`,`- 拍摄朝向与可见范围：${cardBearing||'未记录'}`,`- 核查结果：**${cardOutcome}**`,`- 记录时间：${new Date().toLocaleString('zh-CN')}`,`- 现场说明：${cardNote||'未填写（不得补造现场事实）'}`].join('\n'),'text/markdown;charset=utf-8')}><Download size={14}/>下载现场核查卡 (.md)</button>
+      </section>
+    </div>
+    <p className="management-footnote">同名指标分别保留：COD (`cod`) / 高锰酸盐指数 (`cod_mn`) / 五日生化需氧量 (`bod5`) 禁止混填。还支持总磷 `tp`、氨氮 `nh3_n`、叶绿素 a `chl_a`、透明度 `secchi`、溶解氧 `do`、水温/水位及岸带 `ndvi`。低于检出限用 `below_dl` + `detection_limit`（数值留空）；每批最多 200 行 / 12 KB。</p>
     {error && <p className="research-notice" role="status">{error}</p>}
     {preview && <div className="field-preview">
       <p>可新增 {preview.records.length} 条 · 已有重复 {preview.duplicates} 条</p>
@@ -117,10 +159,13 @@ export function FieldDataPanel({map,stations=[]}:{map?:MapConfig;stations?:Stati
         </button>)}
       </div>
       {shownErrors?.map(error=><p role="alert" key={error.line}>第 {error.line} 行 · {error.message}</p>)}
-      {Boolean(shownRecords?.length) && <div className="research-table"><table><thead><tr><th>对象 / 支持范围</th><th>观测时间</th><th>变量 / 数值</th><th>来源</th></tr></thead><tbody>{shownRecords?.map((row,index)=><tr key={index}>
-        <td><button type="button" aria-pressed={row===focused} onClick={()=>setFocused(row)}>{row.name}</button><small>{row.kind==='uav'?'无人机区域 · '+row.bbox?.join(','):'传感器点 · '+row.lon+','+row.lat}</small></td>
-        <td>{dateTime(row.observedAt)}</td><td>{row.variable} · {row.value ?? '缺测'} {row.unit}</td><td>{row.source}</td>
-      </tr>)}</tbody></table></div>}
+      {Boolean(shownRecords?.length) && <div className="research-table"><table><thead><tr><th>对象 / 支持范围</th><th>观测时间</th><th>变量 / 数值 / 单位 / 质量与限定词</th><th>来源</th></tr></thead><tbody>{shownRecords?.map((row,index)=>{
+        const qual=row.measurementStatus==='below_dl'?`< ${row.detectionLimit ?? '?'} ${row.unit} (低于检出限 · 禁填零)`:row.measurementStatus==='unmeasured'?'未测 (unmeasured · 禁填零)':row.measurementStatus==='invalid'?'无效 (invalid)':row.measurementStatus==='pending_review'?`${row.value ?? '缺测'} ${row.unit} (待复核)`:`${row.value ?? '缺测'} ${row.unit} (${row.measurementStatus==='measured'?'正常实测':'实测'})`
+        return <tr key={index}>
+          <td><button type="button" aria-pressed={row===focused} onClick={()=>setFocused(row)}>{row.name}</button><small>{row.kind==='uav'?'无人机区域 · '+row.bbox?.join(','):'传感器点 · '+row.lon+','+row.lat}</small></td>
+          <td>{dateTime(row.observedAt)}</td><td>{row.variable} · {qual}</td><td>{row.source}</td>
+        </tr>
+      })}</tbody></table></div>}
       {focused && focusPosition && map && <div className="field-map" aria-label="已通过坐标校验的位置"><Suspense fallback={<p>正在加载位置地图…</p>}>
         <TerrainMap key={[focused.recordId,focusPosition.lon,focusPosition.lat].join('|')} config={map} stations={[]} selected={null}
           scene="data" relief rivers border={false} expanded={false} entire={false} onSelect={()=>{}}

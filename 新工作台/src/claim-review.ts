@@ -2,6 +2,7 @@ import {outputProblem} from '../server/ai-response.ts'
 import {hasTrueCaution,lakeCaution,lakeLimits,lakeRisks,type LakeRisk} from '../server/claim-analysis.ts'
 import {hasLakeOutcomes,isDianchiRun,lakeSummary,lakeStatusNames,lakeStep,type LakeCell} from '../server/brief-facts.ts'
 import {findLakeReport} from './lake-reports.ts'
+import {matchHandbookSentence,type HandbookMatch} from './handbook-rules.ts'
 import {initialClaims,rulesOnly} from './claim-state.ts'
 export {demoDraft,initialClaims,rulesOnly} from './claim-state.ts'
 import {claimModel,claimPromptVersion,parseHints,splitDraft,structuredClaims,structuredScopes,validExtractedClaims,
@@ -14,7 +15,7 @@ import {priorEvidence} from './patrol/study.ts'
 
 export const decisions=['待审','保留原句','接受建议','修改','驳回','要求补证'] as const
 export type Decision=typeof decisions[number]
-type Verdict='支持'|'矛盾'|'证据不足'|'范围不明'
+export type Verdict='支持'|'矛盾'|'证据不足'|'范围不明'|'待核源'
 type Citation={id:string;cell:string;frame:number;value:number;valid:number}
 type Ruling={decision:Decision;reason:string;replacement:string;reviewer:string;decidedAt:string}
 export type ClaimRow=ReturnType<typeof splitDraft>[number]&Ruling&{
@@ -25,6 +26,7 @@ export type ClaimRow=ReturnType<typeof splitDraft>[number]&Ruling&{
   finding?:Finding
   external?:EvidenceText[]
   lakeRisks?:LakeRisk[]
+  handbook?:HandbookMatch
 }
 export type ClaimState={
   version:number;draft:string;reviewer:string;rows:ClaimRow[];meta:ClaimAnalysis;promptVersion:string
@@ -660,7 +662,12 @@ const lakeReasons:Record<LakeRisk,[StructuredClaimType,string]>={
   cause:['causal','同期观测缺少独立对照，不能作单一工程归因。'],
 }
 type Fragment=ReturnType<typeof splitDraft>[number]
-function lakeClaim(cx:Context,part:Fragment,priorCells:string[]):ClaimRow{
+function isPureHandbookContextPrefix(clause:string){
+  const t=clause.trim()
+  return /^(?:生态环境部)?\d{4}年\d{1,2}月(?:月报(?:显示|称|载明|指出)?|公开月报)?$/.test(t)||
+    /^(?:其中|此外|同时|另外|2026年\d{1,2}月(?:签发(?:预警)?时)?|2023年|按当前资料)$/.test(t)
+}
+function lakeClaim(cx:Context,part:Fragment,priorCells:string[],sentenceText='',partIdx=0,sentencePartsCount=1,handbookHit?:HandbookMatch|null):ClaimRow{
   const {info,visible}=cx,{frames,spec,totals}=info
   const raw=part.text.trim()
   const s=normalizeNaturalCounts(raw.normalize('NFKC'))
@@ -690,7 +697,7 @@ function lakeClaim(cx:Context,part:Fragment,priorCells:string[]):ClaimRow{
   const risks=lakeRisks(raw,visible.some(c=>c.status==='unknown'||c.level.includes(null)))
   const calibrated=hasLakeOutcomes(info,visible)
   const hasReturn=calibrated&&cells.some(c=>c.status==='recurrent')
-  function row(claim:StructuredClaimType,verdict:Verdict,reason='',suggestion='',targets=cells,indices?:number[]):ClaimRow{
+  function row(claim:StructuredClaimType,verdict:Verdict,reason='',suggestion='',targets=cells,indices?:number[],hb?:HandbookMatch):ClaimRow{
     const scope=codes.length?'cell':claim==='scope_included'?'event_included':claim==='scope_judged'?'event_judged':'declined_batch'
     const refs:Citation[]=[]
     for(const cell of targets){
@@ -709,11 +716,27 @@ function lakeClaim(cx:Context,part:Fragment,priorCells:string[]):ClaimRow{
     return {...part,...emptyRuling,kind:mapKind(claim),subject:codes.join('、')||info.name,
       period:period===null?'':'第 '+period+' 期',quantity:count,unit:count===null?'':'格',negated:caution,qualifier:'',
       verdict,gaps:reason?[reason]:[],suggestion,refs,lakeRisks:risks,
+      ...(hb?{handbook:hb}:{}),
       understanding:{quote:raw,scope,cells:codes,count,claim,negated:caution,period,source:'rule',...(/累计/.test(s)?{cumulative:true}:{})}}
   }
   const unknown=(reason:string)=>row('other','范围不明',reason,'',[])
   if(codes.length!==0&&codes.length!==cells.length)return unknown('格号不在已锁定的批次。')
   if(period!==null&&frame<0)return unknown('期次不在已锁定的随访窗口。')
+  const hb=handbookHit===undefined?matchHandbookSentence(sentenceText||raw):handbookHit
+  if(hb&&!codes.length){
+    const fallbackFrame=[frames.length-1]
+    if(hb.verdict==='支持'){
+      return row('boundary_caution','支持','',raw,cells,fallbackFrame,partIdx===0?hb:undefined)
+    }
+    if(sentencePartsCount>1&&isPureHandbookContextPrefix(raw)){
+      return row('boundary_caution','支持','',raw,cells,fallbackFrame)
+    }
+    const isPrimary=partIdx===0||(partIdx===1&&isPureHandbookContextPrefix(sentenceText.split(/[，,；;]/)[0]??''))
+    const claimType:StructuredClaimType=hb.verdict==='待核源'?'other':hb.verdict==='矛盾'?'unit_overclaim':'extent_overclaim'
+    const citeSummary=hb.citations.map(c=>`${c.code}（${c.label} · ${c.pageRef}）`).join('；')
+    const reasonText=`${hb.issue}${citeSummary?' 出处：'+citeSummary:''}`
+    return row(claimType,hb.verdict,reasonText,isPrimary?hb.suggestion:'',cells,fallbackFrame,hb)
+  }
   if(caution)return row('boundary_caution','支持','',raw)
   // Official MEE monthly water quality report check (e.g. 2025年10月滇池全湖水质优).
   if(!codes.length&&ymList.length===1&&/(?:水质|评价|等级|月报|污染|良好|达标)/.test(s)){
@@ -860,8 +883,18 @@ export function checkClaims(cx:Context,draft:string,meta:ClaimAnalysis=rulesOnly
   const parts=splitDraft(draft)
   if(isDianchiRun(cx.info)){
     const previous=new Map<number,string[]>()
+    const bySentence=new Map<number,Fragment[]>()
+    for(const part of parts){
+      const arr=bySentence.get(part.sentence)??[]
+      arr.push(part)
+      bySentence.set(part.sentence,arr)
+    }
     return parts.map(part=>{
-      const row=lakeClaim(cx,part,previous.get(part.sentence)??[])
+      const list=bySentence.get(part.sentence)??[part]
+      const fullSentence=draft.slice(list[0].start,list.at(-1)!.end)
+      const partIdx=list.indexOf(part)
+      const hb=matchHandbookSentence(fullSentence)
+      const row=lakeClaim(cx,part,previous.get(part.sentence)??[],fullSentence,partIdx,list.length,hb)
       if(row.understanding.cells.length)previous.set(part.sentence,row.understanding.cells)
       return row
     })
@@ -916,6 +949,14 @@ export function sentenceEvidence(cx:Context,parts:ClaimRow[],legacy=false):Evide
         facts.push(cell.id+' 第 '+step+' 期'+(value==null?'缺测':spec.index+' 为 '+value)+'。')
       }
       if(facts.length)records.push({id:'followup/'+cell.id,text:[...new Set(facts)].join('')})
+    }
+    for(const p of parts){
+      if(!p.handbook)continue
+      for(const c of p.handbook.citations){
+        if(!records.some(r=>r.id==='handbook/'+c.code)){
+          records.push({id:'handbook/'+c.code,text:`${c.code}（${c.label} · ${c.pageRef}）：${c.quote}`})
+        }
+      }
     }
     if(parts.every(p=>p.verdict==='支持'))records.push({id:'checked/original',text:parts.map(p=>p.text).join('，')+'。'})
     return records

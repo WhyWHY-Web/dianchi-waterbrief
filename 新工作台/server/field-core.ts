@@ -1,14 +1,18 @@
 import {csvRow} from './observation-csv.ts'
 import {inStudyYear,windowLabel} from './study-window.ts'
 import { WorkflowError } from './workflow-core.ts'
-import type { FieldRecord } from './field-types.ts'
+import type { FieldRecord, MeasurementStatus } from './field-types.ts'
 
 export const fieldColumns=['kind','record_id','object_name','observed_at','lon','lat','west','south','east','north','variable','value','unit','source']
+export const optionalFieldColumns=['measurement_status','detection_limit'] as const
+const validStatuses:readonly MeasurementStatus[]=['measured','unmeasured','below_dl','invalid','pending_review']
 const variables:Record<string,{unit:string;min:number;max:number}>={
   tp:{unit:'mg/L',min:0,max:20},
   nh3_n:{unit:'mg/L',min:0,max:50},
   chl_a:{unit:'μg/L',min:0,max:1000},
   cod_mn:{unit:'mg/L',min:0,max:100},
+  cod:{unit:'mg/L',min:0,max:500},
+  bod5:{unit:'mg/L',min:0,max:300},
   secchi:{unit:'m',min:0,max:20},
   do:{unit:'mg/L',min:0,max:30},
   temperature:{unit:'°C',min:-90,max:65},
@@ -54,7 +58,10 @@ export function fieldPreview(csv:unknown,state:FieldState={revision:0,imports:[]
   if(count<2 || count>201)throw new WorkflowError('CSV 需要 1–200 条记录')
   let columns:string[]
   try{columns=csvRow(lines[0])}catch(error){throw new WorkflowError((error as Error).message)}
-  if(columns.length!==fieldColumns.length || fieldColumns.some(key=>!columns.includes(key)))throw new WorkflowError('CSV 字段不完整，请使用下载的模板')
+  if(columns.length<fieldColumns.length || fieldColumns.some(key=>!columns.includes(key)) ||
+    new Set(columns).size!==columns.length ||
+    columns.some(key=>!fieldColumns.includes(key)&&!(optionalFieldColumns as readonly string[]).includes(key)))
+    throw new WorkflowError('CSV 字段不完整，请使用下载的模板')
   const existing=new Map(state.imports.flatMap(batch=>batch.records.map(row=>[identity(row),row] as const)))
   const records:FieldRecord[]=[],errors:{line:number;message:string;raw:string}[]=[];let duplicates=0
   for(let index=1;index<lines.length;index++) {
@@ -65,7 +72,7 @@ export function fieldPreview(csv:unknown,state:FieldState={revision:0,imports:[]
       if(!['sensor','uav'].includes(row.kind))throw new Error('kind 仅支持 sensor 或 uav')
       if(!row.record_id || row.record_id.length>100 || !row.object_name || row.object_name.length>80 || row.source.length<2 || row.source.length>250)throw new Error('必须填写记录号、对象名和真实来源')
       const timestamp=observedTimestamp(row.observed_at,now)
-      if(!spec || row.unit!==spec.unit)throw new Error('变量或单位不匹配：tp(mg/L)、nh3_n(mg/L)、chl_a(μg/L)、cod_mn(mg/L)、secchi(m)、do(mg/L)、temperature(°C)、precipitation(mm)、water_level(m)、ndvi(1)')
+      if(!spec || row.unit!==spec.unit)throw new Error('变量或单位不匹配：tp(mg/L)、nh3_n(mg/L)、chl_a(μg/L)、cod_mn(mg/L)、cod(mg/L)、bod5(mg/L)、secchi(m)、do(mg/L)、temperature(°C)、precipitation(mm)、water_level(m)、ndvi(1)')
       const value=row.value===''?null:Number(row.value)
       if(value!==null && (!Number.isFinite(value) || value<spec.min || value>spec.max))throw new Error('数值超出变量范围；缺测请留空，零值可正常导入')
       let lon:number|null=null,lat:number|null=null,bbox:number[]|null=null
@@ -76,7 +83,28 @@ export function fieldPreview(csv:unknown,state:FieldState={revision:0,imports:[]
         const fields=['west','south','east','north'];bbox=fields.map(key=>row[key]===''?NaN:Number(row[key]))
         if(bbox.some(value=>!Number.isFinite(value)) || bbox[0]< -180 || bbox[2]>180 || bbox[1]< -85 || bbox[3]>85 || bbox[0]>=bbox[2] || bbox[1]>=bbox[3])throw new Error('无人机区域记录必须提供真实 west、south、east、north，不能伪装成站点实测')
       }
-      const record:FieldRecord={kind:row.kind as FieldRecord['kind'],recordId:row.record_id,name:row.object_name,observedAt:new Date(timestamp).toISOString(),lon,lat,bbox,variable:row.variable,value,unit:row.unit,source:row.source,quality:'manual_pending_review'}
+      const rawStatus=row.measurement_status?.trim()
+      const rawDl=row.detection_limit?.trim()
+      let measurementStatus:MeasurementStatus|undefined
+      let detectionLimit:number|null|undefined
+      if(rawStatus){
+        if(!validStatuses.includes(rawStatus as MeasurementStatus))throw new Error('measurement_status 仅支持 measured、unmeasured、below_dl、invalid 或 pending_review')
+        measurementStatus=rawStatus as MeasurementStatus
+      }
+      if(rawDl){
+        const dl=Number(rawDl)
+        if(!Number.isFinite(dl)||dl<=0)throw new Error('检出限 detection_limit 必须为正数')
+        detectionLimit=dl
+      }
+      if((measurementStatus==='unmeasured'||measurementStatus==='invalid')&&value!==null){
+        throw new Error('未测或无效记录不能填写数值（禁止填零），请将 value 留空')
+      }
+      if(measurementStatus==='below_dl'){
+        if(value!==null)throw new Error('低于检出限记录请将 value 留空（禁止直接写成 0），并在 detection_limit 填写检出限')
+        if(detectionLimit===undefined||detectionLimit===null)throw new Error('低于检出限（below_dl）记录必须填写正数检出限 detection_limit')
+      }
+      const record:FieldRecord={kind:row.kind as FieldRecord['kind'],recordId:row.record_id,name:row.object_name,observedAt:new Date(timestamp).toISOString(),lon,lat,bbox,variable:row.variable,value,unit:row.unit,source:row.source,quality:'manual_pending_review',
+        ...(measurementStatus?{measurementStatus}:{}),...(detectionLimit!==undefined?{detectionLimit}:{})}
       const key=identity(record),old=existing.get(key)
       if(old){if(JSON.stringify(old)!==JSON.stringify(record))throw new Error('同一源记录已有不同数值或空间范围，请先复核，不能直接覆盖');duplicates++;continue}
       existing.set(key,record);records.push(record)

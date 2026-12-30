@@ -2,6 +2,7 @@ import {lazy,Suspense,useEffect,useRef,useState} from 'react'
 import {BookOpenCheck, ChartSpline, Satellite, Files, Waves, MessageSquareText, Moon, Sun, X} from 'lucide-react'
 import {LakeWorkspace,useLake} from './Meeting'
 import {Hero} from './Hero'
+import {meetingView} from './recovery-view.ts'
 import type {AgentReply} from './ecology-types'
 import {piiHint} from './pii'
 import {useObservatoryFx} from './observatory-fx'
@@ -132,6 +133,12 @@ export default function App(){
     }catch{setAgentHistory(prev=>[...prev.slice(-7),{q:prompt,reply:{answer:'暂时无法取得对应证据，请检查资料服务。现有观测不能用于预测水华暴发概率。',mode:'local',evidence:[]}}])}
     finally{wait(false)}
   }
+  const complianceCx=lake.info&&lake.rows&&lake.catalog?{
+    info:lake.info,catalog:lake.catalog,rows:lake.rows,visible:lake.rows,selected:lake.rows[0],frame:lake.info.frames.length-1,
+    selection:lake.info.runId+'?',totals:lake.info.totals,
+    view:{...meetingView(lake.info.runId),filter:{},cell:lake.rows[0].id,frame:lake.info.frames.length-1},
+    choose:()=>{},retry:lake.retry,switchRun:lake.retry,change:()=>{},
+  }:null
   return <div className="dc-app" ref={shell}>
     {demo&&demo!=='ai'&&<Suspense fallback={null}><Guide compact={demo==='compact'} onClose={()=>{guide('');const url=new URL(location.href);url.searchParams.delete('demo');history.replaceState(null,'',url)}} onStep={step=>{
       evaluate(step==='models')
@@ -157,7 +164,7 @@ export default function App(){
             {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} assistantDraft={assistantDraft} focusTarget={focusTarget} onOpenDelivery={()=>go(3)} onUnsaved={guard} review={()=>go(0)}/>}
             {page===1&&<Years theme={theme} years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}} onOpenFieldData={()=>go(2)}/>}
             {page===2&&<Monitoring/>}
-            {page===3&&<Compliance showEvaluation={showEvaluation} onModels={()=>{evaluate(false);content.current?.scrollTo(0,0)}}/>}
+            {page===3&&<Compliance cx={complianceCx} showEvaluation={showEvaluation} onModels={()=>{evaluate(false);content.current?.scrollTo(0,0)}}/>}
           </Suspense>
           {(page===1||page===2||Boolean(lake.rows)||lake.error)&&<footer className="dc-footer">
             <span>滇池水华简报核查台 {APP_VERSION} · 281 格 × 132 月（2015-01—2025-12，首个有效月 2017-12）</span>

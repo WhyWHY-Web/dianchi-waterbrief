@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {ArrowUpRight,Check,Copy,Download,Files,X} from 'lucide-react'
 import {audiences,riskLabels,type Audience,type LanguageReview} from '../server/editorial.ts'
 import {AICallError,composeBriefs,reviewLanguage,type FailureKind,type HttpRequestRecord} from './ai-client.ts'
-import {editionNames,editionOptions,editionText,fingerprint,localPlan,missingSummary,renderEditions,type BriefLock} from './brief-editions.ts'
+import {auditEditionsDrift,editionNames,editionOptions,editionText,fingerprint,localPlan,missingSummary,renderEditions,type BriefLock} from './brief-editions.ts'
 import {boundedCorrection,combineSpans,languageEvidence,riskDetails} from './brief-language.ts'
 import type {ClaimRow} from './claim-review.ts'
 import {download} from './agent-export.ts'
@@ -140,6 +140,7 @@ export function BriefStudio({lock,cloud,onClose,locate}:{lock:BriefLock;cloud:bo
   const {sources,snapshot,checklist}=lock
   const ref=sources.find(row=>row.id===source)??sources[0]
   const citations=renderEditions(lock,plan)[audience]
+  const driftAudit=auditEditionsDrift(lock,plan)
   const title=snapshot.name+'-'+snapshot.runId.slice(0,8)
   const text=editionText(lock,plan,digest,mode,audience)
   useEffect(()=>{
@@ -181,6 +182,14 @@ export function BriefStudio({lock,cloud,onClose,locate}:{lock:BriefLock;cloud:bo
       <div className="brief-mode" role="status">{pending?'正在用模型编排，先预览本地稿…':notice||mode+' · 每句均可查阅依据'}
         {notice&&<button type="button" onClick={()=>setRetry(n=>n+1)}>重新编排</button>}
       </div>
+      <details style={{padding:'6px 10px',border:'1px solid var(--ui-line)',borderRadius:8,background:'var(--ui-soft)',marginBottom:8,fontSize:12.5}}>
+        <summary style={{cursor:'pointer',fontWeight:600,color:driftAudit.passed?'var(--ui-accent)':'var(--ui-alert)'}}>
+          签发前一致性质检（{driftAudit.checks.filter(c=>c.ok).length}/{driftAudit.checks.length} {driftAudit.passed?'通过':'存在告警'}）
+        </summary>
+        <ul style={{margin:'6px 0 0',paddingLeft:18}}>
+          {driftAudit.checks.map(c=><li key={c.id}><strong>{c.ok?'[通过]':'[告警]'} {c.label}</strong>：{c.detail}</li>)}
+        </ul>
+      </details>
       <div className="brief-columns">
         <article>
           <h4>{snapshot.name} · {audience==='office'?'河湖会审与补查意见':audience==='science'?'格网观测与缺测记录':'怎样看懂湖面的变化？'}</h4>

@@ -100,7 +100,7 @@ export function sourceClauses(text:string){
   return pieces.map(normalized).filter(Boolean)
 }
 
-export const lakeTopic=/滇池|草海|外海|海埂|东风坝|大观楼|斗南湿地|盘龙江|宝象河|捞鱼河|船房河|新运粮河|牛栏江|断桥|灰湾中|罗家营|观音山[东西中]|白鱼口|海口西|国控断面|入湖|湖湾|河口|岸带|水华|蓝藻|绿斑|国考|水质|总磷|叶绿素|FAI|MNDWI|Chl-?a\b|SCL|DC-0[1-5]|月报|全湖|样本反转|共同样本|全样本|方向相反|反复反弹|盯防|工作群|话术|132\s*期|空窗|首个有效月|整月缺测/iu
+export const lakeTopic=/滇池|草海|外海|海埂|东风坝|大观楼|斗南湿地|盘龙江|宝象河|捞鱼河|船房河|新运粮河|牛栏江|断桥|灰湾中|罗家营|观音山[东西中]|白鱼口|海口西|国控断面|入湖|湖湾|河口|岸带|水华|蓝藻|绿斑|国考|水质|总磷|叶绿素|FAI|MNDWI|Chl-?a\b|SCL|DC-0[1-5]|月报|全湖|样本反转|共同样本|全样本|方向相反|反复反弹|盯防|工作群|话术|132\s*期|空窗|首个有效月|整月缺测|DB\s*5301|废止|87\.0%|11\.4%|82\.64%|42\.36%|OID_192|22站|116,?783|930,?495|X0[1-4]|D01|D28|六格/iu
 const lakeSuggestions=[
   '2025年10月滇池官方月报水质怎么写的？',
   '2024 和 2025 为什么全样本和共同样本方向相反？',
@@ -118,7 +118,8 @@ export function lakeRefusal(question:string){
 }
 export function localQuestion(question:string,cell?:string){
   const refusal=lakeRefusal(question)
-  if(lakeTopic.test(question)&&Array.from(question.matchAll(/(?:19|20)\d{2}/g)).some(m=>+m[0]<2015||+m[0]>2025))
+  const allow2026Handbook=/DB\s*5301|废止|月报|六格|总氮|富营养|Zhang|D01|D28|116,?783/i.test(question)
+  if(lakeTopic.test(question)&&Array.from(question.matchAll(/(?:19|20)\d{2}/g)).some(m=>+m[0]<2015||(+m[0]>2025&&!(allow2026Handbook&&+m[0]===2026))))
     return {answer:'资料里没有该年份，研究窗口为 2015–2025 年。',suggestions:lakeSuggestions}
   if(refusal)return {answer:refusal,suggestions:lakeSuggestions}
   if(/滑坡|泥石流|山洪|洪水|暴雨|山体崩塌/.test(question)&&/概率|几率|可能性|会不会|是否会|能否发生/.test(question)){

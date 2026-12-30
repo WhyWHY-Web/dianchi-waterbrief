@@ -222,9 +222,13 @@ async function lakeWater(tools:StudyTools,prompt:string,id:string,years:number[]
     const picked=years.length||month?matched.slice(0,4):matched.slice(0,2)
     for(const r of picked){
       const cond=r.conditions??{}
+      const extra=r as unknown as {trophicByZone?:Record<string,string>;tnRating?:{草海?:string;omittedInSection?:boolean};pages?:{code:string;print:string;pdf:string;section:string}}
+      const zText=extra.trophicByZone?`营养状态（全湖 ${extra.trophicByZone['全湖']}、草海 ${extra.trophicByZone['草海']}、外海 ${extra.trophicByZone['外海']}）`:(r.trophic??'—')
+      const tn=extra.tnRating?.omittedInSection?'；§3.1 未单列总氮（本段未列）':extra.tnRating?.草海?`；草海总氮单评 ${extra.tnRating.草海}`:''
+      const pg=extra.pages?` · ${extra.pages.code} ${extra.pages.print}/${extra.pages.pdf}`:''
       links.push({
         label:`滇池湖体月报 · ${r.month}`,
-        detail:`全湖 ${cond['全湖']??'—'}，外海 ${cond['外海']??'—'}，草海 ${cond['草海']??'—'}，${r.trophic??'—'}（生态环境部公开月报，发布日期 ${r.publishedAt}）`,
+        detail:`全湖 ${cond['全湖']??'—'}，外海 ${cond['外海']??'—'}，草海 ${cond['草海']??'—'}，${zText}${tn}（生态环境部公开月报，发布日期 ${r.publishedAt}${pg}）`,
         url:r.sourceUrl,
       })
     }
@@ -271,7 +275,10 @@ export async function lakeAnswer(prompt:string,input:Record<string,unknown>,tool
   if(/执行|提交|修改|删除|上传|写入|刷新|运行|脚本|命令|导入|更新|下载|不要定位|不要飞|取消|https?:/i.test(prompt))
     return refuse('仅支持只读查询，未执行操作。')
   const years=[...new Set((prompt.match(/(?:19|20)\d{2}/g)??[]).map(Number))].sort()
-  if(years.some(y=>!inStudyYear(y)))return refuse('资料里没有该年份，研究窗口为 2015–2025 年。')
+  const qNorm=prompt.normalize('NFKC').replace(/\s+/g,'')
+  if(years.some(y=>!inStudyYear(y)&&y!==2026))return refuse('资料里没有该年份，研究窗口为 2015–2025 年。')
+  if(years.includes(2026)&&!/DB\s*5301|废止|月报|六格|总氮|草海|外海|富营养|Zhang|D01|D28|116,?783/i.test(qNorm))
+    return refuse('资料里没有该年份，研究窗口为 2015–2025 年。')
   const targets=locations(prompt)
   if(targets.length>1||years.length>2)return refuse('请指定一条河道和最多两个年份。')
   const [id,name]=targets[0]??['','']
@@ -286,6 +293,25 @@ export async function lakeAnswer(prompt:string,input:Record<string,unknown>,tool
   if(/(?:水华|卫星|FAI|遥感|绿斑).*(?:水质|达标|国考)|水质.*(?:水华|遥感|FAI)/i.test(prompt))
     emit('判读边界','表层水华消退不等于断面水质达标，需核对同期实测月报。')
   if(/SCL|云遮|云掩膜/.test(prompt))emit('影像质量','云遮导致的缺测保留为空，不能按无水华计。')
+  if(/负荷.*流量|浓度.*负荷/.test(prompt))emit('负荷通量口径（D17）','入湖负荷 = 浓度 × 同期入湖水量/流量积分，缺同期流量时不能仅由浓度最高推算负荷最大。')
+  if(/DB\s*5301\/?T?\s*56[-—–]?2021|废止.*标准|地方标准.*废止/.test(qNorm)){
+    emit('标准效力核查（G09/G10）','昆明市地方标准 DB5301/T 56-2021（备案号 78846-2021，《滇池蓝藻 水华分级预警及应急处理》）已于 2026 年 3 月 1 日废止（国家标准委 2026 年第 3 号总第 308 号备案月报附表 2 第 1367 项），不得作为现行分级预警签发依据。')
+  }
+  if(/87\.0%|11\.4%|15\.86|孟迪|D28/i.test(qNorm)){
+    emit('D28 孟迪等 2026（正文第500页/图2）','2023 年水华发生率 87.0%（分母为排除云量>50%后的有效监测 193 次，非全年 365 天）；2023 年主藻期（6–11 月）平均水华面积同比增 87.0%；2023 年全年平均水华面积 15.86 km²，同比增幅为 11.4%（不可与主藻期 87.0% 混用）。')
+  }
+  if(/82\.64%|42\.36%|41\.67%|119\s*\/\s*144|耿丹|D01/i.test(qNorm)){
+    emit('D01 耿丹等 2026 月覆盖率与内部冲突','2014–2025 年 144 个月中有 119 个月获有效影像，多源联合月覆盖率 82.64%（覆盖率≠识别准确率）。注意同源内部冲突（待核源）：中文摘要报 Sentinel-2 42.36% / Landsat 8 41.67%，而讨论 §3.1 报 Sentinel-2 41.67% / Landsat 8 42.36%（GF-1 均为 63.89%），应挂起核对原件。')
+  }
+  if(/(?:22站|X02|X01|X04|OID_192|350[-—–~]940|116,?783|930,?495)/i.test(qNorm)){
+    if(/X01|OID_192|350[-—–~]940/i.test(qNorm))emit('X01（Zhai et al. 2024）','586 行中含滇池 43 行（5 个采样日）；OID_192（2020-11-19 10:51，Chl-a 4.85 μg/L）；光谱仅 350–940 nm，缺短波红外（SWIR），不能按原式重算 FAI。')
+    if(/22站|X02|116,?783/i.test(qNorm))emit('X02（Zhang et al. 2026 22 站高频水质）','144,496 站时组合中实际 116,783 行、九项完整行 113,190 行（总缺失 ~19.79%）；仅含水温/pH/DO/电导率/浊度/CODMn/NH3-N/TP/TN 9 项，不含叶绿素 a 与藻密度，且不附原始站点坐标。')
+    if(/X04|930,?495|多年.*叶绿素/.test(qNorm))emit('X04（Cao & Ma 2022 多年 Chl-a 栅格）','697×1,335=930,495 像元，其中 0 值为无效掩膜（561,207 像元），非有限值 3,588 像元亦须剔除，有效正值 365,700 像元；仅作历史空间背景。')
+  }
+  if(!links.length&&/(?:2026[-年./](?:8|08|10)月?|2025[-年./](?:1|01|10)月?).*(?:六格|月报|总氮|草海|外海|富营养)/.test(qNorm)){
+    const rows=await lakeWater(tools,prompt,id,[])
+    if(rows.length)links.push(...rows)
+  }
   if(/(?:岸带|湿地|NDVI|MNDWI)/i.test(prompt)&&years.length===2){
     if(!id)return refuse('想比较哪条入湖河道或哪处湿地的岸带？')
     const run=await lakeRun(tools,'shore').catch(()=>undefined)

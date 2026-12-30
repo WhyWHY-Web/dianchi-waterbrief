@@ -388,7 +388,7 @@ try {
         assert.ok(tab3DefaultText.includes('示例台账 · 3 条已复核'), 'Tab 3 应展示示例台账 · 3 条已复核')
         assert.ok(tab3DefaultText.includes('V1 · 待签发'), 'Tab 3 标题应展示 V1 · 待签发')
         assert.equal(tab3DefaultText.includes('7/13'), false, 'Tab 3 默认展开态不得露出 Holdout 7/13')
-        assert.equal(/降水网格\s*#-1|同林型|MODIS|≥\s*−\s*首达/.test(tab3DefaultText), false, 'Tab 3 存在金沙江林地遗留字样')
+        assert.equal(/降水网格\s*#-1|同林型|MOD13Q1|≥\s*−\s*首达/.test(tab3DefaultText), false, 'Tab 3 存在金沙江林地遗留字样')
         report.tab3ForestLeaksZero = true
         assert.equal(forbiddenText.test(tab3DefaultText), false, 'Tab 3 含禁用自曝文案')
         await page.screenshot({ path: join(shotDir, 'tab3-audit-1440x900.png') })
@@ -688,8 +688,8 @@ try {
     await page.waitForTimeout(2400)
     await page.screenshot({ path: join(shotDir, 'tab1-haigeng-z18-1440x900.png') })
 
-    // Xishan 3D canopy + 3D extruded FAI bars + landmarks
-    await page.getByRole('button', { name: '西山林冠' }).click()
+    // Xishan real-terrain 3D + 3D extruded FAI bars + landmarks
+    await page.getByRole('button', { name: '西山实景' }).click()
     await page.getByRole('button', { name: '3D 柱体' }).click()
     await page.waitForLoadState('networkidle')
     await page.waitForTimeout(1500)

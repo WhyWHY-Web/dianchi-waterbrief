@@ -1,4 +1,4 @@
-import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
+import {lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {AICallError,isAiConfigured,reviewModel,reviewTimeoutMs,reviewSentence,unavailable,type HttpRequestRecord,type ReviewAttemptStage} from './ai-client.ts'
 import {reviewVersion} from '../server/ai-evidence.ts'
 import {claimPromptVersion,structuredClaims,type StructuredClaim,type StructuredClaimType} from '../server/claim-analysis.ts'
@@ -7,15 +7,21 @@ import {localOnly,privatePattern} from '../server/agent-analysis.ts'
 import {piiHint,piiPattern} from './pii.ts'
 import {briefExamples,type PendingDraft} from './brief-examples.ts'
 import {isCompleteBatch,lockBrief} from './brief-editions.ts'
-import {prosePattern,ruleSpans} from './brief-language.ts'
-import {BriefStudio,LanguageInsights,type LanguageStatus} from './BriefStudio.tsx'
+const prosePattern=/处处|各处|每个湖湾|各湖湾|变好|高枕无忧|一劳永逸|报平安|没拍清|过关|考核|缺测|水华|蓝藻|云遮|反弹|国考|达标|根治|全湖|整体|全面|局部|态势|走出|阴霾|成效|焕发|努力|得益|治理|好转|向好|大部分|稳固|加速|不可逆|缓过来|差不多|放心|改善|显效|功劳|基本|稳中|回暖|见效|明显/
+import type {LanguageStatus} from './LanguageInsights.tsx'
 import type {Context} from './recovery-data.ts'
 import {checkClaims,canIssue,claimInputError,claimTypeLabels,decisions,demoDraft,describeUnderstanding,initialClaims,reviewedText,rulesOnly,sentenceEvidence,validClaims,
   type ClaimRow,type ClaimState,type Decision,type ReviewAttempt} from './claim-review.ts'
+import {WALKTHROUGH_STEPS} from './handbook-rules.ts'
 import {PUBLIC_DEMO_DRAFT} from './claim-state.ts'
-import {H03_AI_REPLAY,H03_DEMO_SENTENCE} from './ai-demo-replay.ts'
+import {H03_DEMO_SENTENCE} from './ai-demo-replay.ts'
 import {summarizeBatchGaps} from './lake-gaps.ts'
 import './claim-review.css'
+
+const H03ReplayPanel=lazy(()=>import('./H03ReplayPanel.tsx'))
+const ReviewSheetModal=lazy(()=>import('./ReviewSheetModal.tsx'))
+const BriefStudio=lazy(()=>import('./BriefStudioDialog.tsx'))
+const LanguageInsights=lazy(()=>import('./LanguageInsights.tsx').then(m=>({default:m.LanguageInsights})))
 
 export type ClaimReviewProps={cx:Context;state:ClaimState;onChange:(state:ClaimState)=>void;onPending?:(message:string)=>void
   revisionLocked:boolean;onRevise:(state:ClaimState)=>Promise<boolean>
@@ -149,7 +155,16 @@ function splitLongBrief(raw:string,maxLen=600){
   return out.length?out:[text.slice(0,maxLen)]
 }
 
-function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,canAdjust,onAdjust}:{cx:Context;row:ClaimRow;parts:ClaimRow[];sentence:string;reviewer:string;pending?:boolean;save:(row:ClaimRow)=>void;edit:()=>void;discard?:()=>void;canAdjust?:boolean;onAdjust?:(patch:Partial<StructuredClaim>)=>void}){
+function HighlightTriggerText({text,triggers}:{text:string;triggers:string[]}){
+  if(!triggers.length)return <>{text}</>
+  const escaped=triggers.filter(Boolean).map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).sort((a,b)=>b.length-a.length)
+  if(!escaped.length)return <>{text}</>
+  const re=new RegExp(`(${escaped.join('|')})`,'g')
+  const parts=text.split(re)
+  return <>{parts.map((seg,i)=>escaped.some(t=>new RegExp('^'+t+'$').test(seg))?<mark key={i} className="claim-trigger">{seg}</mark>:<span key={i}>{seg}</span>)}</>
+}
+
+function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,canAdjust,onAdjust,onOpenSheet}:{cx:Context;row:ClaimRow;parts:ClaimRow[];sentence:string;reviewer:string;pending?:boolean;save:(row:ClaimRow)=>void;edit:()=>void;discard?:()=>void;canAdjust?:boolean;onAdjust?:(patch:Partial<StructuredClaim>)=>void;onOpenSheet?:()=>void}){
   const [name,setName]=useState(()=>row.reviewer||reviewer||storedReviewer())
   const nameInput=useRef<HTMLInputElement>(null)
   const [decision,setDecision]=useState<Decision>(row.decision)
@@ -158,13 +173,14 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
   const [useAI,chooseAI]=useState(row.ai?.accepted??false)
   const [aiDismissed,setAiDismissed]=useState(false)
   const [aiAck,setAiAck]=useState(false)
+  const [showRewrite,setShowRewrite]=useState(false)
   const [editingUnderstanding,setEditingUnderstanding]=useState(false)
   const [rulingOpen,setRulingOpen]=useState(false)
   const [uClaim,setUClaim]=useState<StructuredClaimType>(row.understanding.claim)
   const [uCount,setUCount]=useState(row.understanding.count===null?'':String(row.understanding.count))
   const [uPeriod,setUPeriod]=useState(row.understanding.period===null?'':String(row.understanding.period))
   const [uNegated,setUNegated]=useState(row.understanding.negated)
-  const {finding,ai}=row
+  const {finding,ai,handbook}=row
   const saved=!!row.decidedAt
   const siblingSaved=parts.some(part=>part!==row&&part.decidedAt)
   const canAdopt=!!finding&&!siblingSaved
@@ -173,6 +189,8 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
   const blocked=siblingSaved&&copiesAI
   const revised=decision==='修改'?checkClaims(cx,replacement):acceptAI?checkClaims(cx,finding.rewrite):[]
   const issue=(decision==='修改'||acceptAI)&&(!revised.length||revised.some(p=>p.verdict!=='支持'))
+  const h04EvidenceFirst=(row.verdict==='矛盾'||row.verdict==='待核源')&&Boolean(handbook)
+  const rewriteVisible=!h04EvidenceFirst||showRewrite||saved
   const missingFields=[!name.trim()?'填写复核人':'',decision==='待审'?'选择裁决':'',decision==='修改'&&!replacement.trim()?'填写修订句':'',!reason.trim()?'填写裁决理由':''].filter(Boolean)
   const quickAdopt=()=>{
     if(saved||blocked)return
@@ -204,6 +222,20 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
     setRulingOpen(true)
     requestAnimationFrame(()=>nameInput.current?.focus())
   }
+  const quickSuspend=()=>{
+    if(saved||blocked||(row.verdict!=='证据不足'&&row.verdict!=='待核源'))return
+    const nextReason=reason.trim()||(row.verdict==='待核源'?'同源出处数值互相冲突，暂挂起核对原件与页码后再定。':'现有资料尚缺必需证据，暂挂并要求补充相应实测或来源。')
+    if(name.trim()){
+      rememberReviewer(name)
+      save({...row,decision:'要求补证',reason:nextReason,reviewer:name.trim(),replacement:'',decidedAt:new Date().toISOString()})
+      return
+    }
+    edit()
+    setDecision('要求补证')
+    if(!reason.trim())setReason(nextReason)
+    setRulingOpen(true)
+    requestAnimationFrame(()=>nameInput.current?.focus())
+  }
   return <form onChange={edit} onSubmit={e=>{
     e.preventDefault()
     if(saved||blocked)return
@@ -211,10 +243,38 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
     rememberReviewer(name)
     save({...row,...(ai?{ai:{...ai,accepted}}:{}),decision,reason:reason.trim(),reviewer:name.trim(),replacement:decision==='修改'?replacement.trim():'',decidedAt:new Date().toISOString()})
   }}>
-    <h4>判定结果 · <b className="claim-verdict-badge" data-verdict={row.verdict}>{row.verdict}</b></h4>
+    <div className="claim-ruling-title">
+      <h4>判定结果 · <b className="claim-verdict-badge" data-verdict={row.verdict}>{row.verdict}</b></h4>
+      {onOpenSheet&&<button type="button" className="claim-sheet-btn" onClick={onOpenSheet}>一页核查单</button>}
+    </div>
+    {handbook&&<div className="claim-handbook-card" aria-label="原子事实与原件出处">
+      <p className="claim-trigger-line"><strong>触发词标注：</strong><HighlightTriggerText text={row.text} triggers={handbook.triggerWords}/></p>
+      <div className="claim-atomic-grid">
+        <span><small>时间</small>{handbook.atomicFacts.time??'—'}</span>
+        <span><small>空间</small>{handbook.atomicFacts.space??'—'}</span>
+        <span><small>指标</small>{handbook.atomicFacts.metric??'—'}</span>
+        <span><small>统计</small>{handbook.atomicFacts.stat??'—'}</span>
+        <span><small>分母/基期</small>{handbook.atomicFacts.denominator??'—'}</span>
+      </div>
+      <div className="claim-cites-box">
+        <strong>原件出处（{handbook.category}）</strong>
+        {handbook.citations.map(c=><p key={c.code}><b>{c.code}</b> {c.label} · <span>{c.pageRef}</span>：{c.quote}</p>)}
+      </div>
+      {handbook.conflictPassages&&<div className="claim-conflict-grid" role="region" aria-label="同源内部冲突对照">
+        <div><small>{handbook.conflictPassages[0].location}</small><p>{handbook.conflictPassages[0].text}</p></div>
+        <div><small>{handbook.conflictPassages[1].location}</small><p>{handbook.conflictPassages[1].text}</p></div>
+      </div>}
+      {handbook.missingEvidence.length>0&&<p className="claim-issue"><strong>缺失证据：</strong>{handbook.missingEvidence.join('；')}</p>}
+      <p><small>复核指引：{handbook.recheckStep}</small></p>
+    </div>}
     <p className="claim-issue">{row.gaps.join(' ')||'所核数量与本次记录相符，请确认句意及范围。'}</p>
-    <p>{row.suggestion?'建议改写：「'+row.suggestion+'」':'规则未给出替换稿。'}</p>
-    {row.suggestion&&row.suggestion!==row.text&&<SuggestionDiff original={row.text} suggested={row.suggestion}/>}
+    {h04EvidenceFirst&&!rewriteVisible&&<button type="button" className="claim-h04-reveal" onClick={()=>setShowRewrite(true)}>
+      {row.verdict==='待核源'?'已对比两处原文，查看核对记录操作':'已核对原件出处与页码，查看最小改写建议（H04 防偏信）'}
+    </button>}
+    {rewriteVisible&&<>
+      <p>{row.suggestion?'建议改写：「'+row.suggestion+'」':row.verdict==='待核源'?'同源文献互相冲突，挂起待核源，禁止系统自动选用某一数字。':'规则未给出替换稿。'}</p>
+      {row.suggestion&&row.suggestion!==row.text&&<SuggestionDiff original={row.text} suggested={row.suggestion}/>}
+    </>}
     {finding&&!aiDismissed&&<div aria-live="polite" className="claim-ai-box">
       <div className="claim-ai-head">
         <strong>{parts.every(p=>p.verdict==='支持')?`AI 补充 · 规则未覆盖：${finding.type}`:`AI 补充建议 · ${finding.type}`}</strong>
@@ -235,7 +295,8 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
     {!finding&&pending&&!ai&&<div aria-live="polite" className="claim-ai-box claim-ai-pending">
       <small>正在进行 AI 语义复核，可继续核对下方证据</small>
     </div>}
-    {!saved&&!blocked&&(row.suggestion||canAdopt)&&<button type="button" className="claim-quick-adopt" onClick={quickAdopt}>{name.trim()?'一键采纳并保存本句':'一键采纳建议并填理由'}</button>}
+    {rewriteVisible&&!saved&&!blocked&&(row.suggestion||canAdopt)&&<button type="button" className="claim-quick-adopt" onClick={quickAdopt}>{name.trim()?'一键采纳并保存本句':'一键采纳建议并填理由'}</button>}
+    {!saved&&!blocked&&(row.verdict==='证据不足'||row.verdict==='待核源')&&<button type="button" className="claim-sheet-btn" onClick={quickSuspend}>{name.trim()?'暂挂要求补证（保存挂起）':'暂挂并补充补证说明'}</button>}
     {!saved&&!blocked&&row.verdict==='支持'&&!row.suggestion&&!canAdopt&&<button type="button" className="claim-quick-adopt" onClick={quickKeep}>{name.trim()?'确认无误并保存本句':'确认无误并保留'}</button>}
     <details className="claim-ruling-box" open={saved||Boolean(discard)||rulingOpen||undefined}>
       <summary>人工裁决与留痕 · {row.decidedAt?'已记录（'+row.decision+'）':'展开填写或确认保存'}</summary>
@@ -305,6 +366,8 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [historyList,setHistoryList]=useState<DraftHistoryItem[]>(readHistory)
   const [batchReviewer,setBatchReviewer]=useState(()=>state.reviewer||storedReviewer())
   const [studio,setStudio]=useState(false)
+  const [sheetOpen,setSheetOpen]=useState(false)
+  const [walkIdx,setWalkIdx]=useState<number|null>(null)
   const [semanticRun,setSemanticRun]=useState('')
   const [progress,setProgress]=useState(0)
   const lock=useMemo(()=>{
@@ -683,8 +746,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const reviewedDone=rows.filter(r=>r.decidedAt).length
   const statusLine=dirty?message+'，请先保存或放弃更改。':notice||(aiSucceeded?'':meta.notice)
   const isH03Demo=draft.trim()===H03_DEMO_SENTENCE&&rows.length>0
-  const ruleRiskCount=ruleSpans(rows,Boolean(lock?.checklist.length)).length
-  const aiCandidateCount=aiSucceeded?aiExtraTotal:H03_AI_REPLAY.risks.length
+  const aiCandidateCount=aiSucceeded?aiExtraTotal:2
   const humanAckDone=rows.some(r=>r.ai?.accepted)||reviewedDone>0||h03ReplayAck
   return <section id="claim-review-panel" className="claim-review" data-pending={anyPending||undefined} aria-label="简报核查">
     <div className="claim-head">
@@ -699,10 +761,10 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
       {showInlineRetry&&<button type="button" className="claim-inline-retry" onClick={()=>{setRetryOnceUsed(true);void run(true)}} disabled={anyPending||dirty||revising}>重试</button>}
       <small>第 {state.version} 版 · 锁定 {state.cells.length} 格 · {cx.info.name} · <span className="dc-period">{cx.info.event.start} 至 {cx.info.event.end}</span></small>
     </div>
-    {lock&&studio&&<BriefStudio key={JSON.stringify(lock.snapshot)} lock={lock} cloud={cloud} onClose={()=>setStudio(false)} locate={locate}/>}
-    {lock&&rows.length>0&&(prosePattern.test(draft)||allowSemantic)&&<LanguageInsights key={JSON.stringify(lock.sources)+'-'+state.version+'-'+state.checkedAt}
+    {lock&&studio&&<Suspense fallback={null}><BriefStudio key={JSON.stringify(lock.snapshot)} lock={lock} cloud={cloud} onClose={()=>setStudio(false)} locate={locate}/></Suspense>}
+    {lock&&rows.length>0&&(prosePattern.test(draft)||allowSemantic)&&<Suspense fallback={null}><LanguageInsights key={JSON.stringify(lock.sources)+'-'+state.version+'-'+state.checkedAt}
       lock={lock} draft={draft} rows={rows} requested={Boolean(semanticRun)} allow={allowSemantic}
-      review={()=>setStudio(true)} locate={locate} onStatusChange={setLangStatus}/>}
+      review={()=>setStudio(true)} locate={locate} onStatusChange={setLangStatus}/></Suspense>}
     <div className="claim-grid">
       <section>
         <div className="claim-draft-bar">
@@ -745,6 +807,18 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
         {hasRuling?<><small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
           <button type="button" onClick={()=>void revise()} disabled={revisionLocked||anyPending||dirty||revising}>归档并另起审稿修订</button></>:
           <><small>每次一段，最多 600 字；超过自动分段。修改后请重新核查。</small>
+          <div className="claim-walkthrough" role="region" aria-label="90 秒 4 句核心问题演练">
+            <div className="claim-walkthrough-head">
+              <strong>90 秒 4 句核查演练（手册案例闭环）</strong>
+              <small>{walkIdx!==null?WALKTHROUGH_STEPS[walkIdx].takeaway:'点下面 4 步依次体验：口径纠偏 → 正确放行 → 待核源挂起 → 外推拦截 + 一页核查单'}</small>
+            </div>
+            <div className="claim-walkthrough-steps">
+              {WALKTHROUGH_STEPS.map((w,wi)=><button type="button" key={w.id} aria-pressed={walkIdx===wi} disabled={anyPending||dirty||revising}
+                onClick={()=>{setSegments([]);setSegIdx(0);setWalkIdx(wi);void run(false,w.sentence,false)}}>
+                <span>{w.stepLabel}</span> · {w.title}
+              </button>)}
+            </div>
+          </div>
           <div className="claim-samples" role="group" aria-label="公开构造测试样句">
             <button type="button" disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit('草海水华暂时消退说明滇池水质已稳定达标。云遮缺测说明没有水华。斗南湿地复绿证明全流域都改善了。水华减少完全是补水工程的功劳。')}}>四处越界 · 构造简报</button>
             {examples.basic.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit(s.text)}}>{s.label}</button>)}
@@ -762,29 +836,9 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
             <button type="button" onClick={()=>{setHistoryList([]);try{if(typeof localStorage!=='undefined')localStorage.removeItem(HISTORY_KEY)}catch{}}}>清空历史记录</button>
           </div>
         </details>}
-        {isH03Demo&&<div className="claim-ai-triage" role="region" aria-label="AI 辅助边界三段式">
-          <div className="claim-ai-triage-row">
-            <span>规则风险 {ruleRiskCount} 项</span>
-            <span>AI 补充 {aiCandidateCount} 项（仅作候选，不自动改判）</span>
-            <span>人工确认：{humanAckDone?'已确认':'待确认'}</span>
-          </div>
-          {!aiSucceeded&&!anyPending&&<div className="claim-ai-replay">
-            <div className="claim-ai-replay-head">
-              <strong>AI 补充 · 示例回放记录（非实时）</strong>
-              <small>模型 {H03_AI_REPLAY.model} · 记录日期 {H03_AI_REPLAY.recordedAt} · 数字越界 {H03_AI_REPLAY.outsideCount} 处</small>
-            </div>
-            <ul>
-              {H03_AI_REPLAY.risks.map(item=><li key={item.code}><b>{item.label}</b>：「{item.quote}」—— {item.detail}</li>)}
-            </ul>
-            <p className="claim-ai-replay-rewrite">示例建议改写：{H03_AI_REPLAY.rewrite}</p>
-            <div className="claim-ai-supplement-actions">
-              <button type="button" aria-pressed={h03ReplayAck} onClick={()=>setH03ReplayAck(v=>!v)}>
-                {h03ReplayAck?'已人工确认候选':'确认候选待复核'}
-              </button>
-              <small>此卡片展示真实模型留档结果（断网亦可查看）；点击下方「确认发送到云端复核」可发起实时模型校验。</small>
-            </div>
-          </div>}
-        </div>}
+        {isH03Demo&&<Suspense fallback={null}><H03ReplayPanel rows={rows} hasGaps={Boolean(lock?.checklist.length)} aiCandidateCount={aiCandidateCount}
+          humanAckDone={humanAckDone} showReplayBox={!aiSucceeded&&!anyPending} h03ReplayAck={h03ReplayAck}
+          onToggleAck={()=>setH03ReplayAck(v=>!v)}/></Suspense>}
         {aiConfirmOpen&&!cloudPref&&<div className="claim-send-confirm" role="region" aria-label="发送前确认清单">
           <strong>发送前确认（尚未发出任何网络请求）</strong>
           <ul>
@@ -835,6 +889,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           sentence={draft.slice(rows.find(r=>r.sentence===selected.sentence)!.start,rows.filter(r=>r.sentence===selected.sentence).at(-1)!.end)}
           reviewer={state.reviewer} pending={pending} save={save} edit={()=>setDirty(true)}
           canAdjust={!dirty&&!hasRuling&&!pending&&!revising} onAdjust={patch=>adjustUnderstanding(index,patch)}
+          onOpenSheet={()=>setSheetOpen(true)}
           discard={dirty?()=>{setDirty(false);reset(v=>v+1)}:undefined}/></fieldset></>
         :<section className="claim-facts">
           <h4>核查范围</h4>
@@ -853,9 +908,15 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
         {(finalText||safeRevisedDraft)&&<button type="button" onClick={()=>void copyOutput('brief',finalText||safeRevisedDraft)}>{copiedKey==='brief'?'已复制修订稿':finalText?'复制修订稿':'复制参考修订稿'}</button>}
         {workgroupBriefText&&<button type="button" onClick={()=>void copyOutput('group',workgroupBriefText)}>{copiedKey==='group'?'已复制群口径':'复制工作群精简口径'}</button>}
         {auditChecklistText&&<button type="button" onClick={()=>void copyOutput('list',auditChecklistText)}>{copiedKey==='list'?'已复制对照清单':'复制对照清单'}</button>}
+        <button type="button" onClick={()=>setSheetOpen(true)}>一页核查单</button>
         <button type="button" className="claim-action" disabled={pdfPending||!onExportPdf} onClick={onExportPdf}>{pdfPending?'正在生成 PDF…':'导出 PDF'}</button>
         {canIssue(cx,state)&&onOpenDelivery&&<button type="button" className="claim-action" onClick={onOpenDelivery}>去签发与交接 →</button>}
       </div>
     </div>}
+    {sheetOpen&&<Suspense fallback={null}>
+      <ReviewSheetModal open={sheetOpen} onClose={()=>setSheetOpen(false)} runName={cx.info.name}
+        periodLabel={`${cx.info.event.start} 至 ${cx.info.event.end}`} version={state.version}
+        reviewer={batchReviewer||state.reviewer||storedReviewer()} rows={rows} focusedRow={selected}/>
+    </Suspense>}
   </section>
 }
