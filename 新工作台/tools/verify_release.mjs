@@ -140,11 +140,12 @@ if (values.remote) {
   assert.equal(cbJson.gitCommit, headSha, `CloudBase RELEASE.json (${cbJson.gitCommit}) 与 HEAD (${headSha}) 不一致`)
   summary.cloudbaseSha = cbJson.gitCommit
 
-  const ghCmd = process.platform === 'win32' ? 'gh.cmd' : 'gh'
-  const relMeta = JSON.parse(
-    run(ghCmd, ['release', 'view', values.tag, '--repo', 'WhyWHY-Web/dianchi-waterbrief', '--json', 'tagName,targetCommitish,publishedAt,assets'])
-  )
-  assert.equal(relMeta.tagName, values.tag)
+  const relRes = await fetch(`https://api.github.com/repos/WhyWHY-Web/dianchi-waterbrief/releases/tags/${encodeURIComponent(values.tag)}`, {
+    headers: { 'User-Agent': 'dianchi-verify-release', Accept: 'application/vnd.github+json' },
+  })
+  assert.equal(relRes.status, 200, `GitHub Release ${values.tag} 接口请求失败 (${relRes.status})`)
+  const relMeta = await relRes.json()
+  assert.equal(relMeta.tag_name, values.tag)
   const expectedAssets = [
     `Dianchi-Workbench-Web-${pkg.version}.zip`,
     `Dianchi-Workbench-Web-${pkg.version}.zip.sha256`,
@@ -152,9 +153,9 @@ if (values.remote) {
     `Dianchi-Workbench-Windows-x64-${pkg.version}.zip.sha256`,
   ]
   for (const name of expectedAssets) {
-    const asset = relMeta.assets.find((a) => a.name === name)
+    const asset = (relMeta.assets ?? []).find((a) => a.name === name)
     assert.ok(asset, `GitHub Release ${values.tag} 缺少资产 ${name}`)
-    assert.ok(new Date(asset.updatedAt) >= tagCommitDate, `Release 资产 ${name} 更新时间 (${asset.updatedAt}) 早于 tag 提交时间`)
+    assert.ok(new Date(asset.updated_at) >= tagCommitDate, `Release 资产 ${name} 更新时间 (${asset.updated_at}) 早于 tag 提交时间`)
   }
   summary.releaseAssets = expectedAssets
 }
