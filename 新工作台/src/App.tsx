@@ -32,7 +32,9 @@ function route(){
 export default function App(){
   const lake=useLake()
   const [page,setPage]=useState(route)
-  const [draft,setDraft]=useState(''),[question,ask]=useState(''),[reply,answer]=useState<AgentReply>()
+  const [draft,setDraft]=useState(''),[agentHistory,setAgentHistory]=useState<{q:string;reply:AgentReply}[]>([])
+  const [copiedTurn,setCopiedTurn]=useState(-1)
+  const [assistantDraft,setAssistantDraft]=useState<{id:number;text:string}|null>(null)
   const [agent,toggle]=useState(()=>new URLSearchParams(location.search).get('assistant')==='1')
   const [demo,guide]=useState(()=>new URLSearchParams(location.search).get('demo')||'')
   const [pending,guard]=useState(''),[busy,wait]=useState(false),[cloud,authorize]=useState(false)
@@ -95,10 +97,28 @@ export default function App(){
     window.addEventListener('popstate',back);window.addEventListener('keydown',keys);window.addEventListener('beforeunload',leave)
     return ()=>{window.removeEventListener('popstate',back);window.removeEventListener('keydown',keys);window.removeEventListener('beforeunload',leave)}
   },[page,pending,demo])
-  async function send(){
-    const prompt=draft.trim()
+  function triggerAgentAction(action:AgentReply['action']){
+    if(!action)return
+    if(action.type==='showYearPair'&&action.stationId){
+      choose(action.stationId)
+      const {year,compareYear}=action
+      if(year&&compareYear&&[year,compareYear].every(y=>Number.isInteger(y)&&y>=2015&&y<=2025)){
+        setYears({year,base:compareYear})
+      }
+      go(1)
+    }else if(action.type==='showGrid'&&action.grid){
+      setFocusTarget({cell:action.grid.cell,frame:action.grid.frame,tick:Date.now()})
+      go(0)
+    }else if(action.type==='sendToReview'&&action.draft){
+      setAssistantDraft({id:Date.now(),text:action.draft})
+      go(0)
+    }
+  }
+  async function send(preset?:string){
+    const prompt=(preset??draft).trim()
     if(!prompt||busy||piiHint(prompt))return
-    ask(prompt);setDraft('');wait(true);answer(undefined)
+    if(!preset)setDraft('')
+    wait(true)
     const id=lake.info?.runId
     try{
       const signal=AbortSignal.timeout(25000)
@@ -107,17 +127,9 @@ export default function App(){
       const result:AgentReply=await res.json()
       if(!result.answer)throw Error()
       const next=cloud?await (await import('./ai-client')).answerFromEvidence(prompt,result,true,signal):result
-      answer(next)
-      const action=next.action
-      if(action?.type==='showYearPair'&&action.stationId){
-        choose(action.stationId)
-        const {year,compareYear}=action
-        if(year&&compareYear&&[year,compareYear].every(y=>Number.isInteger(y)&&y>=2015&&y<=2025)){
-          setYears({year,base:compareYear})
-        }
-        go(1)
-      }
-    }catch{answer({answer:'暂时无法取得对应证据，请检查资料服务。现有观测不能用于预测水华暴发概率。',mode:'local',evidence:[]})}
+      setAgentHistory(prev=>[...prev.slice(-7),{q:prompt,reply:next}])
+      if(next.action?.type==='showYearPair'||next.action?.type==='showGrid')triggerAgentAction(next.action)
+    }catch{setAgentHistory(prev=>[...prev.slice(-7),{q:prompt,reply:{answer:'暂时无法取得对应证据，请检查资料服务。现有观测不能用于预测水华暴发概率。',mode:'local',evidence:[]}}])}
     finally{wait(false)}
   }
   return <div className="dc-app" ref={shell}>
@@ -142,8 +154,8 @@ export default function App(){
           {(page===2||page===3)&&<div className="dc-row dc-heading"><h2>{tabs[page][0]}</h2>
           <details><summary>口径与边界</summary><p>2015–2025 年为研究窗口。按实载日期展示，缺测不插值。表层水华与断面水质分开核查，预报风温只作观测参考。助手建议须经人工复核。</p></details></div>}
           <Suspense fallback={<p role="status" style={{padding:'24px',minHeight:'680px'}}>正在准备资料…</p>}>
-            {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} focusTarget={focusTarget} onOpenDelivery={()=>go(3)} onUnsaved={guard} review={()=>go(0)}/>}
-            {page===1&&<Years theme={theme} years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}}/>}
+            {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} assistantDraft={assistantDraft} focusTarget={focusTarget} onOpenDelivery={()=>go(3)} onUnsaved={guard} review={()=>go(0)}/>}
+            {page===1&&<Years theme={theme} years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}} onOpenFieldData={()=>go(2)}/>}
             {page===2&&<Monitoring/>}
             {page===3&&<Compliance showEvaluation={showEvaluation} onModels={()=>{evaluate(false);content.current?.scrollTo(0,0)}}/>}
           </Suspense>
@@ -154,16 +166,44 @@ export default function App(){
         </div>
       </main>
       {agent&&<aside className="dc-agent" aria-label="证据助手">
-        <div className="dc-row"><h2>证据助手</h2><button aria-label="关闭助手" onClick={()=>toggle(false)}><X size={18}/></button></div>
-        {['飞到盘龙江入湖口，对比 2018 和 2025 岸带并查总磷月报','明年夏天滇池水华暴发概率是多少？'].map(q=><button key={q} onClick={()=>setDraft(q)}>{q}</button>)}
-        <p>{question}</p>
-        <p role="status">{busy?'正在查证…':reply?.answer}</p>
-        {reply?.evidence?.map((e,i)=><details key={i}><summary>[E{i+1}] {e.label}</summary>{e.detail}</details>)}
+        <div className="dc-row">
+          <h2>证据助手</h2>
+          <div style={{display:'flex',gap:6}}>
+            {agentHistory.length>0&&<button type="button" onClick={()=>setAgentHistory([])}>清空对话</button>}
+            <button type="button" aria-label="关闭助手" onClick={()=>toggle(false)}><X size={18}/></button>
+          </div>
+        </div>
+        <div className="dc-agent-presets" role="group" aria-label="常用核查问题一键提问">
+          {[
+            '2025年10月滇池官方月报水质怎么写的？',
+            '2024 和 2025 为什么全样本和共同样本方向相反？',
+            '哪些格网反复反弹最需要盯防？',
+            '为什么 2015—2025 共 132 期但首个有效月在 2017-12？',
+            '给我一段今天可直接发工作群的滇池核查口径话术',
+          ].map(q=><button type="button" key={q} disabled={busy} onClick={()=>void send(q)}>{q}</button>)}
+        </div>
+        {busy&&<p role="status">正在检索锁定档案并生成证据答复…</p>}
+        <div className="dc-agent-feed">
+          {agentHistory.map((turn,idx)=><article key={idx} className="dc-agent-turn">
+            <p className="dc-agent-q">问：{turn.q}</p>
+            <p className="dc-agent-a" role={idx===agentHistory.length-1?'status':undefined}>{turn.reply.answer}</p>
+            <div className="dc-agent-turn-actions">
+              <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(turn.reply.answer);setCopiedTurn(idx);setTimeout(()=>setCopiedTurn(v=>v===idx?-1:v),1800)}catch{}}}>{copiedTurn===idx?'已复制':'复制答复'}</button>
+              {turn.reply.action?.type==='showGrid'&&<button type="button" onClick={()=>triggerAgentAction(turn.reply.action)}>定位到 {turn.reply.action.grid?.cell}</button>}
+              {turn.reply.action?.type==='showYearPair'&&<button type="button" onClick={()=>triggerAgentAction(turn.reply.action)}>查看历年双口径对比</button>}
+              {turn.reply.action?.type==='sendToReview'&&<button type="button" className="claim-action" onClick={()=>triggerAgentAction(turn.reply.action)}>送入简报核查</button>}
+            </div>
+            {!!turn.reply.suggestions?.length&&<div className="dc-agent-suggestions" role="group" aria-label="建议继续查询">
+              {turn.reply.suggestions.map(s=><button type="button" key={s} disabled={busy} onClick={()=>void send(s)}>{s}</button>)}
+            </div>}
+            {turn.reply.evidence?.map((e,i)=><details key={i}><summary>[E{i+1}] {e.label}</summary>{e.detail}{e.url?.startsWith('https://')&&<> <a href={e.url} target="_blank" rel="noreferrer">查看原文</a></>}</details>)}
+          </article>)}
+        </div>
         <form onSubmit={e=>{e.preventDefault();void send()}}>
-          <textarea aria-label="向助手提问" placeholder="输入脱敏问题" value={draft} rows={4} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}}/>
+          <textarea aria-label="向助手提问" placeholder="输入脱敏问题，如：R01C10 历程、2025-10 月报或某河道对比" value={draft} rows={3} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}}/>
           <small>{piiHint(draft)}</small>
-          <label><input type="checkbox" checked={cloud} onChange={e=>authorize(e.target.checked)}/>允许智谱核对本次问题与证据</label>
-          <button disabled={!draft.trim()||!!piiHint(draft)||busy}>发送</button>
+          <label className="dc-agent-consent"><input type="checkbox" checked={cloud} onChange={e=>authorize(e.target.checked)}/><span>允许智谱核对本次问题与证据</span></label>
+          <button type="submit" disabled={!draft.trim()||!!piiHint(draft)||busy}>发送</button>
         </form>
       </aside>}
     </div>

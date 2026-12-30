@@ -100,6 +100,15 @@
 .claim-ai-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .claim-ai-controls>*{width:auto!important;flex:1 1 160px}
 .claim-ai-demo-btn{color:var(--ui-accent)!important;border-color:var(--ui-accent-edge)!important}
+.claim-history{border:1px solid var(--ui-line);border-radius:8px;padding:6px 10px;background:var(--ui-soft);font-size:12.5px}
+.claim-history>summary{cursor:pointer;font-weight:600;color:var(--ui-accent)}
+.claim-history-list{display:grid;gap:6px;margin-top:8px}
+.claim-history-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px dashed var(--ui-line)}
+.claim-history-item p{margin:2px 0 0;font-size:12.5px}
+.claim-history-item button{width:auto!important;min-height:30px!important;padding:3px 10px!important;font-size:12px!important;flex:none}
+.claim-batch-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+.claim-batch-bar input{flex:1 1 180px;width:auto!important;min-height:36px!important;margin-top:0!important}
+.claim-batch-bar button{width:auto!important;min-height:36px!important;color:var(--ui-accent);border-color:var(--ui-accent-edge)}
 .brief-trace{display:block;font-size:12px;color:var(--ui-muted);overflow-wrap:anywhere}
 .claim-quick-adopt{background:var(--ui-active)!important;border-color:var(--ui-accent-edge)!important;color:var(--ui-accent)!important;font-weight:600}
 .claim-ruling-box,.claim-tech{border:1px solid var(--ui-line);border-radius:8px;padding:8px 12px;background:var(--ui-soft)}

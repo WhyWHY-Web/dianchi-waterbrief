@@ -100,8 +100,12 @@ export function sourceClauses(text:string){
   return pieces.map(normalized).filter(Boolean)
 }
 
-export const lakeTopic=/滇池|草海|外海|海埂|东风坝|大观楼|斗南湿地|盘龙江|宝象河|捞鱼河|船房河|新运粮河|牛栏江|断桥|灰湾中|罗家营|观音山[东西中]|白鱼口|海口西|国控断面|入湖|湖湾|河口|岸带|水华|蓝藻|绿斑|国考|水质|总磷|叶绿素|FAI|MNDWI|Chl-?a\b|SCL|DC-0[1-5]/iu
-const lakeSuggestions=['表层水华消退能说明水质达标吗？','盘龙江入湖口 2018 和 2025 岸带有什么变化？','如何核对草海的云遮缺测？']
+export const lakeTopic=/滇池|草海|外海|海埂|东风坝|大观楼|斗南湿地|盘龙江|宝象河|捞鱼河|船房河|新运粮河|牛栏江|断桥|灰湾中|罗家营|观音山[东西中]|白鱼口|海口西|国控断面|入湖|湖湾|河口|岸带|水华|蓝藻|绿斑|国考|水质|总磷|叶绿素|FAI|MNDWI|Chl-?a\b|SCL|DC-0[1-5]|月报|全湖|样本反转|共同样本|全样本|方向相反|反复反弹|盯防|工作群|话术|132\s*期|空窗|首个有效月|整月缺测/iu
+const lakeSuggestions=[
+  '2025年10月滇池官方月报水质怎么写的？',
+  '2024 和 2025 为什么全样本和共同样本方向相反？',
+  '哪些格网反复反弹最需要盯防？',
+]
 export function lakeRefusal(question:string){
   const q=question.normalize('NFKC').replace(/\s/g,'')
   if(/蓝藻|水华|藻华|暴发|滇池/.test(q)&&/概率|几率|可能性|会不会|是否会|预测|明年|明夏|下周|来年|明天|未来|下一年/.test(q))

@@ -28,7 +28,7 @@ function flatZeroTile() {
   return zeroTileCache
 }
 
-function loadBasinDemGrid(asset: typeof dianchiBasinScene.elevation, signal: AbortSignal) {
+export function loadBasinDemGrid(asset: typeof dianchiBasinScene.elevation, signal: AbortSignal) {
   if (cleanedBasinCache?.sha256 === asset.sha256) return cleanedBasinCache.promise
   const promise = (async () => {
     const bitmap = await createImageBitmap(await loadAsset(asset, signal), { colorSpaceConversion: 'none' })

@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { extname, join, resolve, sep } from 'node:path'
 import { promptVersion } from '../server/ai-evidence.ts'
+import { APP_VERSION } from '../src/version.ts'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.JINSHA_PLAYWRIGHT_MODULE || 'playwright-core')
@@ -60,6 +61,9 @@ const report = {
   paginationSearchVerified: false,
   practicalActionsVerified: false,
   strangerChaosVerified: false,
+  assistantPracticalVerified: false,
+  tab1ReportWindVerified: false,
+  tab2WaterQualityFieldVerified: false,
   aiSupplementalVerified: false,
   aiDemoDeepLinkVerified: false,
   ai502FriendlyVerified: false,
@@ -134,7 +138,7 @@ try {
         await page.waitForTimeout(100)
       }
 
-      const metrics = await page.evaluate(forbiddenPattern => {
+      const metrics = await page.evaluate(({ forbiddenPattern, appVersion }) => {
         function parseRgb(str) {
           const m = str && str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/)
           if (!m) return null
@@ -239,21 +243,21 @@ try {
           cls: Number((window.__clsTotal || 0).toFixed(4)),
           hasExampleProof: bodyText.includes('示例 · 已核查'),
           hasFourReviewed: bodyText.includes('4/4') || bodyText.includes('4 处越界'),
-          hasVersionFooter: bodyText.includes('v1.1.0'),
+          hasVersionFooter: bodyText.includes(appVersion),
           hasSplitCounts: bodyText.includes('20,299') && bodyText.includes('第 1 句 401'),
           hasForbidden: new RegExp(forbiddenPattern).test(bodyText),
           primaryBtnHeight: primaryRect ? Number(primaryRect.height.toFixed(1)) : 0,
           minNavHeight: navBtns.length ? Number(Math.min(...navBtns).toFixed(1)) : 0,
           chunkLineCounts,
         }
-      }, forbiddenText.source)
+      }, { forbiddenPattern: forbiddenText.source, appVersion: APP_VERSION })
 
       assert.equal(metrics.kpiCount, 0, '首屏不得出现 .dc-kpi-band 指标墙')
       assert.equal(metrics.scrollWidth, width, `${width}×${height} 不得存在横向溢出`)
       assert.equal(metrics.hasForbidden, false, `${width}×${height} Tab 0 含禁用自曝文案`)
       assert.equal(metrics.hasExampleProof, true, `${width}×${height} 缺少示例 · 已核查标识`)
       assert.equal(metrics.hasFourReviewed, true, `${width}×${height} 缺少 4 处越界标识`)
-      assert.equal(metrics.hasVersionFooter, true, `${width}×${height} 缺少 v1.1.0 版本标识`)
+      assert.equal(metrics.hasVersionFooter, true, `${width}×${height} 缺少 ${APP_VERSION} 版本标识`)
       assert.equal(metrics.hasSplitCounts, true, `${width}×${height} 缺少 20,299 与第 1 句 401 条清晰标注`)
       assert.ok(metrics.h1Size >= (width >= 1000 ? 48 : 24), `H1 字号 ${metrics.h1Size} 不达标`)
       assert.ok(metrics.minFont >= 12, `Tab 0 最小可见字号 ${metrics.minFont} (${metrics.minFontText}) < 12px`)
@@ -356,6 +360,7 @@ try {
         assert.ok(await page.locator('.claim-refs button').first().innerText().then(t => t.includes('R01C10')))
         report.paginationSearchVerified = true
         await page.getByRole('button', { name: '复制修订稿' }).waitFor()
+        await page.getByRole('button', { name: '复制工作群精简口径' }).waitFor()
         await page.getByRole('button', { name: '复制对照清单' }).waitFor()
         await page.getByRole('button', { name: /去签发与交接/ }).waitFor()
         report.practicalActionsVerified = true
@@ -364,6 +369,12 @@ try {
         await page.goto(origin + '/?scene=overview')
         await page.waitForFunction(() => Array.from(document.images).some(i => i.alt === 'FAI 遥感预览' && i.naturalWidth > 0))
         await page.waitForTimeout(300)
+        // Verify water-quality field entry variables
+        await page.getByRole('button', { name: '手动添加一条水质/实测记录' }).click()
+        const fieldVarText = await page.getByLabel('实测变量').innerText()
+        assert.ok(fieldVarText.includes('总磷 TP') && fieldVarText.includes('叶绿素 a'), 'Tab 2 应提供总磷/叶绿素等滇池水质字段')
+        assert.equal(fieldVarText.includes('树冠高度'), false, 'Tab 2 滇池录入不应出现林地树冠高度')
+        report.tab2WaterQualityFieldVerified = true
         const tab2Text = await page.locator('body').innerText()
         assert.equal(forbiddenText.test(tab2Text), false, 'Tab 2 含禁用自曝文案')
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
@@ -434,6 +445,23 @@ try {
         )
         assert.equal(await page.getByRole('alert').count(), 0, 'z18 切换不得触发告警')
         report.z18Verified = /Z\s*(?:17\.9\d|18\.00)/.test(await page.locator('.dc-obs-telemetry').innerText())
+
+        // Verify Tab 1 practical MEE monthly report lookup (no 12 empty rows) & bundled 7-day wind/temp
+        const tab1FullText = await page.locator('body').innerText()
+        assert.equal((tab1FullText.match(/总磷 缺测 mg\/L/g) ?? []).length, 0, 'Tab 1 不得刷屏显示 12 行缺测')
+        assert.ok(tab1FullText.includes('生态环境部湖体月报与断面核对') && tab1FullText.includes('复制引文'), 'Tab 1 应提供月报对照与复制引文')
+        assert.ok(tab1FullText.includes('七天风温与风向参考') && tab1FullText.includes('主导风向'), 'Tab 1 应展示随包 7 天风温与主导风向')
+        assert.equal(tab1FullText.includes('预报通道未接入'), false, '已有随包风温数据时不得显示预报通道未接入')
+        report.tab1ReportWindVerified = true
+
+        // Verify upgraded Evidence Assistant practical Q&A
+        await page.getByLabel('证据助手').click()
+        await page.getByRole('button', { name: '2025年10月滇池官方月报水质怎么写的？' }).click()
+        await page.waitForFunction(() => document.querySelector('.dc-agent')?.innerText.includes('全湖 轻度污染'))
+        await page.getByRole('button', { name: '2024 和 2025 为什么全样本和共同样本方向相反？' }).click()
+        await page.waitForFunction(() => document.querySelector('.dc-agent')?.innerText.includes('同格同月共同样本'))
+        report.assistantPracticalVerified = true
+        await page.getByLabel('关闭助手').click()
         await page.getByRole('button', { name: '全湖流域' }).click()
         await page.waitForFunction(
           () => /Z\s*11\.[345]\d/.test(document.querySelector('.dc-obs-telemetry')?.innerText || ''),
@@ -644,14 +672,12 @@ try {
       if (u.origin === origin || u.hostname === 'server.arcgisonline.com') return r.continue()
       return r.abort()
     })
-    await page.goto(origin + '/?pane=years')
+    await page.goto(origin + '/?pane=years&online=1')
     await page.waitForFunction(() => document.querySelector('.dc-obs-canvas')?.getAttribute('data-map-ready') === 'true')
     await page.waitForTimeout(1200)
     await page.screenshot({ path: join(shotDir, 'tab1-3d-1440x900.png') })
 
-    // Switch smart-hybrid on & fly to Haigeng z18 real shoreline
-    const satBtn = page.getByRole('group', { name: '图层与地形控制' }).locator('button').nth(4)
-    if ((await satBtn.getAttribute('aria-pressed')) !== 'true') await satBtn.click()
+    // Fly to Haigeng z18 real shoreline (auto-hybrid z19 loads seamlessly)
     await page.getByRole('button', { name: '海埂岸线 z18' }).click()
     await page.waitForFunction(
       () => /Z\s*(?:17\.9\d|18\.00)/.test(document.querySelector('.dc-obs-telemetry')?.innerText || ''),
@@ -659,34 +685,33 @@ try {
       { timeout: 10000 }
     )
     await page.waitForLoadState('networkidle')
-    await page.waitForTimeout(1400)
+    await page.waitForTimeout(2400)
     await page.screenshot({ path: join(shotDir, 'tab1-haigeng-z18-1440x900.png') })
 
-    // Xishan-Caohai + 3D extruded FAI bars + landmarks
-    await page.getByRole('button', { name: '西山·草海' }).click()
+    // Xishan 3D canopy + 3D extruded FAI bars + landmarks
+    await page.getByRole('button', { name: '西山林冠' }).click()
     await page.getByRole('button', { name: '3D 柱体' }).click()
     await page.waitForLoadState('networkidle')
     await page.waitForTimeout(1500)
     await page.screenshot({ path: join(shotDir, 'tab1-extrude-1440x900.png') })
 
-    // Verify 3D cell click inspector on Haigeng north water cells
+    // Verify 3D practical tools (定位高值 + 132-month sparkline inspector + dataMode switch + 2-point measure)
     await page.getByRole('button', { name: '3D 柱体' }).click()
     await page.getByRole('button', { name: '海埂北岸' }).click()
     await page.waitForLoadState('networkidle')
-    await page.waitForTimeout(1200)
-    const box = await page.locator('.dc-obs-canvas').boundingBox()
-    for (const [fx, fy] of [[0.25, 0.75], [0.35, 0.75], [0.25, 0.65]]) {
-      await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy)
-      await page.waitForTimeout(250)
-      if ((await page.locator('.dc-obs-inspector').count()) > 0) break
-    }
-    assert.ok((await page.locator('.dc-obs-inspector').count()) > 0, '点击海埂北岸 3D 水域格网应弹出实测读取卡')
+    await page.waitForTimeout(900)
+    await page.getByRole('button', { name: '定位高值' }).click()
+    await page.waitForSelector('.dc-obs-inspector', { timeout: 6000 })
     const inspBefore = await page.locator('.dc-obs-inspector').innerText()
     assert.ok(/草海|外海北岸/.test(inspBefore), '格网读取卡应显示中文分区名')
+    assert.ok((await page.locator('.dc-obs-sparkline polyline').count()) > 0, '格网读取卡应渲染 132 期走势折线')
     await page.getByRole('button', { name: '三维上一期' }).click()
     await page.waitForTimeout(150)
     const inspAfter = await page.locator('.dc-obs-inspector').innerText()
     assert.notEqual(inspAfter, inspBefore, '切换月份时格网实测读取卡应实时更新读数')
+    await page.getByLabel('三维数据视图').selectOption('diff')
+    await page.waitForTimeout(200)
+    await page.getByLabel('三维数据视图').selectOption('fai')
     report.cell3DInspectorVerified = true
   } finally {
     await onlineBrowser.close()

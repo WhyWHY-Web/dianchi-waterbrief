@@ -38,5 +38,65 @@
     "bytes": 1400833,
     "attribution": "Mapzen Terrarium / SRTM",
     "sourcesCount": 36
-  }
+  },
+  "buildings": {
+    "file": "dianchi-buildings.json",
+    "sha256": "fbefa6e8a8c14ac6e78015509c405e5b04da6307e79f65a676218287648a7041",
+    "bytes": 353877,
+    "count": 1403,
+    "attribution": "OpenStreetMap contributors (ODbL)"
+  },
+  "closeups": [
+    {
+      "id": "xishan-hd",
+      "file": "xishan-hd.webp",
+      "zoom": 16,
+      "x": 51449,
+      "y": 28070,
+      "count": 6,
+      "bounds": [
+        102.6177978515625,
+        24.946219074360084,
+        102.6507568359375,
+        24.976099493695404
+      ],
+      "sha256": "6e3ae696713254a19e02198886f06989f4240a6164ad242eb7699bb5d40a6571",
+      "bytes": 305590,
+      "attribution": "Esri World_Imagery z16 offline detail patch"
+    },
+    {
+      "id": "haigeng-hd",
+      "file": "haigeng-hd.webp",
+      "zoom": 16,
+      "x": 51455,
+      "y": 28068,
+      "count": 6,
+      "bounds": [
+        102.6507568359375,
+        24.956180020055932,
+        102.6837158203125,
+        24.986058021167594
+      ],
+      "sha256": "5d8624b3fc681ae0d83e86fbf05f7bfde6045b75e072fad821b543386e434f47",
+      "bytes": 567872,
+      "attribution": "Esri World_Imagery z16 offline detail patch"
+    },
+    {
+      "id": "caohai-hd",
+      "file": "caohai-hd.webp",
+      "zoom": 16,
+      "x": 51452,
+      "y": 28064,
+      "count": 6,
+      "bounds": [
+        102.63427734375,
+        24.976099493695404,
+        102.667236328125,
+        25.005972656239184
+      ],
+      "sha256": "3b111015cf2584289fde58fbdc71b17ff61242a9ab50d5872f113902a7c37539",
+      "bytes": 385496,
+      "attribution": "Esri World_Imagery z16 offline detail patch"
+    }
+  ]
 }

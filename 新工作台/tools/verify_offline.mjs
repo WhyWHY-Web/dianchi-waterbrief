@@ -183,10 +183,13 @@ try {
     assert.ok(homeText.includes(APP_VERSION), `离线首页页脚应显示 ${APP_VERSION}`)
     assert.ok(homeText.includes('第 1 句 401'), '离线首页应显示 401 证据')
 
-    // 2. Offline 3D fallback without WebGL
+    // 2. Offline 3D fallback without WebGL + bundled 7-day wind/temp snapshot
     await page.goto(origin + '/?pane=years')
     await page.getByText('三维滇池静态底图视图').waitFor()
     assert.equal(await page.getByRole('alert').count(), 0, '断网无 WebGL 降级静态图不得触发报错弹窗')
+    const yearsText = await page.locator('body').innerText()
+    assert.ok(yearsText.includes('七天风温与风向参考') && yearsText.includes('主导风向'), '断网应展示随包 7 天风温与风向快照')
+    assert.equal(yearsText.includes('预报通道未接入'), false, '已有随包风温数据时不得显示预报通道未接入')
 
     // 3. Offline PDF / ZIP / XLSX downloads (while default 4/4 public demo state is active)
     await page.goto(origin + '/?scene=methods')

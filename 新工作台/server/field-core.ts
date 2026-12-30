@@ -4,7 +4,20 @@ import { WorkflowError } from './workflow-core.ts'
 import type { FieldRecord } from './field-types.ts'
 
 export const fieldColumns=['kind','record_id','object_name','observed_at','lon','lat','west','south','east','north','variable','value','unit','source']
-const variables:Record<string,{unit:string;min:number;max:number}>={temperature:{unit:'°C',min:-90,max:65},precipitation:{unit:'mm',min:0,max:12000},soil_moisture:{unit:'%',min:0,max:100},water_level:{unit:'m',min:-1000,max:9000},ndvi:{unit:'1',min:-1,max:1},canopy_height:{unit:'m',min:0,max:150}}
+const variables:Record<string,{unit:string;min:number;max:number}>={
+  tp:{unit:'mg/L',min:0,max:20},
+  nh3_n:{unit:'mg/L',min:0,max:50},
+  chl_a:{unit:'μg/L',min:0,max:1000},
+  cod_mn:{unit:'mg/L',min:0,max:100},
+  secchi:{unit:'m',min:0,max:20},
+  do:{unit:'mg/L',min:0,max:30},
+  temperature:{unit:'°C',min:-90,max:65},
+  precipitation:{unit:'mm',min:0,max:12000},
+  soil_moisture:{unit:'%',min:0,max:100},
+  water_level:{unit:'m',min:-1000,max:9000},
+  ndvi:{unit:'1',min:-1,max:1},
+  canopy_height:{unit:'m',min:0,max:150},
+}
 export type FieldImport={id:string;at:string;reason:string;records:FieldRecord[]}
 export type FieldState={revision:number;imports:FieldImport[]}
 const identity=(row:FieldRecord)=>[row.kind,row.source,row.recordId,row.variable,row.observedAt].join('|')
@@ -52,7 +65,7 @@ export function fieldPreview(csv:unknown,state:FieldState={revision:0,imports:[]
       if(!['sensor','uav'].includes(row.kind))throw new Error('kind 仅支持 sensor 或 uav')
       if(!row.record_id || row.record_id.length>100 || !row.object_name || row.object_name.length>80 || row.source.length<2 || row.source.length>250)throw new Error('必须填写记录号、对象名和真实来源')
       const timestamp=observedTimestamp(row.observed_at,now)
-      if(!spec || row.unit!==spec.unit)throw new Error('变量或单位不匹配：temperature/°C、precipitation/mm、soil_moisture/%、water_level/m、ndvi/1、canopy_height/m')
+      if(!spec || row.unit!==spec.unit)throw new Error('变量或单位不匹配：tp(mg/L)、nh3_n(mg/L)、chl_a(μg/L)、cod_mn(mg/L)、secchi(m)、do(mg/L)、temperature(°C)、precipitation(mm)、water_level(m)、ndvi(1)')
       const value=row.value===''?null:Number(row.value)
       if(value!==null && (!Number.isFinite(value) || value<spec.min || value>spec.max))throw new Error('数值超出变量范围；缺测请留空，零值可正常导入')
       let lon:number|null=null,lat:number|null=null,bbox:number[]|null=null

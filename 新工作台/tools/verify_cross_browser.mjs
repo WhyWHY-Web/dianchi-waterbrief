@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { extname, join, resolve, sep } from 'node:path'
+import { APP_VERSION } from '../src/version.ts'
 
 const require = createRequire(import.meta.url)
 const pw = require(process.env.JINSHA_PLAYWRIGHT_MODULE || 'playwright-core')
@@ -82,7 +83,7 @@ try {
         const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
         assert.equal(scrollWidth, width, `${engine} ${width}x${height} 横向溢出: ${scrollWidth} > ${width}`)
         assert.ok(bodyText.includes('4 处越界'), `${engine} ${width}x${height} 缺少 4 处越界标题`)
-        assert.ok(bodyText.includes('v1.1.0'), `${engine} ${width}x${height} 页脚缺少 v1.1.0`)
+        assert.ok(bodyText.includes(APP_VERSION), `${engine} ${width}x${height} 页脚缺少 ${APP_VERSION}`)
 
         const record = { scrollWidth, pageErrors: errors.length }
 
@@ -90,6 +91,7 @@ try {
           // 1. 3D fallback / chart view
           await page.goto(origin + '/?pane=years')
           await page.waitForFunction(() => document.querySelectorAll('.dc-trends > section.dc-paper svg').length === 4)
+          await page.waitForLoadState('networkidle')
           assert.equal(await page.getByRole('alert').count(), 0, `${engine} 三维历年页触发 alert`)
           record.yearsOk = true
 

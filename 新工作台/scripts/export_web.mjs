@@ -99,6 +99,8 @@ if(values.dianchi){
     const basinScene=await readJson(basinScenePath)
     await copyAsset(nearby,'basin-scene.json')
     for(const asset of [basinScene.imagery,basinScene.elevation])await copyAsset(nearby,asset.file,asset.sha256)
+    if(basinScene.buildings)await copyAsset(nearby,basinScene.buildings.file,basinScene.buildings.sha256)
+    for(const closeup of basinScene.closeups??[])await copyAsset(nearby,closeup.file,closeup.sha256)
   }
   for(const {result} of remote.areas){
     if(!/^[0-9a-f-]+$/.test(result.artifactId))throw new Error('成果编号无效')

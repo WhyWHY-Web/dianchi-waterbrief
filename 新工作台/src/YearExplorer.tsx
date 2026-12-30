@@ -305,7 +305,7 @@ type Monthly={month:string;sectionId:string;TP:number|null;sourceUrl?:string;wat
 type LakeReport={month:string;publishedAt:string;sourceUrl:string;conditions:Record<string,string>;trophic:string}
 type Era5Year={year:number;precipitationMm:number|null;tempMeanC:number|null;validPrecipDays?:number;totalDays?:number}
 type ComparisonScope='both'|'paired'|'all'
-export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,theme='dark'}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void;onBack?:()=>void;onInspectCell?:(cellId:string,frameIndex:number)=>void;theme?:'dark'|'light'}){
+export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,onOpenFieldData,theme='dark'}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void;onBack?:()=>void;onInspectCell?:(cellId:string,frameIndex:number)=>void;onOpenFieldData?:()=>void;theme?:'dark'|'light'}){
   const shore=useLake('shore')
   const water=useRecovery<{records?:Monthly[];lakeReports?:LakeReport[]}>('/api/water-quality')
   const climate=useRecovery<{source?:string;years?:Era5Year[]}>('/api/dianchi-climate')
@@ -314,6 +314,8 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,the
   const [base,setBase]=useState(years.base)
   const [compareScope,setCompareScope]=useState<ComparisonScope>('both')
   const [copiedScope,setCopiedScope]=useState(false)
+  const [reportScope,setReportScope]=useState<'year'|'all'>('year')
+  const [copiedReportMonth,setCopiedReportMonth]=useState('')
   useEffect(()=>{setYear(years.year);setBase(years.base)},[years])
   const series=water.value?.records??[]
   const lakeReports=water.value?.lakeReports??[]
@@ -355,7 +357,10 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,the
   const dualSummaryText=`${base} vs ${year} 年 FAI ≥ P80 占比：全样本 ${lakeComparison.allValid.base.highCount}/${lakeComparison.allValid.base.validCount} (${fmtRate(lakeComparison.allValid.base.rate)}) → ${lakeComparison.allValid.target.highCount}/${lakeComparison.allValid.target.validCount} (${fmtRate(lakeComparison.allValid.target.rate)})，${fmtDiff(lakeComparison.allValid.diffPp)}；同格同月共同样本 ${lakeComparison.paired.baseHigh}/${lakeComparison.paired.commonCount} (${fmtRate(lakeComparison.paired.baseRate)}) → ${lakeComparison.paired.targetHigh}/${lakeComparison.paired.commonCount} (${fmtRate(lakeComparison.paired.targetRate)})，${fmtDiff(lakeComparison.paired.diffPp)}。`
   return <>
     <Suspense fallback={<div className="dc-obs-stage"><p role="status" style={{padding:'24px'}}>正在初始化三维滇池观测台…</p></div>}>
-      <Basin cells={lakeRows} frames={frameLabels} frameIndex={activeIdx} frameLabel={frameLabel} onBack={onBack} onInspectCell={onInspectCell} onFrameChange={idx=>{
+      <Basin cells={lakeRows} frames={frameLabels} frameIndex={activeIdx} frameLabel={frameLabel}
+        shoreCells={shore.rows ?? []} shoreFrames={calendar} lakeReports={lakeReports}
+        compareYears={{base,target:year}} onOpenFieldData={onOpenFieldData}
+        onBack={onBack} onInspectCell={onInspectCell} onFrameChange={idx=>{
         setMonthIdx(idx)
         const fy=Number(frameLabels[idx]?.slice(0,4))
         if(Number.isInteger(fy)&&fy>=2015&&fy<=2025&&fy!==year)setYear(fy)
@@ -442,12 +447,49 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,the
       <Suspense fallback={<div className="dc-trends"><section className="dc-paper"><svg viewBox="0 0 1 1" style={{height:220}}/></section><section className="dc-paper"><svg viewBox="0 0 1 1" style={{height:220}}/></section><section className="dc-paper"><svg viewBox="0 0 1 1" style={{height:220}}/></section><section className="dc-paper"><svg viewBox="0 0 1 1" style={{height:220}}/></section></div>}>
         <LakeCharts theme={theme} year={year} base={base} compareScope={compareScope} lakeComparison={lakeComparison} shoreSummary={shoreSummary} faiAnnual={faiAnnual} ndviAnnual={ndviAnnual} precipAnnual={precipAnnual} lakeReports={lakeReports} onSelectYear={setYear}/>
       </Suspense>
-      <details className="dc-paper"><summary>查看 {year} 年断面月报与来源</summary>
-        {lakeReports.filter(r=>r.month.startsWith(String(year))).map(r=><p key={r.month}>{r.month} 湖体月报　全湖 {r.conditions['全湖']}　外海 {r.conditions['外海']}　草海 {r.conditions['草海']}　{r.trophic}　<a href={r.sourceUrl} target="_blank" rel="noreferrer">生态环境部原件 PDF（{r.publishedAt}）</a></p>)}
-        {Array.from({length:12},(_,i)=>{
-        const month=year+'-'+String(i+1).padStart(2,'0'),r=records.find(r=>r.month===month)
-        return <p key={month}>{month}　总磷 {r?.TP?.toFixed(3)??'缺测'} mg/L　水质 {r?.waterClass??'缺测'}　{r?.sourceUrl?.startsWith('https://')&&<a href={r.sourceUrl} target="_blank" rel="noreferrer">月报原件</a>}</p>
-      })}</details>
+      <details className="dc-paper" open>
+        <summary>生态环境部湖体月报与断面核对（{reportScope==='all'?`全部 ${lakeReports.length} 期`:`${year} 年 ${lakeReports.filter(r=>r.month.startsWith(String(year))).length} 期`}）</summary>
+        <div className="dc-row" style={{marginTop:10}}>
+          <div className="dc-compare-switch" role="group" aria-label="月报显示范围">
+            <button type="button" aria-pressed={reportScope==='year'} onClick={()=>setReportScope('year')}>{year} 年</button>
+            <button type="button" aria-pressed={reportScope==='all'} onClick={()=>setReportScope('all')}>全部 {lakeReports.length} 期（2020–2025）</button>
+          </div>
+          <small style={{color:'var(--ui-muted)'}}>官方月报按全湖、外海、草海整湖体发布；单断面实测若公开缺测则诚实留白。</small>
+        </div>
+        {(()=>{
+          const shownReports=(reportScope==='all'?lakeReports:lakeReports.filter(r=>r.month.startsWith(String(year)))).slice().reverse()
+          const yearRecords=records.filter(r=>r.month.startsWith(String(year))&&(r.TP!=null||r.waterClass!=null))
+          const stationName=rivers.find(([id])=>id===station)?.[1]??station
+          return <>
+            {shownReports.length>0?<div className="research-table" style={{marginTop:8}}>
+              <table>
+                <thead><tr><th>期次</th><th>全湖</th><th>外海</th><th>草海</th><th>营养状态</th><th>原件</th><th>引文</th></tr></thead>
+                <tbody>{shownReports.map(r=>{
+                  const quote=`据生态环境部 ${r.month}《全国地表水环境质量状况》月报（发布于 ${r.publishedAt}）：滇池全湖${r.conditions['全湖']}，外海${r.conditions['外海']}，草海${r.conditions['草海']}，${r.trophic}。`
+                  return <tr key={r.month}>
+                    <td><b>{r.month}</b></td>
+                    <td>{r.conditions['全湖']}</td>
+                    <td>{r.conditions['外海']}</td>
+                    <td>{r.conditions['草海']}</td>
+                    <td>{r.trophic}</td>
+                    <td><a href={r.sourceUrl} target="_blank" rel="noreferrer">原件 PDF（{r.publishedAt}）</a></td>
+                    <td><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(quote);setCopiedReportMonth(r.month);setTimeout(()=>setCopiedReportMonth(m=>m===r.month?'':m),2000)}catch{}}}>{copiedReportMonth===r.month?'已复制':'复制引文'}</button></td>
+                  </tr>
+                })}</tbody>
+              </table>
+            </div>:<p style={{marginTop:8}}>{year} 年暂无已收录的生态环境部滇池湖体月报，可切换「全部 {lakeReports.length} 期」查阅 2020–2025 年已公开期次。</p>}
+            {yearRecords.length>0?<div className="research-table" style={{marginTop:10}}>
+              <table>
+                <thead><tr><th>{stationName} · 月份</th><th>总磷 mg/L</th><th>水质类别</th><th>来源</th></tr></thead>
+                <tbody>{yearRecords.map(r=><tr key={r.month}><td>{r.month}</td><td>{r.TP?.toFixed(3)??'缺测'}</td><td>{r.waterClass??'缺测'}</td><td>{r.sourceUrl?.startsWith('https://')?<a href={r.sourceUrl} target="_blank" rel="noreferrer">月报原件</a>:'—'}</td></tr>)}</tbody>
+              </table>
+            </div>:<div className="dc-compare-warn" style={{marginTop:10,display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:8}}>
+              <span><strong>{stationName} {year} 年单断面逐月实测：</strong>12 个月公开归档均缺测（不插值、不拿湖体整湖评价直接冒充断面实测）。</span>
+              {onOpenFieldData&&<button type="button" onClick={onOpenFieldData}>去录入本单位实测断面数据 →</button>}
+            </div>}
+          </>
+        })()}
+      </details>
       <ForecastPane/>
     </div>
   </>

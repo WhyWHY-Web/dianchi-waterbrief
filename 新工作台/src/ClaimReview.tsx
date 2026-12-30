@@ -24,6 +24,20 @@ export type ClaimReviewProps={cx:Context;state:ClaimState;onChange:(state:ClaimS
   onExportPdf?:()=>void;pdfPending?:boolean;isPublicMode?:boolean;isDemo?:boolean;onResetDemo?:()=>void;onStartBlank?:()=>void;onOpenDelivery?:()=>void}
 
 const REVIEWER_KEY='dianchi-reviewer-name'
+const HISTORY_KEY='dianchi-brief-history-v1'
+type DraftHistoryItem={id:string;at:string;draft:string;summary:string}
+function readHistory():DraftHistoryItem[]{
+  try{
+    if(typeof localStorage==='undefined')return []
+    const raw=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]')
+    return Array.isArray(raw)?raw.filter(x=>x&&typeof x.draft==='string').slice(0,10):[]
+  }catch{return []}
+}
+function saveHistoryItem(item:DraftHistoryItem):DraftHistoryItem[]{
+  const next=[item,...readHistory().filter(x=>x.draft!==item.draft)].slice(0,10)
+  try{if(typeof localStorage!=='undefined')localStorage.setItem(HISTORY_KEY,JSON.stringify(next))}catch{}
+  return next
+}
 function storedReviewer(){
   try{return typeof localStorage!=='undefined'?(localStorage.getItem(REVIEWER_KEY)??''):''}catch{return ''}
 }
@@ -288,6 +302,8 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [cloudPref,setCloudPref]=useState(false)
   const [aiConfirmOpen,setAiConfirmOpen]=useState(false)
   const [h03ReplayAck,setH03ReplayAck]=useState(false)
+  const [historyList,setHistoryList]=useState<DraftHistoryItem[]>(readHistory)
+  const [batchReviewer,setBatchReviewer]=useState(()=>state.reviewer||storedReviewer())
   const [studio,setStudio]=useState(false)
   const [semanticRun,setSemanticRun]=useState('')
   const [progress,setProgress]=useState(0)
@@ -394,6 +410,10 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     if((state.attempts?.length??0)>176){setNotice('本版请求记录已满，请先下载交接包，再另起修订。');return}
     setIndex(0)
     const next=retry?state:{...state,draft,version:state.version+(rows.length?1:0),checkedAt:new Date().toISOString(),rows:checkClaims(cx,draft),meta:rulesOnly}
+    if(!retry&&next.rows.length){
+      const risks=next.rows.filter(r=>r.verdict!=='支持').length
+      setHistoryList(saveHistoryItem({id:next.checkedAt,at:next.checkedAt,draft,summary:`${next.rows.length} 片段 · ${risks} 处需改写/补证`}))
+    }
     if(!retry)setSemanticRun('')
     if(!send){
       if(!retry)onChange(next)
@@ -612,6 +632,41 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     ? ['滇池水华简报核查对照清单（'+cx.info.name+' · '+cx.info.event.start+' 至 '+cx.info.event.end+'）',
         ...rows.map(r=>`${r.sentence}. [${r.verdict}/${r.decision}] 原句：${r.text}${r.replacement||r.suggestion?'\n   建议：'+(r.replacement||r.suggestion):''}\n   证据：${r.refs.length?r.refs.length+' 条逐期格网':'批次级 '+cx.visible.length+' 格 × '+cx.info.frames.length+' 月'}${r.reason?'\n   裁决理由：'+r.reason:''}`)].join('\n\n')
     : ''
+  const safeRevisedDraft=useMemo(()=>{
+    if(!rows.length)return ''
+    const parts:string[]=[]
+    let prevSuggestion=''
+    for(const r of rows){
+      const candidate=(r.replacement||r.suggestion||r.text).trim()
+      if(!candidate)continue
+      if(r.suggestion&&candidate===prevSuggestion)continue
+      prevSuggestion=r.suggestion||''
+      parts.push(candidate)
+    }
+    return parts.join(' ').trim()
+  },[rows])
+  const workgroupBriefText=safeRevisedDraft
+    ? `【滇池水华简报核查口径】${safeRevisedDraft}（注：依据 281 格 × 132 期 Sentinel-2 FAI 档案与生态环境部 2025-10 湖体月报核对，缺测不插值，表层水华消退不直接等同断面水质达标。）`
+    : ''
+  function batchAdoptAll(){
+    if(issued||dirty||anyPending||!rows.some(r=>!r.decidedAt))return
+    const signer=batchReviewer.trim()
+    if(!signer){setNotice('批量裁决前请先填写复核人姓名或代号。');return}
+    if(piiHint(signer)){setNotice(piiHint(signer));return}
+    if(!window.confirm(`确认由「${signer}」按全部规则建议批量记录人工意见？（不替代人工核对，保存后仍可另起修订修改）`))return
+    rememberReviewer(signer)
+    const now=new Date().toISOString()
+    const updated=rows.map(r=>r.decidedAt?r:{
+      ...r,
+      decision:(r.suggestion?'接受建议':'保留原句') as Decision,
+      replacement:'',
+      reason:r.suggestion?'已对照 281 格 × 132 期及月报采纳规则修订建议。':'已核对原句与实测范围，无新增越界。',
+      reviewer:signer,
+      decidedAt:now,
+    })
+    onChange({...state,rows:updated,reviewer:signer})
+    setNotice('已全部按规则建议完成人工裁决留痕，可前往「成果交接与质量审计」签发。')
+  }
   function loadIncomingText(raw:string,sourceLabel:string){
     const trimmed=raw.replace(/\r\n/g,'\n').trim()
     if(!trimmed){setNotice(sourceLabel+'为空，未导入。');return}
@@ -677,16 +732,6 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!anyPending&&!dirty&&!hasRuling&&!revising){e.preventDefault();void run()}}}
           onChange={e=>edit(e.target.value)}/>
         {piiHint(draft)&&<small role="alert" className="claim-issue">{piiHint(draft)}</small>}
-        {hasRuling?<><small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
-          <button type="button" onClick={()=>void revise()} disabled={revisionLocked||anyPending||dirty||revising}>归档并另起审稿修订</button></>:
-          <><small>每次一段，最多 600 字；超过自动分段。修改后请重新核查。</small>
-          <div className="claim-samples" role="group" aria-label="公开构造测试样句">
-            <button type="button" disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit('草海水华暂时消退说明滇池水质已稳定达标。云遮缺测说明没有水华。斗南湿地复绿证明全流域都改善了。水华减少完全是补水工程的功劳。')}}>四处越界 · 构造简报</button>
-            {examples.basic.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit(s.text)}}>{s.label}</button>)}
-          </div>
-          <details className="claim-more-examples"><summary>政务与口语示例</summary>
-            {examples.prose.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit(s.text)}}>{s.label}</button>)}
-          </details></>}
         <div className="claim-ai-panel">
           <div className="claim-ai-controls">
             <button type="button" className="claim-action" onClick={()=>void run()} disabled={anyPending||dirty||hasRuling||revising}>逐句核查</button>
@@ -697,6 +742,26 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           </div>
           <p className="claim-ai-division">默认本地核查（不发往云端）。开启 AI 复核需先预览发送内容并确认，模型只补查隐晦措辞风险，不替代数字校验与人工签发。</p>
         </div>
+        {hasRuling?<><small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
+          <button type="button" onClick={()=>void revise()} disabled={revisionLocked||anyPending||dirty||revising}>归档并另起审稿修订</button></>:
+          <><small>每次一段，最多 600 字；超过自动分段。修改后请重新核查。</small>
+          <div className="claim-samples" role="group" aria-label="公开构造测试样句">
+            <button type="button" disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit('草海水华暂时消退说明滇池水质已稳定达标。云遮缺测说明没有水华。斗南湿地复绿证明全流域都改善了。水华减少完全是补水工程的功劳。')}}>四处越界 · 构造简报</button>
+            {examples.basic.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit(s.text)}}>{s.label}</button>)}
+          </div>
+          <details className="claim-more-examples"><summary>政务与口语示例</summary>
+            {examples.prose.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit(s.text)}}>{s.label}</button>)}
+          </details></>}
+        {historyList.length>0&&!hasRuling&&!issued&&<details className="claim-history">
+          <summary>历史核查记录（{historyList.length} 条）</summary>
+          <div className="claim-history-list">
+            {historyList.map(item=><div key={item.id} className="claim-history-item">
+              <div><small>{new Date(item.at).toLocaleString('zh-CN')} · {item.summary}</small><p>{item.draft.slice(0,56)}{item.draft.length>56?'…':''}</p></div>
+              <button type="button" disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit(item.draft)}}>载入复核</button>
+            </div>)}
+            <button type="button" onClick={()=>{setHistoryList([]);try{if(typeof localStorage!=='undefined')localStorage.removeItem(HISTORY_KEY)}catch{}}}>清空历史记录</button>
+          </div>
+        </details>}
         {isH03Demo&&<div className="claim-ai-triage" role="region" aria-label="AI 辅助边界三段式">
           <div className="claim-ai-triage-row">
             <span>规则风险 {ruleRiskCount} 项</span>
@@ -779,9 +844,14 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     </div>
     {!!rows.length&&<div className="claim-result">
       <strong>{canIssue(cx,state)?'逐句意见已齐，待负责人签发':'待审稿 · '+rows.filter(r=>r.decidedAt).length+'/'+rows.length+' 已审'}</strong>
-      <p>{finalText||'接受建议或保存修订后，此处汇总拟用文本。驳回的片段保留在审稿记录中。'}</p>
+      <p>{finalText||(safeRevisedDraft?`参考安全修订稿（待人工裁决签发）：${safeRevisedDraft}`:'接受建议或保存修订后，此处汇总拟用文本。驳回的片段保留在审稿记录中。')}</p>
+      {!issued&&!dirty&&!anyPending&&rows.some(r=>!r.decidedAt)&&<div className="claim-batch-bar">
+        <input aria-label="批量复核人代号" maxLength={60} placeholder="复核人代号（用于批量留痕）" value={batchReviewer} onChange={e=>setBatchReviewer(e.target.value)}/>
+        <button type="button" onClick={batchAdoptAll}>全部按规则建议批量裁决并留痕</button>
+      </div>}
       <div className="claim-result-actions">
-        {finalText&&<button type="button" onClick={()=>void copyOutput('brief',finalText)}>{copiedKey==='brief'?'已复制修订稿':'复制修订稿'}</button>}
+        {(finalText||safeRevisedDraft)&&<button type="button" onClick={()=>void copyOutput('brief',finalText||safeRevisedDraft)}>{copiedKey==='brief'?'已复制修订稿':finalText?'复制修订稿':'复制参考修订稿'}</button>}
+        {workgroupBriefText&&<button type="button" onClick={()=>void copyOutput('group',workgroupBriefText)}>{copiedKey==='group'?'已复制群口径':'复制工作群精简口径'}</button>}
         {auditChecklistText&&<button type="button" onClick={()=>void copyOutput('list',auditChecklistText)}>{copiedKey==='list'?'已复制对照清单':'复制对照清单'}</button>}
         <button type="button" className="claim-action" disabled={pdfPending||!onExportPdf} onClick={onExportPdf}>{pdfPending?'正在生成 PDF…':'导出 PDF'}</button>
         {canIssue(cx,state)&&onOpenDelivery&&<button type="button" className="claim-action" onClick={onOpenDelivery}>去签发与交接 →</button>}

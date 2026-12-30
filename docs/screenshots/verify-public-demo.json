@@ -1,5 +1,5 @@
 {
-  "gitCommit": "d0cae0b149c1b32b074dad3e4fc6f38474496eb6",
+  "gitCommit": "1c7f0552a169850700d7901187d381cfca2b8cb2",
   "viewports": {
     "1440x900": {
       "h1Size": 48,
@@ -9,7 +9,7 @@
       "minFontText": "-0.0149",
       "lowContrastCount": 0,
       "lowContrastSample": [],
-      "cls": 0.0449,
+      "cls": 0.0459,
       "hasExampleProof": true,
       "hasFourReviewed": true,
       "hasVersionFooter": true,
@@ -106,6 +106,9 @@
   "paginationSearchVerified": true,
   "practicalActionsVerified": true,
   "strangerChaosVerified": true,
+  "assistantPracticalVerified": true,
+  "tab1ReportWindVerified": true,
+  "tab2WaterQualityFieldVerified": true,
   "aiSupplementalVerified": true,
   "aiDemoDeepLinkVerified": true,
   "ai502FriendlyVerified": true,

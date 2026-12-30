@@ -211,26 +211,43 @@ async function lakeWater(tools:StudyTools,prompt:string,id:string,years:number[]
     const response=await fetch('/api/water-quality',{signal:tools.signal})
     if(response.ok)data=await response.json()
   }
-  const {records,sections,units}=record(data)
-  if(!Array.isArray(records))return []
+  const {records,sections,units,lakeReports}=record(data)
+  const links:Link[]=[]
+  const month=prompt.match(/(?:年|[-/])\s*(\d{1,2})月?(?!\d)/)?.[1]?.padStart(2,'0')
+  const wantLakeReport=!id||/官方月报|湖体月报|全湖|草海|外海/.test(prompt)
+  if(wantLakeReport&&Array.isArray(lakeReports)){
+    const matched=(lakeReports as {month:string;publishedAt:string;sourceUrl:string;conditions:Record<string,string>;trophic:string}[])
+      .filter(r=>(!years.length||years.includes(+r.month.slice(0,4)))&&(!month||r.month.endsWith('-'+month)))
+      .sort((a,b)=>b.month.localeCompare(a.month))
+    const picked=years.length||month?matched.slice(0,4):matched.slice(0,2)
+    for(const r of picked){
+      const cond=r.conditions??{}
+      links.push({
+        label:`滇池湖体月报 · ${r.month}`,
+        detail:`全湖 ${cond['全湖']??'—'}，外海 ${cond['外海']??'—'}，草海 ${cond['草海']??'—'}，${r.trophic??'—'}（生态环境部公开月报，发布日期 ${r.publishedAt}）`,
+        url:r.sourceUrl,
+      })
+    }
+    if(!id&&links.length)return links
+  }
+  if(!Array.isArray(records))return links
   const asked=Object.entries(waterMetrics).filter(([k,v])=>prompt.includes(v)||prompt.toLowerCase().includes(k.replace('_','-').toLowerCase()))
   const metrics=asked.length?asked:Object.entries(waterMetrics)
   const names=Array.isArray(sections)?sections.filter(s=>s&&typeof s.name==='string'&&prompt.includes(s.name)):[]
   if(!id&&names.length===1)id=String(names[0].id??names[0].sectionId)
   if(!id)id=records.find(r=>r?.sectionId&&prompt.includes(r.sectionId))?.sectionId
-  if(!id)return []
-  const month=prompt.match(/(?:年|[-/])\s*(\d{1,2})月?(?!\d)/)?.[1]?.padStart(2,'0')
+  if(!id)return links
   const matching=records.filter(r=>r?.sectionId===id&&/^(201[5-9]|202[0-5])-(0[1-9]|1[0-2])$/.test(r.month)&&
     (!years.length||years.includes(+r.month.slice(0,4)))&&(!month||r.month.endsWith('-'+month))&&
     /^https:\/\/[^\s]+$/.test(r.sourceUrl)&&Number.isFinite(Date.parse(r.publishedAt)))
     .sort((a,b)=>b.month.localeCompare(a.month))
-  return (years.length?years:[0]).flatMap(year=>{
+  return [...links,...(years.length?years:[0]).flatMap(year=>{
     const row=matching.find(r=>!year||+r.month.slice(0,4)===year)
     const label=(rivers[id as keyof typeof rivers]??id)+' · '+(row?.month??(year||'所选期次'))+' 月报'
     if(!row)return [{label,detail:'资料里没有该期可溯源的断面月报。'}]
     const text=metrics.map(([k,v])=>v+' '+(Number.isFinite(row[k])||k==='waterClass'&&typeof row[k]==='string'&&/^[劣IVⅠⅡⅢⅣⅤ类]+$/.test(row[k])?String(row[k])+' '+(record(units)[k]??''):'缺测')).join('，')
     return [{label,detail:text+'（按所选年份最近一期原表口径，发布日期 '+row.publishedAt+'）',url:row.sourceUrl}]
-  })
+  })]
 }
 export async function lakeAnswer(prompt:string,input:Record<string,unknown>,tools:StudyTools){
   const local=localQuestion(prompt)
@@ -277,6 +294,100 @@ export async function lakeAnswer(prompt:string,input:Record<string,unknown>,tool
       emit(name+'岸带 '+index.toUpperCase(),text??'资料里没有这两个年份的同格同月有效对，暂不比较。')
     }
   }
+  if(/样本反转|共同样本|全样本|方向相反/.test(prompt)){
+    const run=await lakeRun(tools,'dianchi').catch(()=>undefined)
+    if(!run)return refuse('资料里没有可核对的滇池格网批次。')
+    const [y1,y2]=years.length===2?years:[2024,2025]
+    const frames=run.info.frames
+    const idx1=new Map(frames.flatMap((f,i)=>f.start.startsWith(String(y1))?[[f.start.slice(5,7),i] as const]:[]))
+    const idx2=new Map(frames.flatMap((f,i)=>f.start.startsWith(String(y2))?[[f.start.slice(5,7),i] as const]:[]))
+    let all1V=0,all1H=0,all2V=0,all2H=0,pairN=0,pair1H=0,pair2H=0
+    for(const c of run.cells){
+      const hi=c.high
+      if(hi==null)continue
+      for(const i of idx1.values()){const v=c.level[i];if(v!=null){all1V++;if(v>=hi)all1H++}}
+      for(const i of idx2.values()){const v=c.level[i];if(v!=null){all2V++;if(v>=hi)all2H++}}
+      for(const [m,i] of idx1){
+        const j=idx2.get(m)
+        if(j===undefined)continue
+        const v1=c.level[i],v2=c.level[j]
+        if(v1!=null&&v2!=null){pairN++;if(v1>=hi)pair1H++;if(v2>=hi)pair2H++}
+      }
+    }
+    const rAll1=all1V?(all1H/all1V)*100:0,rAll2=all2V?(all2H/all2V)*100:0
+    const rPair1=pairN?(pair1H/pairN)*100:0,rPair2=pairN?(pair2H/pairN)*100:0
+    const dAll=rAll2-rAll1,dPair=rPair2-rPair1
+    emit('全样本对比',`${y1} 年 ${all1H}/${all1V} (${rAll1.toFixed(2)}%) → ${y2} 年 ${all2H}/${all2V} (${rAll2.toFixed(2)}%)，${dAll>=0?'上升':'下降'} ${Math.abs(dAll).toFixed(2)} 个百分点`)
+    emit('同格同月共同样本',`${y1} 年 ${pair1H}/${pairN} (${rPair1.toFixed(2)}%) → ${y2} 年 ${pair2H}/${pairN} (${rPair2.toFixed(2)}%)，${dPair>=0?'上升':'下降'} ${Math.abs(dPair).toFixed(2)} 个百分点（仅对比两期共同有效格月，建议简报并列列出两口径）`)
+    const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(links)))),v=>v.toString(16).padStart(2,'0')).join('')
+    return {...answer(links.map((l,i)=>`${l.label} · ${l.detail} [E${i+1}]`).join('\n'),links,{tool:'dianchi'}),
+      action:{type:'showYearPair' as const,stationId:'panlongjiang',year:y2,compareYear:y1,metric:'ndvi',view:'model' as const},
+      suggestions:['2025年10月滇池官方月报水质怎么写的？','哪些格网反复反弹最需要盯防？','给我一段今天可直接发工作群的滇池核查口径话术'],
+      facts:{metric:'evidence',unit:'',fromYear:y1,toYear:y2,earlier:null,current:null,delta:null,count:links.length,runId:sha256.slice(0,32),sha256}}
+  }
+  if(/反复反弹|重点盯防|优先巡查|反弹最多|高风险格网/.test(prompt)){
+    const run=await lakeRun(tools,'dianchi').catch(()=>undefined)
+    if(!run)return refuse('资料里没有可核对的滇池格网批次。')
+    const {info,cells}=run
+    const ranked=cells.filter(c=>c.status==='recurrent'&&c.confirm!=null&&c.rebound!=null&&c.high!=null).map(c=>{
+      const highCount=c.level.slice(c.confirm!).filter(v=>v!=null&&v>=c.high!).length
+      return {cell:c,highCount,sector:c.sector==='caohai'?'草海':'外海北岸',
+        confirmMonth:info.frames[c.confirm!-1]?.start.slice(0,7)??'',
+        reboundMonth:info.frames[c.rebound!-1]?.start.slice(0,7)??''}
+    }).sort((a,b)=>b.highCount-a.highCount||a.cell.id.localeCompare(b.cell.id)).slice(0,5)
+    for(const r of ranked){
+      emit(`${r.cell.id}（${r.sector}）`,`第 ${r.cell.confirm} 期（${r.confirmMonth}）首达，第 ${r.cell.rebound} 期（${r.reboundMonth}）反弹，首达后累计 ${r.highCount} 个月再次 ≥ P80`)
+    }
+    const top=ranked[0]
+    const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(links)))),v=>v.toString(16).padStart(2,'0')).join('')
+    return {...answer(`全批共有 ${cells.filter(c=>c.status==='recurrent').length} 格首达后反弹，首达后复现高值月数最多的前 ${ranked.length} 格：\n`+links.map((l,i)=>`${l.label} · ${l.detail} [E${i+1}]`).join('\n'),links,{tool:'dianchi'}),
+      action:top?{type:'showGrid' as const,grid:{cell:top.cell.id,frame:top.cell.rebound!-1,selection:info.runId+'?',preview:true}}:undefined,
+      suggestions:[top?`${top.cell.id} 第 ${top.cell.rebound} 期的 FAI？`:'草海首达后反弹情况？','2024 和 2025 为什么全样本和共同样本方向相反？'],
+      facts:{metric:'evidence',unit:'',fromYear:2015,toYear:2025,earlier:null,current:null,delta:null,count:links.length,runId:sha256.slice(0,32),sha256}}
+  }
+  if(/132\s*期|空窗|首个有效月|整月缺测|2015-01.*缺测/.test(prompt)){
+    const run=await lakeRun(tools,'dianchi').catch(()=>undefined)
+    if(!run)return refuse('资料里没有可核对的滇池格网批次。')
+    const {frames}=run.info,cells=run.cells
+    let validSlots=0,missingSlots=0,leadingEmpty=0,inSpanEmpty=0,validMonths=0,firstValid=''
+    const g:Record<string,number>={noScene:0,cloudShadowSnow:0,lowCoverage:0,noValidReflectance:0}
+    for(let fi=0;fi<frames.length;fi++){
+      let fv=0
+      for(const c of cells){
+        if(c.level[fi]!=null){validSlots++;fv++}
+        else{missingSlots++;const reason=c.gaps?.[fi];if(reason&&reason in g)g[reason]++}
+      }
+      if(fv>0){validMonths++;if(!firstValid)firstValid=frames[fi].start.slice(0,7)}
+      else if(!firstValid)leadingEmpty++
+      else inSpanEmpty++
+    }
+    emit('研究窗时间结构',`${frames.length} 期（2015-01—2025-12）= 前导 ${leadingEmpty} 个月空窗（2015-01—2017-11）+ ${frames.length-leadingEmpty} 个月覆盖跨度（首个有效月 ${firstValid}；其中 ${validMonths} 个月有有效读数、${inSpanEmpty} 个月整月缺测）`)
+    emit('格期与四类缺测',`${cells.length} 格 × ${frames.length} 月 = ${cells.length*frames.length} 格期，有效 ${validSlots}，缺测 ${missingSlots}（无入选影像 ${g.noScene}、云雪掩膜 ${g.cloudShadowSnow}、有效覆盖不足 ${g.lowCoverage}、无有效反射率 ${g.noValidReflectance}），空窗不插值。`)
+    const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(links)))),v=>v.toString(16).padStart(2,'0')).join('')
+    return {...answer(links.map((l,i)=>`${l.label} · ${l.detail} [E${i+1}]`).join('\n'),links,{tool:'dianchi'}),
+      facts:{metric:'evidence',unit:'',fromYear:2015,toYear:2025,earlier:null,current:null,delta:null,count:links.length,runId:sha256.slice(0,32),sha256}}
+  }
+  if(/工作群.*话术|核查口径话术|发群|直接发.*(?:话术|简报)/.test(prompt)){
+    const run=await lakeRun(tools,'dianchi').catch(()=>undefined)
+    if(!run)return refuse('资料里没有可核对的滇池格网批次。')
+    let latestReport:{month:string;conditions:Record<string,string>;trophic:string}|undefined
+    let data:unknown
+    if(tools.readWaterQuality)data=await tools.readWaterQuality().catch(()=>undefined)
+    else if(typeof window!=='undefined'){
+      const response=await fetch('/api/water-quality',{signal:tools.signal}).catch(()=>undefined)
+      if(response?.ok)data=await response.json()
+    }
+    const reports=record(data).lakeReports
+    if(Array.isArray(reports))latestReport=[...reports].sort((a,b)=>String(b.month).localeCompare(String(a.month)))[0]
+    const n=lakeCounts(run.cells)
+    const reportClause=latestReport?`官方水质另依生态环境部 ${latestReport.month} 月报（全湖${latestReport.conditions['全湖']}、外海${latestReport.conditions['外海']}、草海${latestReport.conditions['草海']}、${latestReport.trophic}），不以表层水华消退代替断面水质达标。`:'断面水质仍须另查生态环境部同期实测月报，不以表层信号代替达标判定。'
+    const draft=`草海与外海北岸 2015-01 至 2025-12 共 281 格、132 期（首个有效月 2017-12）：仅按 Sentinel-2 FAI 相对高值筛查，${n.first} 格首次消退达线，其中 ${n.recurrent} 格首达后反弹，另有 ${n.unknown} 格缺测未定（空窗不插值，不能认定为无水华）。2024 vs 2025 年对比中全样本上升 1.51 个百分点而同格同月共同样本下降 1.52 个百分点，汇报须并列列出两口径。${reportClause}`
+    emit('建议工作群核查口径',draft)
+    const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(links)))),v=>v.toString(16).padStart(2,'0')).join('')
+    return {...answer(`可直接复制发出或送入「简报核查」留痕：\n${draft}`,links,{tool:'dianchi'}),
+      action:{type:'sendToReview' as const,draft,draftRunId:run.info.runId},
+      facts:{metric:'evidence',unit:'',fromYear:2015,toYear:2025,earlier:null,current:null,delta:null,count:links.length,runId:sha256.slice(0,32),sha256}}
+  }
   if(/断面|月报|总磷|氨氮|高锰酸盐|水质|营养状态|叶绿素|TP\b|Chl-a|NH3-N|TLI|CODMn/i.test(prompt)){
     const rows=await lakeWater(tools,prompt,id,years).catch(()=>[])
     if(rows.length)links.push(...rows)
@@ -304,11 +415,17 @@ export async function lakeAnswer(prompt:string,input:Record<string,unknown>,tool
     if(cellId&&indices.length===1){
       const i=indices[0]
       emit(cellId+' '+info.frames[i].start.slice(0,7),'FAI '+(rows[0].level[i]??'缺测')+'，有效面积 '+rows[0].validity[i]+' m²。')
+    }else if(cellId&&rows.length===1&&rows[0].confirm!=null){
+      const c=rows[0],cm=info.frames[c.confirm!-1]?.start.slice(0,7)??'',rm=c.rebound!=null?info.frames[c.rebound-1]?.start.slice(0,7):null
+      emit(c.id+' 首达/反弹',`第 ${c.confirm} 期（${cm}）首次消退达线（FAI ${c.level[c.confirm!-1]??'缺测'}）`+(c.rebound!=null?`，第 ${c.rebound} 期（${rm}）反弹（FAI ${c.level[c.rebound-1]??'缺测'}）。`:'，后续未观测到再达高线。'))
     }else if(cellId&&/FAI|读数/i.test(prompt))return refuse('请指定格号对应的年月或期次。')
   }
   tools.signal?.throwIfAborted()
   if(!links.length)return refuse('资料里没有对应的滇池观测。请指定河道、格号或断面和月份。')
-  const action=plan.length&&(!input.phase||input.stepId==='compare')?{type:'showYearPair' as const,stationId:id,year:years[1],compareYear:years[0],metric:/MNDWI/i.test(prompt)?'mndwi':'ndvi',view:'model' as const}:undefined
+  const gridCell=cellId&&!plan.length&&links.some(l=>l.label.startsWith(cellId))?cellId:undefined
+  const action=plan.length&&(!input.phase||input.stepId==='compare')
+    ?{type:'showYearPair' as const,stationId:id,year:years[1],compareYear:years[0],metric:/MNDWI/i.test(prompt)?'mndwi':'ndvi',view:'model' as const}
+    :gridCell?{type:'showGrid' as const,grid:{cell:gridCell,frame:Math.max(0,(Number(prompt.match(/第\s*(\d+)\s*期/)?.[1])||132)-1),selection:requested?requested+'?':'',preview:true}}:undefined
   const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(links)))),v=>v.toString(16).padStart(2,'0')).join('')
   if(input.expectedRun&&input.expectedRun!==sha256)throw Error('资料已更新，请重新比较。')
   const text=links.map((l,i)=>l.label+' · '+l.detail+' [E'+(i+1)+']').join('\n')

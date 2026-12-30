@@ -113,7 +113,7 @@ for (const file of scanTargets) {
     for (const rule of forbiddenDocPatterns) {
       assert.equal(rule.regex.test(line), false, `文档禁用词命中 [${rule.name}] @ ${file}:${i + 1}: ${line.trim()}`)
     }
-    if (/v1\.0\.0|1\.0\.0\.zip/.test(line)) {
+    if (/v1\.[01]\.0|1\.[01]\.0\.zip/.test(line)) {
       assert.ok(/历史版本|旧版/.test(line), `未标注历史版本的旧版本号命中 @ ${file}:${i + 1}: ${line.trim()}`)
     }
   }
@@ -127,7 +127,7 @@ for (const file of srcFiles) {
     for (const rule of forbiddenDocPatterns) {
       assert.equal(rule.regex.test(line), false, `源码禁用词命中 [${rule.name}] @ ${file}:${i + 1}: ${line.trim()}`)
     }
-    assert.equal(/v1\.0\.0|1\.0\.0\.zip/.test(line), false, `源码残留旧版本号 @ ${file}:${i + 1}: ${line.trim()}`)
+    assert.equal(/v1\.[01]\.0|1\.[01]\.0\.zip/.test(line), false, `源码残留旧版本号 @ ${file}:${i + 1}: ${line.trim()}`)
   }
 }
 

@@ -101,7 +101,7 @@ export function useLake(area='dianchi'){
   return {catalog:catalog.value,info:valid?info:undefined,rows:valid?rows:undefined,
     error:!!(catalog.error||batch.error||catalog.value&&!meta||batch.value&&!valid),retry:()=>reload(n=>n+1)}
 }
-export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,aiDemoTick,focusTarget,onOpenDelivery,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;focusTarget?:{cell:string;frame:number;tick:number}|null;onOpenDelivery?:()=>void;onUnsaved:(s:string)=>void;review:()=>void}){
+export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,aiDemoTick,assistantDraft,focusTarget,onOpenDelivery,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;assistantDraft?:{id:number;text:string}|null;focusTarget?:{cell:string;frame:number;tick:number}|null;onOpenDelivery?:()=>void;onUnsaved:(s:string)=>void;review:()=>void}){
   const {info,rows,catalog}=lake
   const [cell,select]=useState('')
   const [date,seek]=useState<number>()
@@ -122,7 +122,7 @@ export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,aiDemoTick,fo
         document.querySelector('.dc-grid')?.scrollIntoView({block:'start'})
       })
     }}
-  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} onOpenDelivery={onOpenDelivery} onOpenData={review}/>
+  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} assistantDraft={assistantDraft} onOpenDelivery={onOpenDelivery} onOpenData={review}/>
 }
 
 type GeoLayer={features:{geometry:{type:string;coordinates:unknown};properties?:Record<string,unknown>}[]}
@@ -136,7 +136,7 @@ function faiFill(t:number){
 function ringPath(ring:[number,number][],x:(v:number)=>number,y:(v:number)=>number){
   return ring.map((pt,i)=>(i?'L':'M')+x(pt[0]).toFixed(1)+','+y(pt[1]).toFixed(1)).join('')+'Z'
 }
-export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiDemoTick,onOpenDelivery,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;onOpenDelivery?:()=>void}){
+export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiDemoTick,assistantDraft,onOpenDelivery,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;assistantDraft?:{id:number;text:string}|null;onOpenDelivery?:()=>void}){
   const {state,update,notice,saving}=useMeeting(cx)
   const [checking,check]=useState(false),[pending,flag]=useState(''),[task,mark]=useState<string>()
   const [busy,wait]=useState(false),[message,note]=useState('')
@@ -144,6 +144,7 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
   const [showSatBg,setShowSatBg]=useState(true)
   const [geo,setGeo]=useState<{basin:GeoLayer|null;rivers:GeoLayer|null}>({basin:null,rivers:null})
   const handledAiTick=useRef(0)
+  const handledAssistantDraft=useRef(0)
   const [aiConfirmTrigger,setAiConfirmTrigger]=useState(0)
   const warning=pending||(checking?'核查仍在进行':task?'台账尚未保存':saving?'正在保存':notice)
   useEffect(()=>{onUnsaved(warning);return ()=>onUnsaved('')},[warning,onUnsaved])
@@ -170,6 +171,24 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
     handledAiTick.current=aiDemoTick
     activateAiDemo()
   },[aiDemoTick,delivery,Boolean(cx),Boolean(state)])
+  useEffect(()=>{
+    if(!assistantDraft?.id||handledAssistantDraft.current===assistantDraft.id||delivery||!cx||!state||state.issued)return
+    handledAssistantDraft.current=assistantDraft.id
+    const nextClaims={
+      ...initialClaims(cx),
+      version:state.claims.version+1,
+      draft:assistantDraft.text.slice(0,600),
+      checkedAt:new Date().toISOString(),
+      rows:checkClaims(cx,assistantDraft.text.slice(0,600)),
+      attempts:[],
+      meta:{...rulesOnly,notice:''},
+    }
+    void update({...state,claims:nextClaims})
+    requestAnimationFrame(()=>{
+      document.getElementById('claim-review-panel')?.scrollIntoView({behavior:'smooth',block:'start'})
+      document.getElementById('claim-review-title')?.focus({preventScroll:true})
+    })
+  },[assistantDraft?.id,delivery,Boolean(cx),Boolean(state)])
   useEffect(()=>{
     if(!inspectTick||delivery||!cx||!state)return
     if(!state.claims.rows.length&&typeof document!=='undefined'&&document.documentElement.dataset.jinshaMode==='public'){
