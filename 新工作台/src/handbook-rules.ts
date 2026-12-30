@@ -50,7 +50,7 @@ const CITES: Record<string, HandbookCitation> = {
   D18: { code: 'D18', label: '牛栏江调水多因子分离研究', pageRef: '手册 D18 / D19', quote: '须剥离气象与入湖削减，不得将改善全部归因于调水。' },
   D21: { code: 'D21', label: '岸外 200 m 缓冲带研究', pageRef: '手册 D21 / D22', quote: '陆域 NDVI 升高不可跳过流量与 TP 监测推出负荷下降。' },
   X01: { code: 'X01', label: 'Zhai et al. 2024 滇池子集（43 行）', pageRef: 'Zenodo v5 DOI 10.5281/zenodo.13777017', quote: 'OID_192 Chl-a 4.85 μg/L；光谱仅 350–940 nm，缺 SWIR。' },
-  X02: { code: 'X02', label: 'Zhang et al. 2026（22 站高频表）', pageRef: 'HF aeae58b2 / Zenodo v1.0.0', quote: '116,783 行 / 113,190 完整行（缺 19.79%），仅 9 项常规指标不含 Chl-a。' },
+  X02: { code: 'X02', label: 'Zhang et al. 2026（22 站高频表）', pageRef: 'HF aeae58b2 / Zenodo 首版归档', quote: '116,783 行 / 113,190 完整行（缺 19.79%），仅 9 项常规指标不含 Chl-a。' },
   X03: { code: 'X03', label: 'X02 别名与坐标缺失说明', pageRef: '手册 §X03', quote: '无原始经纬度坐标（西园/西苑隧道须人工核对）。' },
   X04: { code: 'X04', label: 'Cao & Ma 2022 多年 Chl-a 栅格', pageRef: 'DOI 10.5281/zenodo.10117165', quote: '930,495 像元中 0（561,207）与非有限（3,588）为无效值，有效正值 365,700。' },
   M01: { code: 'M01', label: 'Hu 2009 FAI 波段公式', pageRef: 'RSE 113（含 SWIR ~1610 nm）', quote: '计算原式 FAI 必须具备短波红外 SWIR 波段。' },

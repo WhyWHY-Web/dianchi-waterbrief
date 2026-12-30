@@ -145,7 +145,7 @@ export function FieldDataPanel({map,stations=[]}:{map?:MapConfig;stations?:Stati
           <label>外业结论<select aria-label="外业诚实结果" value={cardOutcome} onChange={e=>setCardOutcome(e.target.value as typeof cardOutcome)}><option value="已取证待复核">已取证待复核</option><option value="未到达">未到达</option><option value="无法判断">无法判断</option><option value="证据不齐">证据不齐</option></select></label>
           <label>现场说明<input placeholder="如：风驱聚集/植被遮挡说明" value={cardNote} onChange={e=>setCardNote(e.target.value)}/></label>
         </div>
-        <button type="button" onClick={()=>downloadText('滇池疑点现场核查卡.md',[`# 滇池疑点驱动现场核查卡`,`- 点位：${cardSite}`,`- 关联疑点句号：${cardSentenceId||'待填'}`,`- 疑点类型：${cardDoubt}`,`- 卫星过境时差：${cardSatLag||'未记录'}`,`- 现场表征：${cardAppearance||'未记录'}`,`- 拍摄朝向与可见范围：${cardBearing||'未记录'}`,`- 核查结果：**${cardOutcome}**`,`- 记录时间：${new Date().toLocaleString('zh-CN')}`,`- 现场说明：${cardNote||'未填写（不得补造现场事实）'}`].join('\n'),'text/markdown;charset=utf-8')}><Download size={14}/>下载现场核查卡 (.md)</button>
+        <button type="button" onClick={()=>downloadText('滇池疑点现场核查卡.md',[`# 滇池疑点驱动现场核查卡`,`- 点位：${cardSite}`,`- 关联疑点句号：${cardSentenceId||'未记录'}`,`- 疑点类型：${cardDoubt}`,`- 卫星过境时差：${cardSatLag||'未记录'}`,`- 现场表征：${cardAppearance||'未记录'}`,`- 拍摄朝向与可见范围：${cardBearing||'未记录'}`,`- 核查结果：**${cardOutcome}**`,`- 记录时间：${new Date().toLocaleString('zh-CN')}`,`- 现场说明：${cardNote||'未填写（不得补造现场事实）'}`].join('\n'),'text/markdown;charset=utf-8')}><Download size={14}/>下载现场核查卡 (.md)</button>
       </section>
     </div>
     <p className="management-footnote">同名指标分别保留：COD (`cod`) / 高锰酸盐指数 (`cod_mn`) / 五日生化需氧量 (`bod5`) 禁止混填。还支持总磷 `tp`、氨氮 `nh3_n`、叶绿素 a `chl_a`、透明度 `secchi`、溶解氧 `do`、水温/水位及岸带 `ndvi`。低于检出限用 `below_dl` + `detection_limit`（数值留空）；每批最多 200 行 / 12 KB。</p>

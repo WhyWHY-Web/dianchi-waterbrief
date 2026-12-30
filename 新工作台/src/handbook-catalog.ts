@@ -59,7 +59,7 @@ export const EVIDENCE_SOURCES_64: readonly EvidenceSource[]=[
 
   // X01-X08 公开数据与气象 (8)
   {code:'X01',group:'X',title:'Zhai M 等 2024 全球内陆水体高光谱-水质数据集（Zenodo v5）',ref:'DOI 10.5281/zenodo.13777017',keyFact:'586 行含滇池 43 行；OID_192 4.85 μg/L；光谱 350–940 nm 缺短波红外（SWIR），不可算 FAI',status:'边界限定'},
-  {code:'X02',group:'X',title:'Zhang F 等 2026 滇池 22 站 4 小时高频水质表（ceepr-bit/dianchi-water）',ref:'HF aeae58b2 / Zenodo v1.0.0',keyFact:'116,783 站时行 / 113,190 九项完整行（缺 19.79%）；仅 9 项常规指标，不含 Chl-a 与藻密度',status:'边界限定'},
+  {code:'X02',group:'X',title:'Zhang F 等 2026 滇池 22 站 4 小时高频水质表（ceepr-bit/dianchi-water）',ref:'HF aeae58b2 / Zenodo 首版归档',keyFact:'116,783 站时行 / 113,190 九项完整行（缺 19.79%）；仅 9 项常规指标，不含 Chl-a 与藻密度',status:'边界限定'},
   {code:'X03',group:'X',title:'X02 站点命名别名与物理点位缺失校验笔记',ref:'开源仓库附注与人工校验表',keyFact:'不附原始站点坐标；西园隧道/西苑隧道或同名河口须现场坐标核对后才能决定合并',status:'边界限定'},
   {code:'X04',group:'X',title:'Cao Z & Ma R 2022 滇池多年均值叶绿素 a 空间栅格（Zenodo v2）',ref:'DOI 10.5281/zenodo.10117165',keyFact:'697×1,335=930,495 像元：0 值为无效（561,207）、非有限值 3,588 需剔除，有效正值 365,700',status:'边界限定'},
   {code:'X05',group:'X',title:'Open-Meteo ERA5-Seamless 滇池流域逐日降水与气温（2015–2025）',ref:'24.88°N, 102.70°E · 4,018 天',keyFact:'提供 2 米气温与降水气象背景，不可作为湖表水温（LSWT）或水质直接替代品',status:'现行'},
@@ -104,7 +104,7 @@ export const OPEN_DATA_RECOMPUTATIONS=[
   {
     code:'X02 / X03',
     title:'Zhang F 等 2026 滇池 22 站 4 小时高频水质表',
-    source:'ceepr-bit/dianchi-water (HF aeae58b2 / Zenodo v1.0.0)',
+    source:'ceepr-bit/dianchi-water (HF aeae58b2 / Zenodo 首版归档)',
     metrics:[
       '2022-01-01 08:00 至 2024-12-30 20:00 共 22 站 × 6,568 时刻 = 144,496 站时理论组合',
       '实有唯一站时记录 116,783 条（整行缺失 27,713 条），已有行局部缺项 7,897 条，九项指标全非空 113,190 条；总缺失 257,314 / 1,300,464 ≈ 19.79%',
