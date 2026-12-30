@@ -24,6 +24,7 @@ const mime = {
   '.css': 'text/css',
   '.html': 'text/html',
   '.json': 'application/json',
+  '.gz': 'application/gzip',
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
@@ -82,7 +83,7 @@ try {
         const bodyText = await page.locator('body').innerText()
         const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
         assert.equal(scrollWidth, width, `${engine} ${width}x${height} 横向溢出: ${scrollWidth} > ${width}`)
-        assert.ok(bodyText.includes('4 处越界'), `${engine} ${width}x${height} 缺少 4 处越界标题`)
+        assert.ok(bodyText.includes('超出证据的说法'), `${engine} ${width}x${height} 缺少白话核查主标题说明`)
         assert.ok(bodyText.includes(APP_VERSION), `${engine} ${width}x${height} 页脚缺少 ${APP_VERSION}`)
 
         const record = { scrollWidth, pageErrors: errors.length }

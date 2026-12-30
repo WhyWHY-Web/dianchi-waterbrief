@@ -133,6 +133,9 @@
 .claim-ruling-box,.claim-tech{border:1px solid var(--ui-line);border-radius:8px;padding:8px 12px;background:var(--ui-soft)}
 .claim-ruling-box>summary,.claim-tech>summary{cursor:pointer;font-weight:600;color:var(--ui-accent)}
 .claim-ruling-inner{display:grid;gap:10px;padding-top:10px}
+.claim-cell-compare{display:flex;flex-wrap:wrap;gap:4px 8px;padding:8px 10px;border:1px solid var(--ui-accent-edge);border-radius:8px;background:var(--ui-soft);font-size:13px}
+.claim-safe-blocked{width:100%;padding:8px 12px;border:1px solid var(--ui-warning-line);border-radius:8px;background:var(--ui-warning);display:grid;gap:4px}
+.claim-safe-blocked ul{margin:0;padding-left:18px;font-size:13px;color:var(--ui-ink)}
 @media(max-width:960px){
   .claim-grid{grid-template-columns:minmax(0,1fr)}
   .claim-grid .claim-facts{grid-column:auto}

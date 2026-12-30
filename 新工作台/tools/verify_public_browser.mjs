@@ -21,7 +21,7 @@ if(process.env.DIANCHI_SITE){
   const dir=resolve(process.env.DIANCHI_SITE)
   const release=JSON.parse(await readFile(join(dir,'RELEASE.json'),'utf8'))
   assert.match(release.gitCommit,/^[a-f0-9]{40}$/)
-  const mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.webp':'image/webp','.png':'image/png'}
+  const mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.gz':'application/gzip','.webp':'image/webp','.png':'image/png'}
   const host=createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname
     let file=resolve(dir,'.'+path)

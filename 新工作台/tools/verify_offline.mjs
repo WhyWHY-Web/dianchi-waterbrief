@@ -31,6 +31,7 @@ const mime = {
   '.css': 'text/css',
   '.html': 'text/html',
   '.json': 'application/json',
+  '.gz': 'application/gzip',
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
@@ -178,10 +179,10 @@ try {
     await page.locator('#hero-title').waitFor()
     await page.getByLabel('格网编号').waitFor()
     const homeText = await page.locator('body').innerText()
-    assert.ok(homeText.includes('4 处越界'), '离线首页必须包含 4 处越界钩子')
-    assert.ok(homeText.includes('发出前，先查哪句话证据不足'), '离线首页必须包含行动号召标题')
+    assert.ok(homeText.includes('超出证据的说法'), '离线首页必须包含白话解释的越界钩子')
+    assert.ok(homeText.includes('简报发出前，') && homeText.includes('缺少实测依据'), '离线首页必须包含行动号召标题')
     assert.ok(homeText.includes(APP_VERSION), `离线首页页脚应显示 ${APP_VERSION}`)
-    assert.ok(homeText.includes('第 1 句 401'), '离线首页应显示 401 证据')
+    assert.ok(homeText.includes('第 1 句 401'), '离线首页应显示 401 记录')
 
     // 2. Offline 3D fallback without WebGL + bundled 7-day wind/temp snapshot
     await page.goto(origin + '/?pane=years')
@@ -222,7 +223,7 @@ try {
     await aiPage.locator('.claim-ai-replay').waitFor()
     assert.equal(await aiPage.getByRole('dialog').count(), 0, '?demo=ai 不得弹出引导对话框遮挡界面')
     const aiText = await aiPage.locator('#claim-review-panel').innerText()
-    assert.ok(aiText.includes('规则风险 0 项') && aiText.includes('AI 补充 2 项'), '?demo=ai 应展示三段式结构')
+    assert.ok(aiText.includes('规则风险 0 项') && aiText.includes('AI 补充 2 项'), '?demo=ai 应展示回放参考与三段式结构')
     assert.ok(aiText.includes('非实时') && aiText.includes('glm-4-flash-250414'), '?demo=ai 应标明非实时模型回放记录')
     await aiCtx.close()
 

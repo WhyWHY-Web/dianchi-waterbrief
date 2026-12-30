@@ -10,6 +10,7 @@ import {projectedFlood,sourceProjection} from './project_release.mjs'
 import {auditRelease} from './release_audit.mjs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { stripTypeScriptTypes } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
@@ -111,9 +112,16 @@ if(values.dianchi){
   const routes={}
   for(const [route,payload] of Object.entries(snapshots)){
     const body=JSON.stringify(payload)
-    const file=createHash('sha256').update(body).digest('hex')+'.json'
-    await save(join(snapshot,file),body)
-    routes[route]='snapshot/'+file
+    const hash=createHash('sha256').update(body).digest('hex')
+    if(Buffer.byteLength(body)>65536){
+      const file=hash+'.json.gz'
+      await save(join(snapshot,file),gzipSync(body))
+      routes[route]='snapshot/'+file
+    }else{
+      const file=hash+'.json'
+      await save(join(snapshot,file),body)
+      routes[route]='snapshot/'+file
+    }
   }
   for(const name of ['browser-records.js','browser-state.js'])await copyFile(join(workbench,'public-export',name),'runtime',name)
   for(const name of ['study-window','assessment-integrity','workflow-core','climate-review-types','observation-csv'])await browserModule(name,[])
@@ -136,7 +144,17 @@ if(values.dianchi){
       if(url.origin!==location.origin||!url.pathname.startsWith('/api/'))return request(input,init)
       const path=url.pathname+url.search
       const method=init?.method??input?.method??'GET'
-      if(method==='GET'&&routes[path])return request(new URL(routes[path],document.baseURI),init)
+      if(method==='GET'&&routes[path]){
+        const target=routes[path]
+        const res=await request(new URL(target,document.baseURI),init)
+        if(!target.endsWith('.gz')||!res.ok||typeof DecompressionStream==='undefined')return res
+        const bytes=new Uint8Array(await res.arrayBuffer())
+        if(bytes.length<2||bytes[0]!==0x1f||bytes[1]!==0x8b){
+          return new Response(bytes,{status:res.status,statusText:res.statusText,headers:{'Content-Type':'application/json; charset=utf-8'}})
+        }
+        const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+        return new Response(stream,{status:res.status,statusText:res.statusText,headers:{'Content-Type':'application/json; charset=utf-8'}})
+      }
       if(method==='POST'&&path==='/api/ecology/agent'){
         const {lakeAnswer}=await import('./agent-study.js')
         if(typeof lakeAnswer!=='function')return Response.json({error:'问答模块尚未合入'},{status:503})

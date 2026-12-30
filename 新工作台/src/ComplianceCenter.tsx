@@ -59,7 +59,7 @@ export default function ComplianceCenter({onModels,showEvaluation,cx}:{
 
   function exportAudit(){
     const text=[
-      '# 滇池河湖生态智能评估工作台 · 质量审计与消融报告',
+      '# 滇池水华简报核查台 · 质量审计与消融报告',
       '版本 v'+version+' · 批次 '+editorial.runId,
       '## 18 句开发集对比',
       ...editorial.groups.map(g=>`- ${g.arm}: 命中 ${g.hits}/${g.expected}, 漏报 ${g.missed}, 误报 ${g.falsePositives}`),

@@ -38,20 +38,23 @@ export default {
     const traceId=/^[a-zA-Z0-9_-]{8,40}$/.test(reqTrace)?reqTrace:crypto.randomUUID().replace(/-/g,'').slice(0,16)
     const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS',
       'Access-Control-Allow-Headers':'Content-Type, X-Jinsha-Trace','Cache-Control':'no-store',Vary:'Origin'}
-    let attempts=0,upstreamMs=0,stage='init'
+    let attempts=0,upstreamMs=0,stage='init',upstreamStatusCode:number|undefined,upstreamErrCode:string|undefined
     const responseHeaders=()=>({...headers,
-      'Access-Control-Expose-Headers':'X-Jinsha-Attempts, X-Jinsha-Trace, X-Jinsha-Worker-Ms, X-Jinsha-Upstream-Ms, X-Jinsha-Stage',
+      'Access-Control-Expose-Headers':'X-Jinsha-Attempts, X-Jinsha-Trace, X-Jinsha-Worker-Ms, X-Jinsha-Upstream-Ms, X-Jinsha-Stage, X-Jinsha-Upstream-Status',
       'X-Jinsha-Attempts':String(attempts),
       'X-Jinsha-Trace':traceId,
       'X-Jinsha-Worker-Ms':String(Math.max(0,Date.now()-workerStart)),
       'X-Jinsha-Upstream-Ms':String(Math.max(0,upstreamMs)),
-      'X-Jinsha-Stage':stage})
+      'X-Jinsha-Stage':stage,
+      ...(upstreamStatusCode!==undefined?{'X-Jinsha-Upstream-Status':String(upstreamStatusCode)}:{})})
     const fail=(status:number,nextStage?:string)=>{if(nextStage)stage=nextStage;return new Response(null,{status,headers:responseHeaders()})}
     // Never echo an upstream body, credential, draft or question on failure.
     const unavailable=(nextStage:string,status?:number,code?:string)=>{
       stage=nextStage
+      upstreamStatusCode=status
+      upstreamErrCode=code&&/^[a-zA-Z0-9_.-]{1,48}$/.test(code)?code:undefined
       return Response.json(
-        {error:nextStage,traceId,status,code:code&&/^\d{3,6}$/.test(code)?code:undefined},
+        {error:nextStage,traceId,status:upstreamStatusCode,code:upstreamErrCode},
         {status:['incomplete','invalid-json','validation'].includes(nextStage)?422:nextStage==='timeout'?504:502,headers:responseHeaders()})
     }
     if(new URL(request.url).pathname!=='/')return fail(404,'not-found')

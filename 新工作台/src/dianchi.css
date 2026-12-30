@@ -133,11 +133,19 @@ body:has(.dc-app){
   border:0;
   background:transparent;
   color:var(--ui-ink-2);
-  font-weight:600;
-  font-size:14px;
+  font-weight:500;
+  font-size:13.5px;
   min-height:36px;
-  padding:6px 14px;
+  padding:6px 12px;
   border-radius:7px;
+}
+.dc-head nav button.dc-nav-primary{
+  font-weight:700;
+  font-size:14.5px;
+  padding:6px 16px;
+  color:var(--ui-ink);
+  border-right:1px solid var(--ui-line);
+  margin-right:4px;
 }
 .dc-head nav button[aria-current=page]{
   background:var(--ui-active);

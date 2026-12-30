@@ -7,56 +7,16 @@ import {validExtractedClaims,type StructuredClaim} from '../server/claim-analysi
 import type {AgentReply} from './ecology-types.ts'
 import {forestAnswerFacts} from '../server/brief-facts.ts'
 
-const env=(import.meta as {env?:Record<string,string|boolean|undefined>}).env??{}
-const hasDom=typeof location!=='undefined'&&typeof document!=='undefined'
-const nativeService=!!env.PROD&&hasDom&&desktopEvidenceOrigin(location.origin)&&document.documentElement.dataset.jinshaMode!=='public'
-const url=(typeof env.VITE_AI_PROXY_URL==='string'?env.VITE_AI_PROXY_URL.trim():'')||(nativeService?desktopEvidenceEndpoint:'')
-const model=typeof env.VITE_AI_MODEL==='string'?env.VITE_AI_MODEL.trim():''
-const activeUrl=()=>{
-  if(url)return url
-  const override=(globalThis as {__JINSHA_TEST_AI_URL__?:unknown}).__JINSHA_TEST_AI_URL__
-  return typeof override==='string'?override:''
+import {
+  activeUrl,aiConfigured,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,reviewProgress,AICallError,
+  type FailureKind,type HttpRequestRecord,type ReviewAttemptStage
+} from './ai-config.ts'
+export {
+  aiConfigured,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,reviewProgress,AICallError,
+  type FailureKind,type HttpRequestRecord,type ReviewAttemptStage
 }
-export const aiConfigured=!!url
-export const isAiConfigured=()=>!!activeUrl()
-export const reviewModel=model||services[1]
-export const reviewTimeoutMs=timeoutMs
-export const unavailable='本地规则核查'
-
 const cachePrefix='jinsha-claim-ai-v4:'
-export const reviewProgress=['本地核查已就绪，正在送审','正在比对原句与证据',`仍在核对，${reviewTimeoutMs/1000} 秒内未完成将保留本地结论`] as const
-
-export type FailureKind='connection'|'timeout'|'format'|'validation'|'rate_limit'|'cancelled'|'upstream'
-export type HttpRequestRecord={
-  task:AIRequest['task']
-  httpStatus:number|null
-  ok:boolean
-  elapsedMs:number
-  isRetry?:boolean
-  modelAttempts?:number
-  traceId?:string
-  clientSentAt?:string
-  clientReceivedAt?:string
-  workerMs?:number|null
-  upstreamMs?:number|null
-  stage?:string
-  failureKind?:FailureKind
-  error?:string
-}
-export type ReviewAttemptStage='sent_pending'|'timeout_fallback'|'received_rejected'|'received_adopted'
-export class AICallError extends Error{
-  httpStatus:number|null
-  httpRequests:HttpRequestRecord[]
-  traceId?:string
-  failureKind?:FailureKind
-  constructor(message:string,httpStatus:number|null,httpRequests:HttpRequestRecord[],failureKind?:FailureKind){
-    super(message)
-    this.httpStatus=httpStatus
-    this.httpRequests=httpRequests
-    this.traceId=httpRequests.at(-1)?.traceId
-    this.failureKind=failureKind??httpRequests.at(-1)?.failureKind
-  }
-}
+const env=(import.meta as {env?:Record<string,string|boolean|undefined>}).env??{}
 
 type ClaimCacheEntry={
   extracted?:StructuredClaim[]
@@ -183,12 +143,18 @@ async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpR
   if(!response.ok){
     const labels:Record<string,string>={validation:'改写或引用未通过证据校验',incomplete:'模型回答不完整', 'invalid-json':'返回格式无法解析',
       connection:'代理未能连接模型服务',upstream:'模型服务暂不可用',timeout:'模型服务响应超时'}
-    const error=(data as {error?:string}|null)?.error
+    const payload=data as {error?:string;status?:number;code?:string}|null
+    const error=payload?.error
+    const headerUp=response.headers.get('X-Jinsha-Upstream-Status')
+    const upstreamStatus=typeof payload?.status==='number'?payload.status:(headerUp!=null&&Number.isFinite(Number(headerUp))?Number(headerUp):null)
+    const upstreamCode=typeof payload?.code==='string'&&payload.code.trim()?payload.code.trim():undefined
     const fk=classifyFailure(response.status,error)
     if(httpRequests.length)httpRequests[httpRequests.length-1].failureKind=fk
-    const label=response.status===502?'网络连接失败或服务暂不可用':error&&Object.hasOwn(labels,error)?labels[error]:response.status===429?'请求较多，请稍后重试':
+    const baseLabel=error&&Object.hasOwn(labels,error)?labels[error]:response.status===502?'网络连接失败或服务暂不可用':response.status===429?'请求较多，请稍后重试':
       response.status===422?'返回内容未通过校验':response.status===504?'服务响应超时':'服务暂不可用'
-    throw new AICallError(label,response.status,httpRequests,fk)
+    const diag=[upstreamStatus!=null?'上游 HTTP '+upstreamStatus:'',upstreamCode?'错误码 '+upstreamCode:''].filter(Boolean).join(' · ')
+    const label=diag?`${baseLabel}（${diag}）`:baseLabel
+    throw new AICallError(label,response.status,httpRequests,fk,upstreamStatus,upstreamCode)
   }
   if((!exact(data,['model','promptVersion','result'])&&!exact(data,['model','promptVersion','result','usage']))||data.promptVersion!==promptVersion(input)||!validOutput(input,data.result)||outputProblem(input,data.result)){
     if(httpRequests.length)httpRequests[httpRequests.length-1].failureKind='validation'
@@ -416,7 +382,7 @@ export async function answerFromEvidence(question:string,reply:AgentReply,enable
   const selected=selectedEvidence(reply)
   if(!selected.length)return fallback()
   const evidence=selected.map((row,i)=>({id:'E'+(i+1),text:row.modelText??row.label+' · '+row.detail}))
-  const name=model||services[1]
+  const name=reviewModel
   try{
     const {result,used}=await generate({task:'assistant-answer',model:name,question,evidence},signal)
     if(!validAnswer(result,evidence)||!result.parts.length)return fallback('模型未找到可引用的答复，保留本地核查。')
@@ -437,9 +403,21 @@ export async function answerFromEvidence(question:string,reply:AgentReply,enable
   }
 }
 
+const languageCache=new Map<string,{result:LanguageReview;used:string;tokens:number|null;traceId:string;elapsedMs:number;cachedAt:string}>()
+
 export async function reviewLanguage(sentence:string,evidence:EvidenceText[],signal:AbortSignal){
+  const key=JSON.stringify([reviewModel,promptVersion({task:'language-review',model:reviewModel,sentence,evidence,protocol:3}),sentence,evidence])
+  const cached=languageCache.get(key)
+  if(cached){
+    return {result:cached.result,used:cached.used,tokens:cached.tokens,httpStatus:200,httpRequests:[] as HttpRequestRecord[],traceId:cached.traceId,elapsedMs:0,fromCache:true}
+  }
+  const start=performance.now()
   const r=await generate({task:'language-review',model:reviewModel,sentence,evidence},signal)
-  return {...r,result:r.result as LanguageReview}
+  const result=r.result as LanguageReview
+  const elapsedMs=Math.round(performance.now()-start)
+  if(languageCache.size>=32)languageCache.delete(languageCache.keys().next().value!)
+  languageCache.set(key,{result,used:r.used,tokens:r.tokens,traceId:r.traceId,elapsedMs,cachedAt:new Date().toISOString()})
+  return {...r,result,elapsedMs,fromCache:false}
 }
 
 export async function composeBriefs(evidence:EvidenceText[],signal:AbortSignal){

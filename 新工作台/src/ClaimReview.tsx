@@ -1,5 +1,6 @@
 import {lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
-import {AICallError,isAiConfigured,reviewModel,reviewTimeoutMs,reviewSentence,unavailable,type HttpRequestRecord,type ReviewAttemptStage} from './ai-client.ts'
+import {AICallError,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,type HttpRequestRecord,type ReviewAttemptStage} from './ai-config.ts'
+import type {ReviewSentenceResult} from './ai-client.ts'
 import {reviewVersion} from '../server/ai-evidence.ts'
 import {claimPromptVersion,structuredClaims,type StructuredClaim,type StructuredClaimType} from '../server/claim-analysis.ts'
 import {briefStatusNames as statusNames,normalizeCounts,outcomeText,periodCounts} from '../server/brief-facts.ts'
@@ -10,7 +11,7 @@ import {isCompleteBatch,lockBrief} from './brief-editions.ts'
 const prosePattern=/处处|各处|每个湖湾|各湖湾|变好|高枕无忧|一劳永逸|报平安|没拍清|过关|考核|缺测|水华|蓝藻|云遮|反弹|国考|达标|根治|全湖|整体|全面|局部|态势|走出|阴霾|成效|焕发|努力|得益|治理|好转|向好|大部分|稳固|加速|不可逆|缓过来|差不多|放心|改善|显效|功劳|基本|稳中|回暖|见效|明显/
 import type {LanguageStatus} from './LanguageInsights.tsx'
 import type {Context} from './recovery-data.ts'
-import {checkClaims,canIssue,claimInputError,claimTypeLabels,decisions,demoDraft,describeUnderstanding,initialClaims,reviewedText,rulesOnly,sentenceEvidence,validClaims,
+import {buildSafeRevisedDraft,checkClaims,canIssue,claimInputError,claimTypeLabels,decisions,demoDraft,describeUnderstanding,initialClaims,reviewedText,rulesOnly,sentenceEvidence,validClaims,
   type ClaimRow,type ClaimState,type Decision,type ReviewAttempt} from './claim-review.ts'
 import {WALKTHROUGH_STEPS} from './handbook-rules.ts'
 import {PUBLIC_DEMO_DRAFT} from './claim-state.ts'
@@ -105,7 +106,9 @@ function EvidenceList({cx,row,revised=false}:{cx:Context;row:ClaimRow;revised?:b
     </>}
     {counts&&<p>整批 {counts.total} 格 · 第 {counts.step} 期新增 {counts.new} 格，累计 {counts.cumulative} 格首次达线，当期 {counts.valid}/{counts.total} 格有效。</p>}
     {!row.refs.length?(!revised
-      ?<p>本句未指定单个格网，按当前锁定批次核对：<strong>{cells.size} 格 × {frames.length} 月</strong>，有效 {validSlots.toLocaleString('en-US')} 个格期、缺测 {missingSlots.toLocaleString('en-US')} 个格期{batchGaps.knownTotal>0?`（${batchGaps.breakdownText}）`:''}（本句属于全湖范围或云遮缺测口径风险，点左侧地图任意格网可查当月实测）。</p>
+      ?((row.understanding.cells.length>0||/R\d+C\d+/i.test(row.text))
+        ?<p>未能将该句绑定到已锁定批次中的对应格网或期次记录，请按右侧核查说明补充格号、期次或改写。</p>
+        :<p>本句未指定单个格网，按当前锁定批次核对：<strong>{cells.size} 格 × {frames.length} 月</strong>，有效 {validSlots.toLocaleString('en-US')} 个格期、缺测 {missingSlots.toLocaleString('en-US')} 个格期{batchGaps.knownTotal>0?`（${batchGaps.breakdownText}）`:''}（本句属于全湖范围或云遮缺测口径风险，点左侧地图任意格网可查当月实测）。</p>)
       :<p>当前修订句暂未匹配到可定位的格网记录，请核对格号或观测范围。</p>):<>
       <small>选择一条记录可定位到对应格网和日期。</small>
       {row.refs.length>20&&<input type="search" className="claim-ref-search" aria-label="按格号或年月筛选证据" placeholder="找格号或月份，如 R01C10、2025-07" value={query} onChange={e=>{setQuery(e.target.value);setLimit(40)}}/>}
@@ -268,6 +271,19 @@ function RulingForm({cx,row,parts,sentence,reviewer,pending,save,edit,discard,ca
       <p><small>复核指引：{handbook.recheckStep}</small></p>
     </div>}
     <p className="claim-issue">{row.gaps.join(' ')||'所核数量与本次记录相符，请确认句意及范围。'}</p>
+    {row.understanding.scope==='cell'&&row.refs.length===1&&(()=>{
+      const ref=row.refs[0],frameObj=cx.info.frames[ref.frame],cellObj=cx.visible.find(c=>c.id===ref.cell)
+      if(!frameObj||!cellObj)return null
+      const rawVal=cellObj.level[ref.frame]
+      const statusText=rawVal==null?'缺测（不可写成数字）':row.verdict==='支持'?(row.suggestion.includes('舍入')?'舍入一致':'原值一致'):'数值不符'
+      return <div className="claim-cell-compare" role="region" aria-label="单格实测比对">
+        <strong>单格实测比对：</strong>
+        <span>格号 <b>{ref.cell}</b></span>
+        <span> · {row.period||`第 ${ref.frame+1} 期`}（{frameObj.start.slice(0,7)}）</span>
+        <span> · {cx.info.spec.index} 原值 <b>{rawVal==null?'缺测':String(rawVal)}</b></span>
+        <span> · 核对结论：<b>{statusText}</b></span>
+      </div>
+    })()}
     {h04EvidenceFirst&&!rewriteVisible&&<button type="button" className="claim-h04-reveal" onClick={()=>setShowRewrite(true)}>
       {row.verdict==='待核源'?'已对比两处原文，查看核对记录操作':'已核对原件出处与页码，查看最小改写建议（H04 防偏信）'}
     </button>}
@@ -369,6 +385,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [sheetOpen,setSheetOpen]=useState(false)
   const [walkIdx,setWalkIdx]=useState<number|null>(null)
   const [semanticRun,setSemanticRun]=useState('')
+  const [langRetryTick,setLangRetryTick]=useState(0)
   const [progress,setProgress]=useState(0)
   const lock=useMemo(()=>{
     if(!isCompleteBatch(cx))return null
@@ -520,7 +537,8 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     })
     onChange({...next,attempts:[...(next.attempts??[]),...started]})
     const attempts:ReviewAttempt[]=[]
-    const results:PromiseSettledResult<Awaited<ReturnType<typeof reviewSentence>>>[]=[]
+    const results:PromiseSettledResult<ReviewSentenceResult>[]=[]
+    const {reviewSentence}=await import('./ai-client.ts')
     for(const sentence of groups){
       if(controller.signal.aborted||generation.current!==requestGeneration){
         results.push({status:'rejected',reason:new Error('请求已取消')})
@@ -651,12 +669,19 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
       '接近时限 · 单次最多 '+reviewTimeoutMs/1000+' 秒，超时保留本地结论',
     ][progress]
     if(!hasAnyAttempt&&!langStatus.succeeded&&!langStatus.failed)return '本地规则已完成 · 可开启 AI 语义复核'
-    if(aiSucceeded)return '已核对 '+aiCheckedCount+'/'+sentences.length+' 句'+(aiExtraTotal?' · AI 补充 '+aiExtraTotal+' 项':' · 云端已完成，未发现额外风险')
+    if(aiSucceeded){
+      const sourceNote=langStatus.succeeded?(langStatus.fromCache?'会话缓存':'实时'):'实时'
+      const modelNote=langStatus.model?` · ${langStatus.model}`:''
+      const timeNote=langStatus.elapsedMs!=null&&!langStatus.fromCache?` · ${langStatus.elapsedMs} ms`:''
+      const traceNote=langStatus.traceId?` · ${langStatus.traceId}`:''
+      return '已核对 '+aiCheckedCount+'/'+sentences.length+' 句（'+sourceNote+modelNote+timeNote+traceNote+'）'+(aiExtraTotal?' · AI 补充 '+aiExtraTotal+' 项':' · 云端已完成，未发现额外风险')
+    }
     if(aiFailedOnly){
       const gapTip=/缺测|缺数据|云|雨|没拍清|看不清|销号/.test(draft)?'请人工复查缺测是否被当作正常':'请人工复查隐晦措辞'
-      return 'AI 通道暂不可用（云端未完成，已回退），本地规则已完成；'+gapTip+'；可重试'
+      const detail=langStatus.errorDetail||'云端未完成，已回退'
+      return `AI 通道暂不可用（${detail}），本地规则已完成；${gapTip}；可重试`
     }
-    return '云端已完成 · 未发现额外风险，已保留本地核查'
+    return '本地规则已完成 · 可开启 AI 语义复核'
   })()
   const toggleAi=()=>{
     if(pending||dirty||revising)return
@@ -674,6 +699,13 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     if(!cloudAvailable){
       setAiConfirmOpen(false)
       setNotice('AI 通道暂不可用（未配置代理），本地规则已完成；可重试')
+      return
+    }
+    if(lock){
+      if(!rows.length)void run(false,draft,false)
+      setCloudPref(true)
+      setAiConfirmOpen(false)
+      setSemanticRun(new Date().toISOString())
       return
     }
     setCloudPref(true)
@@ -695,21 +727,11 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     ? ['滇池水华简报核查对照清单（'+cx.info.name+' · '+cx.info.event.start+' 至 '+cx.info.event.end+'）',
         ...rows.map(r=>`${r.sentence}. [${r.verdict}/${r.decision}] 原句：${r.text}${r.replacement||r.suggestion?'\n   建议：'+(r.replacement||r.suggestion):''}\n   证据：${r.refs.length?r.refs.length+' 条逐期格网':'批次级 '+cx.visible.length+' 格 × '+cx.info.frames.length+' 月'}${r.reason?'\n   裁决理由：'+r.reason:''}`)].join('\n\n')
     : ''
-  const safeRevisedDraft=useMemo(()=>{
-    if(!rows.length)return ''
-    const parts:string[]=[]
-    let prevSuggestion=''
-    for(const r of rows){
-      const candidate=(r.replacement||r.suggestion||r.text).trim()
-      if(!candidate)continue
-      if(r.suggestion&&candidate===prevSuggestion)continue
-      prevSuggestion=r.suggestion||''
-      parts.push(candidate)
-    }
-    return parts.join(' ').trim()
-  },[rows])
-  const workgroupBriefText=safeRevisedDraft
-    ? `【滇池水华简报核查口径】${safeRevisedDraft}（注：依据 281 格 × 132 期 Sentinel-2 FAI 档案与生态环境部 2025-10 湖体月报核对，缺测不插值，表层水华消退不直接等同断面水质达标。）`
+  const safeDraft=useMemo(()=>buildSafeRevisedDraft(cx,rows),[cx,rows])
+  const issuedReady=canIssue(cx,state)
+  const copyableRevisedText=issuedReady&&finalText?finalText:(safeDraft.ready?safeDraft.text:'')
+  const workgroupBriefText=copyableRevisedText
+    ? `【滇池水华简报核查口径】${copyableRevisedText}（注：依据 281 格 × 132 期 Sentinel-2 FAI 档案与生态环境部 2025-10 湖体月报核对，缺测不插值，表层水华消退不直接等同断面水质达标。）`
     : ''
   function batchAdoptAll(){
     if(issued||dirty||anyPending||!rows.some(r=>!r.decidedAt))return
@@ -719,16 +741,20 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     if(!window.confirm(`确认由「${signer}」按全部规则建议批量记录人工意见？（不替代人工核对，保存后仍可另起修订修改）`))return
     rememberReviewer(signer)
     const now=new Date().toISOString()
-    const updated=rows.map(r=>r.decidedAt?r:{
-      ...r,
-      decision:(r.suggestion?'接受建议':'保留原句') as Decision,
-      replacement:'',
-      reason:r.suggestion?'已对照 281 格 × 132 期及月报采纳规则修订建议。':'已核对原句与实测范围，无新增越界。',
-      reviewer:signer,
-      decidedAt:now,
+    const updated=rows.map(r=>{
+      if(r.decidedAt)return r
+      if(r.verdict==='支持'){
+        return {...r,decision:'保留原句' as Decision,replacement:'',reason:'已核对原句与实测范围，无新增越界。',reviewer:signer,decidedAt:now}
+      }
+      if(r.suggestion&&checkClaims(cx,r.suggestion,rulesOnly).every(p=>p.verdict==='支持')){
+        return {...r,decision:'接受建议' as Decision,replacement:'',reason:'已对照 281 格 × 132 期及月报采纳规则修订建议。',reviewer:signer,decidedAt:now}
+      }
+      return {...r,decision:'要求补证' as Decision,replacement:'',reason:r.gaps[0]||'尚缺可靠改写依据，挂起要求人工补证或改写。',reviewer:signer,decidedAt:now}
     })
     onChange({...state,rows:updated,reviewer:signer})
-    setNotice('已全部按规则建议完成人工裁决留痕，可前往「成果交接与质量审计」签发。')
+    setNotice(updated.some(r=>r.decision==='要求补证')
+      ?'已批量记录意见；存在需补证或人工改写片段，签发前请补充修订。'
+      :'已全部按规则建议完成人工裁决留痕，可前往「成果交接与质量审计」签发。')
   }
   function loadIncomingText(raw:string,sourceLabel:string){
     const trimmed=raw.replace(/\r\n/g,'\n').trim()
@@ -746,7 +772,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const reviewedDone=rows.filter(r=>r.decidedAt).length
   const statusLine=dirty?message+'，请先保存或放弃更改。':notice||(aiSucceeded?'':meta.notice)
   const isH03Demo=draft.trim()===H03_DEMO_SENTENCE&&rows.length>0
-  const aiCandidateCount=aiSucceeded?aiExtraTotal:2
+  const h03LiveState=anyPending?'pending':aiSucceeded?'succeeded':aiFailedOnly?'failed':'idle'
   const humanAckDone=rows.some(r=>r.ai?.accepted)||reviewedDone>0||h03ReplayAck
   return <section id="claim-review-panel" className="claim-review" data-pending={anyPending||undefined} aria-label="简报核查">
     <div className="claim-head">
@@ -755,15 +781,15 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
       {!!rows.length&&<span className="claim-demo-tag">{isDemo?'示例 · 已复核 ':'人工裁决 '}{reviewedDone}/{rows.length} 片段（{sentences.length} 句）</span>}
       {!!rows.length&&lock&&<button type="button" className="claim-editions" onClick={()=>setStudio(true)}>一数三稿</button>}
       {isPublicMode&&<div className="claim-demo-actions">
-        {onResetDemo&&<button type="button" onClick={()=>{setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);onResetDemo()}}>重置示例</button>}
-        {onStartBlank&&!!rows.length&&<button type="button" onClick={()=>{setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);onStartBlank()}}>从空白开始</button>}
+        {onResetDemo&&<button type="button" onClick={()=>{setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setSemanticRun('');onResetDemo()}}>重置示例</button>}
+        {onStartBlank&&!!rows.length&&<button type="button" onClick={()=>{setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setSemanticRun('');onStartBlank()}}>从空白开始</button>}
       </div>}
-      {showInlineRetry&&<button type="button" className="claim-inline-retry" onClick={()=>{setRetryOnceUsed(true);void run(true)}} disabled={anyPending||dirty||revising}>重试</button>}
+      {showInlineRetry&&<button type="button" className="claim-inline-retry" onClick={()=>{setRetryOnceUsed(true);if(lock)setLangRetryTick(n=>n+1);else void run(true)}} disabled={anyPending||dirty||revising}>重试</button>}
       <small>第 {state.version} 版 · 锁定 {state.cells.length} 格 · {cx.info.name} · <span className="dc-period">{cx.info.event.start} 至 {cx.info.event.end}</span></small>
     </div>
     {lock&&studio&&<Suspense fallback={null}><BriefStudio key={JSON.stringify(lock.snapshot)} lock={lock} cloud={cloud} onClose={()=>setStudio(false)} locate={locate}/></Suspense>}
     {lock&&rows.length>0&&(prosePattern.test(draft)||allowSemantic)&&<Suspense fallback={null}><LanguageInsights key={JSON.stringify(lock.sources)+'-'+state.version+'-'+state.checkedAt}
-      lock={lock} draft={draft} rows={rows} requested={Boolean(semanticRun)} allow={allowSemantic}
+      lock={lock} draft={draft} rows={rows} requested={Boolean(semanticRun)} allow={allowSemantic} retryTick={langRetryTick}
       review={()=>setStudio(true)} locate={locate} onStatusChange={setLangStatus}/></Suspense>}
     <div className="claim-grid">
       <section>
@@ -836,8 +862,9 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
             <button type="button" onClick={()=>{setHistoryList([]);try{if(typeof localStorage!=='undefined')localStorage.removeItem(HISTORY_KEY)}catch{}}}>清空历史记录</button>
           </div>
         </details>}
-        {isH03Demo&&<Suspense fallback={null}><H03ReplayPanel rows={rows} hasGaps={Boolean(lock?.checklist.length)} aiCandidateCount={aiCandidateCount}
-          humanAckDone={humanAckDone} showReplayBox={!aiSucceeded&&!anyPending} h03ReplayAck={h03ReplayAck}
+        {isH03Demo&&<Suspense fallback={null}><H03ReplayPanel rows={rows} hasGaps={Boolean(lock?.checklist.length)}
+          liveState={h03LiveState} liveCount={aiExtraTotal} liveMeta={langStatus.fromCache?'会话缓存':'实时'}
+          humanAckDone={humanAckDone} showReplayBox={!aiSucceeded&&!aiFailedOnly&&!anyPending} h03ReplayAck={h03ReplayAck}
           onToggleAck={()=>setH03ReplayAck(v=>!v)}/></Suspense>}
         {aiConfirmOpen&&!cloudPref&&<div className="claim-send-confirm" role="region" aria-label="发送前确认清单">
           <strong>发送前确认（尚未发出任何网络请求）</strong>
@@ -859,7 +886,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
             <button type="button" onClick={()=>{setAiConfirmOpen(false);setCloudPref(false)}}>取消（仅用本地规则）</button>
           </div>
         </div>}
-        {cloud&&!showInlineRetry&&!anyPending&&aiFailedOnly&&retryable&&!retryOnceUsed&&<button type="button" onClick={()=>{setRetryOnceUsed(true);void run(true)}} disabled={anyPending||dirty||revising}>重试未完成句子</button>}
+        {cloud&&!showInlineRetry&&!anyPending&&aiFailedOnly&&retryable&&!retryOnceUsed&&<button type="button" onClick={()=>{setRetryOnceUsed(true);if(lock)setLangRetryTick(n=>n+1);else void run(true)}} disabled={anyPending||dirty||revising}>重试未完成句子</button>}
         <p role="status">{statusLine}</p>
         {latestAttempts.some(a=>a.traceId)&&<small className="brief-trace">云端追踪：{latestAttempts.filter(a=>a.traceId).map(a=>`第${a.sentence}句 ${a.traceId} (${a.status}${a.elapsedMs?` ${a.elapsedMs}ms`:''}${a.failureKind?` · ${a.failureKind}`:''})`).join('；')}</small>}
         {(cloudAvailable&&cloud)&&<details className="claim-tech">
@@ -898,19 +925,26 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
         </section>}
     </div>
     {!!rows.length&&<div className="claim-result">
-      <strong>{canIssue(cx,state)?'逐句意见已齐，待负责人签发':'待审稿 · '+rows.filter(r=>r.decidedAt).length+'/'+rows.length+' 已审'}</strong>
-      <p>{finalText||(safeRevisedDraft?`参考安全修订稿（待人工裁决签发）：${safeRevisedDraft}`:'接受建议或保存修订后，此处汇总拟用文本。驳回的片段保留在审稿记录中。')}</p>
+      <strong>{issuedReady?'逐句意见已齐，待负责人签发':'待审稿 · '+rows.filter(r=>r.decidedAt).length+'/'+rows.length+' 已审'}</strong>
+      {copyableRevisedText
+        ?<p>{issuedReady&&finalText?finalText:`参考安全修订稿（待人工裁决签发）：${copyableRevisedText}`}</p>
+        :<div className="claim-safe-blocked" role="status">
+          <p className="claim-issue"><strong>不能自动生成安全修订稿，请人工改写</strong>（存在 {safeDraft.blockers.length} 处未纠正的矛盾、缺证或范围不明片段，已阻断复制以免带入错误断言）：</p>
+          <ul>
+            {safeDraft.blockers.map((b,bi)=><li key={bi}>第 {b.sentence} 句「{b.text}」（{b.verdict}）：{b.reason}</li>)}
+          </ul>
+        </div>}
       {!issued&&!dirty&&!anyPending&&rows.some(r=>!r.decidedAt)&&<div className="claim-batch-bar">
         <input aria-label="批量复核人代号" maxLength={60} placeholder="复核人代号（用于批量留痕）" value={batchReviewer} onChange={e=>setBatchReviewer(e.target.value)}/>
         <button type="button" onClick={batchAdoptAll}>全部按规则建议批量裁决并留痕</button>
       </div>}
       <div className="claim-result-actions">
-        {(finalText||safeRevisedDraft)&&<button type="button" onClick={()=>void copyOutput('brief',finalText||safeRevisedDraft)}>{copiedKey==='brief'?'已复制修订稿':finalText?'复制修订稿':'复制参考修订稿'}</button>}
-        {workgroupBriefText&&<button type="button" onClick={()=>void copyOutput('group',workgroupBriefText)}>{copiedKey==='group'?'已复制群口径':'复制工作群精简口径'}</button>}
+        <button type="button" disabled={!copyableRevisedText} title={copyableRevisedText?undefined:'存在未纠正的矛盾或无证据断言，已阻断复制'} onClick={()=>void copyOutput('brief',copyableRevisedText)}>{copiedKey==='brief'?'已复制修订稿':issuedReady&&finalText?'复制修订稿':'复制参考修订稿'}</button>
+        <button type="button" disabled={!workgroupBriefText} title={workgroupBriefText?undefined:'存在未纠正的矛盾或无证据断言，已阻断复制'} onClick={()=>void copyOutput('group',workgroupBriefText)}>{copiedKey==='group'?'已复制群口径':'复制工作群精简口径'}</button>
         {auditChecklistText&&<button type="button" onClick={()=>void copyOutput('list',auditChecklistText)}>{copiedKey==='list'?'已复制对照清单':'复制对照清单'}</button>}
         <button type="button" onClick={()=>setSheetOpen(true)}>一页核查单</button>
         <button type="button" className="claim-action" disabled={pdfPending||!onExportPdf} onClick={onExportPdf}>{pdfPending?'正在生成 PDF…':'导出 PDF'}</button>
-        {canIssue(cx,state)&&onOpenDelivery&&<button type="button" className="claim-action" onClick={onOpenDelivery}>去签发与交接 →</button>}
+        {issuedReady&&onOpenDelivery&&<button type="button" className="claim-action" onClick={onOpenDelivery}>去签发与交接 →</button>}
       </div>
     </div>}
     {sheetOpen&&<Suspense fallback={null}>

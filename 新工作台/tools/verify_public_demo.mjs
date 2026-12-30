@@ -27,6 +27,7 @@ const mime = {
   '.css': 'text/css',
   '.html': 'text/html',
   '.json': 'application/json',
+  '.gz': 'application/gzip',
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
@@ -242,7 +243,7 @@ try {
           lowContrastSample: lowContrast.slice(0, 5),
           cls: Number((window.__clsTotal || 0).toFixed(4)),
           hasExampleProof: bodyText.includes('示例 · 已核查'),
-          hasFourReviewed: bodyText.includes('4/4') || bodyText.includes('4 处越界'),
+          hasFourReviewed: bodyText.includes('4/4') || bodyText.includes('1 处矛盾 + 3 处缺证'),
           hasVersionFooter: bodyText.includes(appVersion),
           hasSplitCounts: bodyText.includes('20,299') && bodyText.includes('第 1 句 401'),
           hasForbidden: new RegExp(forbiddenPattern).test(bodyText),
@@ -558,7 +559,7 @@ try {
         assert.equal(ruleCountAfterAi, ruleCountBeforeAi, 'AI 补充不得篡改本地规则判定条数')
         assert.ok(afterAiText.includes('已核对 1/1 句'), `AI 成功后应显示已核对 1/1 句，实际: ${afterAiText.slice(0, 200)}`)
         assert.ok(afterAiText.includes('人工裁决 0/2 片段'), '未裁决分句应标为 人工裁决 0/2 片段')
-        assert.ok(afterAiText.includes('已核查 1 句、2 个待审片段'), '语义审读应区分句数与待审片段数')
+        assert.ok(afterAiText.includes('已核查 1 句、2 个片段') && afterAiText.includes('待裁决 2'), '语义审读应区分句数与待审片段数')
         assert.equal(afterAiText.includes('AI 通道暂不可用'), false, 'AI 成功后不得同时显示通道不可用')
         assert.equal(afterAiText.includes('已核对 0/2 句'), false, 'AI 成功后不得显示 0/2 句')
         assert.equal(await aiPage.getByRole('button', { name: '重试 AI 复核' }).count(), 0, 'AI 成功后不得显示重试 AI 复核按钮')
@@ -620,7 +621,7 @@ try {
         await aiPage.locator('.dc-hero-secondary').click()
         await aiPage.getByLabel('证据助手').click()
         await aiPage.getByLabel('关闭助手').click()
-        for (const tabLabel of ['三维滇池与历年演变', '遥感解译与实地核查', '成果交接与质量审计', '河湖生态会审']) {
+        for (const tabLabel of ['三维演变', '遥感与实测', '交接与审计', '简报核查']) {
           await aiPage.locator('.dc-head nav').getByRole('button', { name: tabLabel }).click()
           await aiPage.waitForTimeout(180)
         }

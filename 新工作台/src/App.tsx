@@ -16,10 +16,10 @@ const Compliance=lazy(()=>import('./ComplianceCenter'))
 const Years=lazy(()=>import('./YearExplorer').then(m=>({default:m.LakeYears})))
 const Monitoring=lazy(()=>import('./MonitoringOverview').then(m=>({default:m.MonitoringOverview})))
 const tabs=[
-  ['河湖生态会审','会审',BookOpenCheck,'?pane=meeting'],
-  ['三维滇池与历年演变','三维',ChartSpline,'?pane=years'],
-  ['遥感解译与实地核查','遥感',Satellite,'?scene=overview'],
-  ['成果交接与质量审计','审计',Files,'?scene=methods&dataTab=compliance'],
+  ['简报核查','核查',BookOpenCheck,'?pane=meeting',true],
+  ['三维演变','三维',ChartSpline,'?pane=years',false],
+  ['遥感与实测','实测',Satellite,'?scene=overview',false],
+  ['交接与审计','审计',Files,'?scene=methods&dataTab=compliance',false],
 ] as const
 function route(){
   const q=new URLSearchParams(location.search)
@@ -145,8 +145,10 @@ export default function App(){
       go(step==='overview'?1:step==='models'||step==='delivery'?3:0)
     }}/></Suspense>}
     <header className="dc-head">
-      <div className="dc-brand"><Waves size={20}/>滇池水华简报核查台<span>河湖生态智能评估 · 证据审读与交接</span></div>
-      <nav aria-label="主导航">{tabs.map(([title,short,Icon],i)=><button key={title} aria-label={title} aria-current={page===i?'page':undefined} onClick={()=>go(i)}><Icon size={16}/><span>{title}</span><b>{short}</b></button>)}</nav>
+      <div className="dc-brand"><Waves size={20}/>滇池水华简报核查台<span>发稿前证据核查 · 2015—2025</span></div>
+      <nav aria-label="主导航">
+        {tabs.map(([title,short,Icon,,isPrimary],i)=><button key={title} className={isPrimary?'dc-nav-primary':'dc-nav-secondary'} aria-label={title} aria-current={page===i?'page':undefined} onClick={()=>go(i)}><Icon size={16}/><span>{title}</span><b>{short}</b></button>)}
+      </nav>
       <div className="dc-row">
         <button type="button" onClick={()=>setTheme(t=>t==='light'?'dark':'light')} aria-label={theme==='light'?'切换深岩暗色':'切换浅色纸面'}>{theme==='light'?<Moon size={16}/>:<Sun size={16}/>}{theme==='light'?'暗色':'浅色'}</button>
         <button className="site-update" onClick={()=>{if(!pending)window.dispatchEvent(new Event('jinsha-apply-update'))}}>更新</button>

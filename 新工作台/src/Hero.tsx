@@ -22,39 +22,42 @@ export function Hero({
   return (
     <section className="dc-hero" aria-labelledby="hero-title">
       <div className="dc-hero-copy">
-        <p className="dc-hero-eyebrow">滇池 · {DATA_WINDOW.start.slice(0, 4)}—{DATA_WINDOW.end.slice(0, 4)} · {DATA_WINDOW.cells} 格 × {DATA_WINDOW.periods} 月</p>
+        <p className="dc-hero-eyebrow">给滇池水华简报撰稿人与复核人 · 发稿前实测核查</p>
         <h1 id="hero-title" className="dc-hero-title">
           <span className="dc-hero-line">
-            <span className="dc-hero-chunk">一份水华简报，</span>
-            <span className="dc-hero-chunk">4 处越界。</span>
+            <span className="dc-hero-chunk">简报发出前，</span>
           </span>
           <span className="dc-hero-line">
-            <span className="dc-hero-chunk">发出前，</span>
-            <span className="dc-hero-chunk">先查哪句话证据不足。</span>
+            <span className="dc-hero-chunk">先查哪句话</span>
+            <span className="dc-hero-chunk">缺少实测依据。</span>
           </span>
         </h1>
         <p className="dc-hero-sub">
-          1 处矛盾 + 3 处证据不足/范围不明 · 首句 {evidenceCount} / 四句 {totalEvidenceCount.toLocaleString('en-US')} 条逐期证据；对照草海和外海北岸格网及生态环境部湖体月报。AI 只审措辞，规则只认证据，签发必须由人。
+          粘贴脱敏初稿，系统自动对照卫星格网与生态环境部湖体月报，标出「把表层水华消退写成水质达标、把缺测当无藻、以局部代全湖、单一归因」等超出证据的说法（即「越界」）。AI 只作措辞补充，签发必须由人。
         </p>
         <div className="dc-hero-actions">
           <button type="button" className="dc-hero-primary" onClick={onPasteDraft}>
             <ClipboardPaste size={16} aria-hidden="true" />
-            粘贴脱敏简报
+            粘贴简报开始核查
           </button>
-          <button type="button" className="dc-hero-secondary" onClick={onInspectDemo}>
-            查看示例
-          </button>
-          <button type="button" className="dc-hero-ai-link" onClick={onInspectAiDemo}>
-            <Sparkles size={14} aria-hidden="true" />
-            看一个 AI 补充示例 →
-          </button>
-          <a className="dc-hero-download-link" href={RELEASE_ZIP_URL} target="_blank" rel="noreferrer">
-            <Download size={15} aria-hidden="true" />
-            下载 {APP_VERSION} 离线包
-          </a>
+          <div className="dc-hero-secondary-links">
+            <button type="button" className="dc-hero-secondary" onClick={onInspectDemo}>
+              查看 4 句示例核查
+            </button>
+            <button type="button" className="dc-hero-ai-link" onClick={onInspectAiDemo}>
+              <Sparkles size={14} aria-hidden="true" />
+              看 AI 补充示例 →
+            </button>
+            <a className="dc-hero-download-link" href={RELEASE_ZIP_URL} target="_blank" rel="noreferrer">
+              <Download size={15} aria-hidden="true" />
+              下载 {APP_VERSION} 离线包
+            </a>
+          </div>
         </div>
         <details className="dc-hero-trust-wrap">
-          <summary className="dc-hero-trust-summary">数据与口径 · 首个有效月 {DATA_WINDOW.firstValidMonth} 与四类缺测</summary>
+          <summary className="dc-hero-trust-summary">
+            数据与口径 · {DATA_WINDOW.cells} 格 × {DATA_WINDOW.periods} 月（首个有效月 {DATA_WINDOW.firstValidMonth}，缺测不插值）
+          </summary>
           <ul className="dc-hero-trust" aria-label="核心可验证指标">
             <li>
               {DATA_WINDOW.cells} 格 × {DATA_WINDOW.periods} 月 = {DATA_WINDOW.slots.toLocaleString('en-US')} 格期 · 有效{' '}
@@ -80,7 +83,7 @@ export function Hero({
       <aside className="hero-proof" aria-label="示例核查对照">
         <div className="hero-proof-head">
           <span className="hero-proof-tag">示例 · 已核查</span>
-          <span className="hero-proof-verdict">矛盾</span>
+          <span className="hero-proof-verdict">1 处矛盾 + 3 处缺证</span>
         </div>
         <div className="hero-proof-diff claim-diff">
           <p>
@@ -93,7 +96,7 @@ export function Hero({
         <div className="hero-proof-report">
           <strong>官方月报 2025-10：全湖 轻度污染 / 草海 良好</strong>
           <small>
-            同断面同月实测仍需补证（来源：生态环境部湖体月报）
+            四句共核对 {totalEvidenceCount.toLocaleString('en-US')} 条逐期记录（含 19,096 条缺测）
             <button type="button" className="hero-proof-source-btn" onClick={onOpenSources}>
               查看数据与口径
             </button>
@@ -101,7 +104,7 @@ export function Hero({
         </div>
         <div className="hero-proof-foot">
           <button type="button" className="hero-proof-link" onClick={onInspectDemo}>
-            查看第 1 句 {evidenceCount} 条逐期证据 <ArrowRight size={15} aria-hidden="true" />
+            查看第 1 句 {evidenceCount} 条逐期记录 <ArrowRight size={15} aria-hidden="true" />
           </button>
         </div>
       </aside>

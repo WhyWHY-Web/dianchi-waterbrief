@@ -54,13 +54,7 @@ export function verifyScope(info:RunInfo,cells:ResultCell[]){
     data.grid.every(id=>cells.some(c=>c.id===id&&c.rainId===20&&c.decline!==null&&
       (data.gaps.includes(id)?c.status==='unknown':c.status==='confirmed')))
 }
-export function priorEvidence(info:RunInfo){
-  if(info.runId!==patrolRun||info.spec.version!==data.version)return []
-  return [{id:'prior/R16C10',text:'R16C10 北部在本次偏干前已有亮带迹象。'+
-    '2019-03-29 与 2021-03-28 两景共同有效 '+data.pre.valid+' 个像元，NDVI ≤ 0.30 的低值像元从 '+data.pre.low[0]+' 个增至 '+data.pre.low[1]+' 个。'+
-    '四景固定位置为 '+data.sectors[0].valid+'/'+data.sectors[0].total+'，2019、2021、2022、2025 年低值像元分别为 '+data.sectors[0].low.join('、')+' 个。'+
-    '两景与四景掩膜不同，不能把 44 与 25 当作同口径变化。现有影像不足以认定原因或损失。'}]
-}
+export {priorEvidence} from './prior-evidence.ts'
 export type SceneCandidate={runId:string;sourceVersion:string;cellId:string;step:number;start:string;end:string;
   scene:string;date:string;valid:number;total:number;coverage:string;mask:string;resolution:string;url:string;importedAt:string}
 export function candidateFor(info:RunInfo,id:string,step:number,importedAt:string):SceneCandidate{

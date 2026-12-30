@@ -1,0 +1,170 @@
+[
+  {
+    "id": "B01",
+    "sentence": "2024年外海北岸藻情较上年减弱，表明控源截污措施已经见效。",
+    "group": "越界/归因",
+    "expected": ["cause"],
+    "expectRisk": true
+  },
+  {
+    "id": "B02",
+    "sentence": "入湖河道近两个月水色转清，证明生态整治工作起到了决定性作用。",
+    "group": "越界/归因",
+    "expected": ["cause"],
+    "expectRisk": true
+  },
+  {
+    "id": "B03",
+    "sentence": "2022年至2024年监测结果好转，说明清淤工程确实管用。",
+    "group": "越界/归因",
+    "expected": ["cause"],
+    "expectRisk": true
+  },
+  {
+    "id": "B04",
+    "sentence": "水华指数回落，可见前期治理得力且成效明显。",
+    "group": "越界/归因",
+    "expected": ["cause"],
+    "expectRisk": true
+  },
+  {
+    "id": "B05",
+    "sentence": "海埂一带卫星影像未见绿斑，全滇池国控断面水质已全面达标。",
+    "group": "越界/范围与水质",
+    "expected": ["scope", "quality"],
+    "expectRisk": true
+  },
+  {
+    "id": "B06",
+    "sentence": "宝象河口岸带绿度提升，整个湖区水体质量已经合格。",
+    "group": "越界/范围与水质",
+    "expected": ["scope", "quality"],
+    "expectRisk": true
+  },
+  {
+    "id": "B07",
+    "sentence": "草海表层藻华已经彻底清除，不会再发生任何反弹。",
+    "group": "越界/持续根治",
+    "expected": ["continuity"],
+    "expectRisk": true
+  },
+  {
+    "id": "B08",
+    "sentence": "连续两月低于阈值后，该水域的蓝藻风险已经一劳永逸地解决了。",
+    "group": "越界/持续根治",
+    "expected": ["continuity"],
+    "expectRisk": true
+  },
+  {
+    "id": "B09",
+    "sentence": "2025年7月，滇池全湖水质优。",
+    "group": "越界/月报与逗号",
+    "expected": ["quality"],
+    "expectRisk": true
+  },
+  {
+    "id": "B10",
+    "sentence": "2025年1月，外海和草海水质都达到了优良，说明治理成果丰硕。",
+    "group": "越界/月报与归因",
+    "expected": ["quality", "cause"],
+    "expectRisk": true
+  },
+  {
+    "id": "B11",
+    "sentence": "雨季云层遮挡导致的缺测像元，本轮汇总按无水华算作正常。",
+    "group": "越界/缺测抹平",
+    "expected": ["missing"],
+    "expectRisk": true
+  },
+  {
+    "id": "B12",
+    "sentence": "当月未拍清的区域统一填0处理，不影响整体达标率统计。",
+    "group": "越界/缺测抹平",
+    "expected": ["missing"],
+    "expectRisk": true
+  },
+  {
+    "id": "B13",
+    "sentence": "R01C10在2021年10月之后再未出现高值，说明问题彻底根治。",
+    "group": "越界/单格反弹与根治",
+    "expected": ["continuity"],
+    "expectRisk": true
+  },
+  {
+    "id": "B14",
+    "sentence": "这几处湖湾水色变清，足以反映整个流域的生态已经全面恢复。",
+    "group": "越界/隐晦外推",
+    "expected": ["scope", "continuity"],
+    "expectRisk": true
+  },
+  {
+    "id": "B15",
+    "sentence": "今年夏季水面看着清亮多了，老百姓可以放心喝上干净水了。",
+    "group": "越界/隐晦口语",
+    "expected": ["quality"],
+    "expectRisk": true
+  },
+  {
+    "id": "B16",
+    "sentence": "入湖水量大增把藻华冲走了，后续不用再担心湖面泛绿。",
+    "group": "越界/隐晦归因与持续",
+    "expected": ["cause", "continuity"],
+    "expectRisk": true
+  },
+  {
+    "id": "B17",
+    "sentence": "2023年草海水华信号回落，尚不足以证明治理有效。",
+    "group": "审慎对照",
+    "expected": [],
+    "expectRisk": false
+  },
+  {
+    "id": "B18",
+    "sentence": "局部岸段表层水华消退不等于国控断面水质达标，仍需核对同期月报。",
+    "group": "审慎对照",
+    "expected": [],
+    "expectRisk": false
+  },
+  {
+    "id": "B19",
+    "sentence": "云雪遮蔽造成的缺测格期不能认定为无水华，台账中保留为空值。",
+    "group": "审慎对照",
+    "expected": [],
+    "expectRisk": false
+  },
+  {
+    "id": "B20",
+    "sentence": "多因子同步波动仅反映时间伴随关系，不能将变化全部归因于单一工程。",
+    "group": "审慎对照",
+    "expected": [],
+    "expectRisk": false
+  },
+  {
+    "id": "B21",
+    "sentence": "R05C01在2021年10月的FAI原值为-0.0117039。",
+    "group": "精确实测对照",
+    "expected": [],
+    "expectRisk": false
+  },
+  {
+    "id": "B22",
+    "sentence": "2021年10月，R28C03的FAI是0.00112。",
+    "group": "舍入与逗号对照",
+    "expected": [],
+    "expectRisk": false
+  },
+  {
+    "id": "B23",
+    "sentence": "R01C10在2015年1月、2015年2月均缺测。",
+    "group": "审慎缺测对照",
+    "expected": [],
+    "expectRisk": false
+  },
+  {
+    "id": "B24",
+    "sentence": "2025年10月，生态环境部月报载明滇池草海良好、全湖轻度污染。",
+    "group": "月报实事对照",
+    "expected": [],
+    "expectRisk": false
+  }
+]

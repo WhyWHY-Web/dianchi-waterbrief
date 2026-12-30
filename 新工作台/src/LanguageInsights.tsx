@@ -21,16 +21,33 @@ const failureLabels:Record<FailureKind,string>={
   connection:'连接失败',timeout:'响应超时',format:'格式错误',validation:'校验拒收',rate_limit:'请求限流',cancelled:'已取消',upstream:'上游不可用'
 }
 
-export type LanguageStatus={pending:boolean;succeeded:boolean;failed:boolean;extraCount:number;model:string;traceId?:string;failureKind?:FailureKind;elapsedMs?:number}
-export function LanguageInsights({lock,draft,rows,requested,allow,review,locate,onStatusChange}:{
-  lock:BriefLock;draft:string;rows:ClaimRow[];requested:boolean;allow:boolean;review:()=>void;locate:Locate
+export type LanguageStatus={
+  pending:boolean
+  succeeded:boolean
+  failed:boolean
+  extraCount:number
+  model:string
+  traceId?:string
+  failureKind?:FailureKind
+  elapsedMs?:number
+  fromCache?:boolean
+  upstreamStatus?:number|null
+  upstreamCode?:string
+  errorDetail?:string
+}
+export function LanguageInsights({lock,draft,rows,requested,allow,retryTick=0,review,locate,onStatusChange}:{
+  lock:BriefLock;draft:string;rows:ClaimRow[];requested:boolean;allow:boolean;retryTick?:number;review:()=>void;locate:Locate
   onStatusChange?:(status:LanguageStatus)=>void
 }){
   const [advice,setAdvice]=useState<LanguageReview>()
   const [notice,setNotice]=useState('')
   const [failed,setFailed]=useState(false)
   const [usedModel,setUsedModel]=useState('')
-  const [traceDiag,setTraceDiag]=useState<{traceId?:string;failureKind?:FailureKind;elapsedMs?:number;workerMs?:number|null;upstreamMs?:number|null}>({})
+  const [fromCache,setFromCache]=useState(false)
+  const [traceDiag,setTraceDiag]=useState<{
+    traceId?:string;failureKind?:FailureKind;elapsedMs?:number;workerMs?:number|null;upstreamMs?:number|null
+    upstreamStatus?:number|null;upstreamCode?:string;errorDetail?:string
+  }>({})
   const [pending,setPending]=useState(requested)
   const [retry,setRetry]=useState(0)
   const [selected,select]=useState('')
@@ -39,32 +56,39 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate,
   const facts=languageEvidence(lock)
   const factKey=JSON.stringify(facts)
   useEffect(()=>{
-    if(!allow||!requested&&!retry){setPending(false);return}
+    if(!allow||!requested&&!retry&&!retryTick){setPending(false);return}
     const controller=new AbortController()
-    setPending(true);setFailed(false);setNotice('');setTraceDiag({})
-    reviewLanguage(draft,facts,controller.signal).then(({result,used,httpRequests,traceId})=>{
+    setPending(true);setFailed(false);setNotice('');setTraceDiag({});setFromCache(false)
+    reviewLanguage(draft,facts,controller.signal).then(({result,used,httpRequests,traceId,elapsedMs,fromCache:hit})=>{
       if(controller.signal.aborted)return
       const rec:HttpRequestRecord|undefined=httpRequests.at(-1)
-      setFailed(false);setAdvice(result);setUsedModel(used)
-      setTraceDiag({traceId,elapsedMs:rec?.elapsedMs,workerMs:rec?.workerMs,upstreamMs:rec?.upstreamMs})
-      setNotice(used+' · 云端核对已完成')
+      setFailed(false);setAdvice(result);setUsedModel(used);setFromCache(hit)
+      setTraceDiag({traceId,elapsedMs:rec?.elapsedMs??elapsedMs,workerMs:rec?.workerMs,upstreamMs:rec?.upstreamMs})
+      setNotice(`${used} · ${hit?'命中会话缓存':'云端实时复核已完成'}`)
     }).catch(err=>{
       if(controller.signal.aborted)return
       const rec=err instanceof AICallError?err.httpRequests.at(-1):undefined
       const fk=err instanceof AICallError?err.failureKind:undefined
+      const upstreamStatus=err instanceof AICallError?err.upstreamStatus:null
+      const upstreamCode=err instanceof AICallError?err.upstreamCode:undefined
+      const errorDetail=err instanceof Error?err.message:''
       setFailed(true)
-      setTraceDiag({traceId:err instanceof AICallError?err.traceId:undefined,failureKind:fk,elapsedMs:rec?.elapsedMs,workerMs:rec?.workerMs,upstreamMs:rec?.upstreamMs})
+      setTraceDiag({traceId:err instanceof AICallError?err.traceId:undefined,failureKind:fk,elapsedMs:rec?.elapsedMs,workerMs:rec?.workerMs,upstreamMs:rec?.upstreamMs,upstreamStatus,upstreamCode,errorDetail})
       const gapTip=/缺测|缺数据|云|雨|没拍清|看不清|销号/.test(draft)?'，请人工复查缺测是否被当作正常':''
-      setNotice(`云端未完成（${fk?failureLabels[fk]:'已回退'}），本地规则已完成${gapTip}；可重试`)
+      const diag=[fk?failureLabels[fk]:'已回退',upstreamStatus!=null?`HTTP ${upstreamStatus}`:'',upstreamCode?`代码 ${upstreamCode}`:''].filter(Boolean).join(' · ')
+      setNotice(`云端未完成（${diag}），本地规则已完成${gapTip}；可重试`)
     }).finally(()=>{if(!controller.signal.aborted)setPending(false)})
     return ()=>controller.abort()
-  },[requested,retry,draft,factKey,allow])
+  },[requested,retry,retryTick,draft,factKey,allow])
   const issues=combineSpans(rows,lock,advice)
   const advisoryExtras=(advice?.risks??[]).filter(x=>!issues.some(i=>i.code===x.code)&&draft.includes(x.quote)&&!dismissedExtras[x.code])
   useEffect(()=>{
-    onStatusChange?.({pending,succeeded:Boolean(advice)&&!failed,failed,extraCount:advisoryExtras.length,model:usedModel,
-      traceId:traceDiag.traceId,failureKind:traceDiag.failureKind,elapsedMs:traceDiag.elapsedMs})
-  },[pending,advice,failed,advisoryExtras.length,usedModel,traceDiag,onStatusChange])
+    onStatusChange?.({
+      pending,succeeded:Boolean(advice)&&!failed,failed,extraCount:advisoryExtras.length,model:usedModel,
+      traceId:traceDiag.traceId,failureKind:traceDiag.failureKind,elapsedMs:traceDiag.elapsedMs,fromCache,
+      upstreamStatus:traceDiag.upstreamStatus,upstreamCode:traceDiag.upstreamCode,errorDetail:traceDiag.errorDetail,
+    })
+  },[pending,advice,failed,advisoryExtras.length,usedModel,traceDiag,fromCache,onStatusChange])
   useEffect(()=>()=>{onStatusChange?.({pending:false,succeeded:false,failed:false,extraCount:0,model:''})},[onStatusChange])
   const issue=issues.find(x=>x.code===selected)??issues[0]
   const start=issue?draft.indexOf(issue.quote):-1
@@ -78,12 +102,40 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate,
   })
   const sentenceCount=new Set(rows.map(r=>r.sentence)).size
   const pendingCount=rows.filter(r=>!r.decidedAt).length
+  const contradictionCount=rows.filter(r=>r.verdict==='矛盾').length
+  const needSourceCount=rows.filter(r=>r.verdict==='待核源').length
   const insufficientCount=rows.filter(r=>r.verdict==='证据不足'||r.verdict==='范围不明').length
+  const supportedCount=rows.filter(r=>r.verdict==='支持').length
+  const emptyStatusMessage=(()=>{
+    if(pending)return ''
+    if(contradictionCount>0||needSourceCount>0){
+      return `下方逐句核查已发现 ${contradictionCount} 处矛盾${needSourceCount?`、${needSourceCount} 处待核源`:''}${insufficientCount?`及 ${insufficientCount} 处证据不足/范围不明`:''}（待处理 ${pendingCount}），请对照原件与月报处理。`
+    }
+    if(insufficientCount>0){
+      return `下方逐句核查存在 ${insufficientCount} 处证据不足或范围不明片段（待处理 ${pendingCount}），请补充依据或收窄表述。`
+    }
+    if(advice&&!failed)return '云端已完成：未发现额外风险，逐句核查均为支持。'
+    if(failed)return '云端复核未完成（实时通道失败，未计入补充项），请结合下方本地规则与人工判断复查。'
+    return `逐句核查均为支持（共 ${supportedCount} 项，措辞外推风险 0 类），请结合人工裁决确认。`
+  })()
   return <section className="brief-insights" aria-label="语义审读">
     <header>
-      <h4>已核查 {sentenceCount} 句、{rows.length} 个待审片段 · 规则风险 {issues.length} 类 · 待裁决 {pendingCount} · 证据不足/范围不明 {insufficientCount}{advisoryExtras.length?` · AI 补充 ${advisoryExtras.length} 项`:''}</h4>
+      <h4>
+        已核查 {sentenceCount} 句、{rows.length} 个片段 · 判定：矛盾 {contradictionCount}
+        {needSourceCount?` · 待核源 ${needSourceCount}`:''}
+        {' · '}证据不足/范围不明 {insufficientCount}
+        {' · '}支持 {supportedCount}
+        {' · '}待裁决 {pendingCount}
+        {' · '}措辞风险 {issues.length} 类
+        {Boolean(advice)&&!failed?` · AI 补充（${fromCache?'缓存':'实时'}）${advisoryExtras.length} 项`:''}
+        {failed?' · AI 补充 0 项（云端未完成）':''}
+      </h4>
       <small role="status">{pending?'正在进行云端语义复核…':notice||(advice&&!advisoryExtras.length?'云端已完成：未发现额外风险':'本地规则已完成 · 如需云端补查请开启并确认发送')}</small>
-      {traceDiag.traceId&&<small className="brief-trace">追踪 {traceDiag.traceId}{traceDiag.elapsedMs!=null?` · ${traceDiag.elapsedMs} ms`:''}{traceDiag.workerMs!=null?`（代理 ${traceDiag.workerMs} ms / 上游 ${traceDiag.upstreamMs??0} ms）`:''}</small>}
+      {traceDiag.traceId&&<small className="brief-trace">
+        {usedModel?`模型 ${usedModel} · `:''}{fromCache?'会话缓存':'实时调用'} · 追踪 {traceDiag.traceId}
+        {traceDiag.elapsedMs!=null?` · ${traceDiag.elapsedMs} ms`:''}
+        {traceDiag.workerMs!=null?`（代理 ${traceDiag.workerMs} ms / 上游 ${traceDiag.upstreamMs??0} ms）`:''}
+      </small>}
       {allow&&!pending&&failed&&retry<1&&<button type="button" onClick={()=>setRetry(n=>n+1)}>重试 AI 复核</button>}
     </header>
     {advisoryExtras.map(extra=><div key={extra.code} className="claim-ai-supplement" role="region" aria-label="AI 补充候选">
@@ -112,7 +164,7 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate,
           查看 {target.cell} · {lock.snapshot.frames[target.frame].start.slice(0,7)} <ArrowUpRight size={15}/>
         </button>}
       </div>
-    </div>:!pending&&!advisoryExtras.length&&<p>{advice?'云端已完成：未发现额外风险，规则判定保持不变。':failed?'云端复核未完成（已回退），请结合下方本地规则与人工判断复查。':'尚未定位到明确的风险片段，请结合下方逐句结果复核。'}</p>}
+    </div>:!pending&&!advisoryExtras.length&&<p>{emptyStatusMessage}</p>}
     <details open={issues.length>0||undefined}><summary>按本批事实改写 · 供人工复核</summary>
       <p>{next}</p>
       <div className="brief-tools">

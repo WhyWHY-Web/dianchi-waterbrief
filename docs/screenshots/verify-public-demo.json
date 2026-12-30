@@ -1,5 +1,5 @@
 {
-  "gitCommit": "2cf00e8b58c79ae7e0b32ea8eb0ee319b2cc255b",
+  "gitCommit": "8034c0df19bbec0a4cb69bbef4b114e7b8ef51fb",
   "viewports": {
     "1440x900": {
       "h1Size": 48,
@@ -9,16 +9,15 @@
       "minFontText": "-0.0149",
       "lowContrastCount": 0,
       "lowContrastSample": [],
-      "cls": 0.0459,
+      "cls": 0.0443,
       "hasExampleProof": true,
       "hasFourReviewed": true,
       "hasVersionFooter": true,
       "hasSplitCounts": true,
       "hasForbidden": false,
       "primaryBtnHeight": 44,
-      "minNavHeight": 38.7,
+      "minNavHeight": 38,
       "chunkLineCounts": [
-        1,
         1,
         1,
         1
@@ -39,9 +38,8 @@
       "hasSplitCounts": true,
       "hasForbidden": false,
       "primaryBtnHeight": 44,
-      "minNavHeight": 38.7,
+      "minNavHeight": 38,
       "chunkLineCounts": [
-        1,
         1,
         1,
         1
@@ -55,7 +53,7 @@
       "minFontText": "-0.0149",
       "lowContrastCount": 0,
       "lowContrastSample": [],
-      "cls": 0.0072,
+      "cls": 0.007,
       "hasExampleProof": true,
       "hasFourReviewed": true,
       "hasVersionFooter": true,
@@ -64,7 +62,6 @@
       "primaryBtnHeight": 44,
       "minNavHeight": 44,
       "chunkLineCounts": [
-        1,
         1,
         1,
         1
@@ -78,7 +75,7 @@
       "minFontText": "-0.0149",
       "lowContrastCount": 0,
       "lowContrastSample": [],
-      "cls": 0.0071,
+      "cls": 0.0069,
       "hasExampleProof": true,
       "hasFourReviewed": true,
       "hasVersionFooter": true,
@@ -87,7 +84,6 @@
       "primaryBtnHeight": 44,
       "minNavHeight": 44,
       "chunkLineCounts": [
-        1,
         1,
         1,
         1

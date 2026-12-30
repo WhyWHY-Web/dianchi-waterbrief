@@ -11,7 +11,7 @@ import type {Context} from './recovery-data.ts'
 import type {ResultCell} from '../server/recovery-types.ts'
 import {exact,reviewVersion,services,validFinding,validRewrite,type EvidenceText,type Finding} from '../server/ai-evidence.ts'
 import {chineseNumber,normalizeCounts,outcomeText} from '../server/brief-facts.ts'
-import {priorEvidence} from './patrol/study.ts'
+import {priorEvidence} from './patrol/prior-evidence.ts'
 
 export const decisions=['待审','保留原句','接受建议','修改','驳回','要求补证'] as const
 export type Decision=typeof decisions[number]
@@ -662,34 +662,73 @@ const lakeReasons:Record<LakeRisk,[StructuredClaimType,string]>={
   cause:['causal','同期观测缺少独立对照，不能作单一工程归因。'],
 }
 type Fragment=ReturnType<typeof splitDraft>[number]
+type LakeSentenceContext={
+  cells:string[]
+  ym:string|null
+  period:number|null
+  frame:number
+}
 function isPureHandbookContextPrefix(clause:string){
   const t=clause.trim()
   return /^(?:生态环境部)?\d{4}年\d{1,2}月(?:月报(?:显示|称|载明|指出)?|公开月报)?$/.test(t)||
     /^(?:其中|此外|同时|另外|2026年\d{1,2}月(?:签发(?:预警)?时)?|2023年|按当前资料)$/.test(t)
 }
-function lakeClaim(cx:Context,part:Fragment,priorCells:string[],sentenceText='',partIdx=0,sentencePartsCount=1,handbookHit?:HandbookMatch|null):ClaimRow{
+function isPureLakeContextPrefix(clause:string,sentencePartsCount:number,partIdx:number){
+  if(sentencePartsCount<=1||partIdx>=sentencePartsCount-1)return false
+  const t=clause.normalize('NFKC').replace(/\s+/g,'')
+  if(!t)return false
+  if(/(?:优|良|污染|达标|水华|蓝藻|绿斑|消退|消失|反弹|缺测|达线|首达|有效|成效|见效|显效|归因|归功|改善|好转|恢复|根治|FAI|NDVI|MNDWI|=)/i.test(t))return false
+  const stripped=t
+    .replace(/^(?:其中|此外|同时|另外|截至|按|据|在|于)/,'')
+    .replace(/^(?:生态环境部)?(?:\d{4}[-年./]\d{1,2}月?|\d{4}年)(?:月报(?:显示|称|载明|指出)?|公开月报)?/,'')
+    .replace(/^第\d+期/,'')
+    .replace(/^(?:R\d{1,2}C\d{1,2}(?:、R\d{1,2}C\d{1,2})*)/i,'')
+    .replace(/^(?:滇池|草海|外海北岸|外海|全湖)/,'')
+    .replace(/^(?:的|中|内|里)/,'')
+  return stripped===''
+}
+function extractLakeCellCodes(raw:string){
+  const spaced=raw.normalize('NFKC').replace(/(R\d{2}C\d{2})(?=(?:19|20)\d{2}[-年./])/gi,'$1 ')
+  return [...new Set(spaced.toUpperCase().match(/R\d+C\d+/g)??[])]
+}
+function stripLakeNumericPrefixes(input:string){
+  let body=input.replace(/(R\d{2}C\d{2})(?=(?:19|20)\d{2}[-年./])/gi,'$1 ')
+  for(let i=0;i<8;i++){
+    const next=body
+      .replace(/^(?:的|于|在|中|内|里|其)\s*/,'')
+      .replace(/^R\d{1,2}C\d{1,2}(?:、R\d{1,2}C\d{1,2})*\s*/i,'')
+      .replace(/^\d{4}\s*[-年./]\s*\d{1,2}\s*月?\s*/,'')
+      .replace(/^第\s*\d+\s*期\s*/,'')
+      .replace(/^[（(][^）)]*[）)]\s*/,'')
+      .replace(/^(?:滇池|草海|外海北岸|外海|全湖)\s*/,'')
+    if(next===body)break
+    body=next
+  }
+  return body.replace(/\s+/g,'')
+}
+function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sentenceText='',partIdx=0,sentencePartsCount=1,handbookHit?:HandbookMatch|null):ClaimRow{
   const {info,visible}=cx,{frames,spec,totals}=info
   const raw=part.text.trim()
-  const s=normalizeNaturalCounts(raw.normalize('NFKC'))
-  const explicit=[...new Set(s.toUpperCase().match(/R\d+C\d+/g)??[])]
-  const codes=explicit.length?explicit:/^(?:其|且|随后|第|首达|再次|此后|再未|未再|再也没|再也没有|不再|缺测|反弹)/.test(s)?priorCells:[]
+  const rawNfkc=raw.normalize('NFKC')
+  const s=normalizeNaturalCounts(rawNfkc)
+  const explicit=extractLakeCellCodes(rawNfkc)
+  const hasScopeOverride=/\d+(?:个)?(?:网格|格网|格|处)|全(?:湖|滇池|流域)|整个(?:湖区|滇池)|草海|外海|岸带|湿地|河口|所有|各/.test(s.replace(/第\d+期|\d{4}[-年./]\d{1,2}月?/g,''))
+  const codes=explicit.length?explicit:(!hasScopeOverride&&sentenceCtx.cells.length?sentenceCtx.cells:[])
   const cells=codes.length?visible.filter(c=>codes.includes(c.id)):visible
-  const ymList=Array.from(s.matchAll(/(\d{4})\s*[-年./]\s*(\d{1,2})\s*月?/g),m=>m[1]+'-'+m[2].padStart(2,'0'))
+  const explicitYm=Array.from(rawNfkc.matchAll(/(\d{4})\s*[-年./]\s*(\d{1,2})\s*月?/g),m=>m[1]+'-'+m[2].padStart(2,'0'))
   const stepMatches=Array.from(s.matchAll(/第(\d+)期/g),m=>Number(m[1]))
   let period=stepMatches.length===1?stepMatches[0]:null
   let frame=period===null?-1:frames.findIndex((_,i)=>lakeStep(info,i)===period)
-  if(period===null&&ymList.length===1&&!codes.length&&!/(?:起|至|到)/.test(s)){
+  const ymList=explicitYm.length?explicitYm:(period===null&&!/(?:起|至|到|全期|132\s*期)/.test(s)&&sentenceCtx.ym?[sentenceCtx.ym]:[])
+  if(period===null&&ymList.length===1&&!/(?:起|至|到)/.test(s)){
     const ymIdx=frames.findIndex(f=>f.start.slice(0,7)===ymList[0])
     if(ymIdx>=0){
       frame=ymIdx
       period=lakeStep(info,ymIdx)
     }
-  }else if(period===null&&ymList.length===1&&codes.length){
-    const ymIdx=frames.findIndex(f=>f.start.slice(0,7)===ymList[0])
-    if(ymIdx>=0){
-      frame=ymIdx
-      period=lakeStep(info,ymIdx)
-    }
+  }else if(period===null&&stepMatches.length===0&&sentenceCtx.period!==null&&sentenceCtx.frame>=0&&!/(?:起|至|到|全期|132\s*期)/.test(s)){
+    period=sentenceCtx.period
+    frame=sentenceCtx.frame
   }
   const quantity=s.match(/(\d+)(?:个)?(?:网格|格网|格|处)/)?.[1]
   const count=quantity===undefined?null:Number(quantity)
@@ -736,6 +775,10 @@ function lakeClaim(cx:Context,part:Fragment,priorCells:string[],sentenceText='',
     const citeSummary=hb.citations.map(c=>`${c.code}（${c.label} · ${c.pageRef}）`).join('；')
     const reasonText=`${hb.issue}${citeSummary?' 出处：'+citeSummary:''}`
     return row(claimType,hb.verdict,reasonText,isPrimary?hb.suggestion:'',cells,fallbackFrame,hb)
+  }
+  if(isPureLakeContextPrefix(raw,sentencePartsCount,partIdx)){
+    const prefixFrame=frame>=0?[frame]:[frames.length-1]
+    return row('boundary_caution','支持','',raw,cells,prefixFrame)
   }
   if(caution)return row('boundary_caution','支持','',raw)
   // Official MEE monthly water quality report check (e.g. 2025年10月滇池全湖水质优).
@@ -827,18 +870,20 @@ function lakeClaim(cx:Context,part:Fragment,priorCells:string[],sentenceText='',
     if(indices.includes(-1)||indices.length!==new Set(indices).size)return unknown('期次重复或超出窗口。')
     return indices.every(i=>cells[0].level[i]===null)?row('gap','支持','',raw,cells,indices):row('gap','矛盾','所列期次包含有效读数。')
   }
-  body=body.replace(/^R\d+C\d+(?:、R\d+C\d+)*(?:的|于|在)?/i,'').replace(/^(?:\d{4}[-年./]\d{1,2}月?)(?:的|于|在)?/,'').replace(/^第\d+期(?:的|于|在)?/,'')
-  const reading=body.match(/^(FAI|NDVI|MNDWI)(?:读数|原值)?(?:为|是|=)?([−+-]?\d+(?:\.\d+)?)(?:[（(][^）)]*[）)])?$/i)
+  const numBody=stripLakeNumericPrefixes(rawNfkc)
+  const reading=numBody.match(/^(FAI|NDVI|MNDWI)(?:读数|原值|值)?(?:为|是|=)?([−+-]?\d+(?:\.\d+)?)(?:[（(][^）)]*[）)])?$/i)
   if(reading&&frame>=0&&codes.length===1){
     const v=cells[0].level[frame]
     const ymText=frames[frame].start.slice(0,7)
-    if(v===null)return row('gap','矛盾',`${codes[0]} 第 ${period} 期（${ymText}）缺测，不能写成数字。`,`${codes[0]} 第 ${period} 期缺测。`)
+    const metric=reading[1].toUpperCase()
+    if(v===null)return row('gap','矛盾',`${codes[0]} 第 ${period} 期（${ymText}）为缺测，不能写成数字（原值：缺测）。`,`${codes[0]} 第 ${period} 期（${ymText}）缺测。`,cells,[frame])
     const cmp=compareNumericReading(v,reading[2])
-    if(cmp.kind==='exact')return row('other','支持','',raw)
-    if(cmp.kind==='rounded')return row('other','支持','',`${codes[0]} 第 ${period} 期 ${reading[1].toUpperCase()} 原值为 ${cmp.actualStr}（按 ${cmp.decimals} 位小数舍入与 ${reading[2]} 一致）。`)
-    if(cmp.kind==='over_precision')return row('other','矛盾',`超出精度或数值不符：${codes[0]} 第 ${period} 期（${ymText}）原值为 ${cmp.actualStr}。`,'')
-    return row('other','矛盾',`数值不符：${codes[0]} 第 ${period} 期（${ymText}）原值为 ${cmp.actualStr}，与“${reading[2]}”矛盾。`,'')
+    if(cmp.kind==='exact')return row('other','支持','',raw,cells,[frame])
+    if(cmp.kind==='rounded')return row('other','支持','',`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}（按 ${cmp.decimals} 位小数舍入与 ${reading[2]} 一致）。`,cells,[frame])
+    if(cmp.kind==='over_precision')return row('other','矛盾',`超出精度或数值不符：${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}，与“${reading[2]}”矛盾。`,`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}。`,cells,[frame])
+    return row('other','矛盾',`数值不符：已核对 ${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}，与“${reading[2]}”矛盾。`,`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}。`,cells,[frame])
   }
+  body=stripLakeNumericPrefixes(body)
   if(frame>=0&&!codes.length&&/^(?:本批)?(?:全湖|全部|\d+格)?(?:均|全部)?(?:无入选影像|缺测)$/.test(body)){
     return compare('gap',cells.filter(c=>c.level[frame]===null),'缺测')
   }
@@ -882,7 +927,7 @@ export function checkClaims(cx:Context,draft:string,meta:ClaimAnalysis=rulesOnly
   if(claimInputError(draft))return []
   const parts=splitDraft(draft)
   if(isDianchiRun(cx.info)){
-    const previous=new Map<number,string[]>()
+    const contexts=new Map<number,LakeSentenceContext>()
     const bySentence=new Map<number,Fragment[]>()
     for(const part of parts){
       const arr=bySentence.get(part.sentence)??[]
@@ -894,8 +939,21 @@ export function checkClaims(cx:Context,draft:string,meta:ClaimAnalysis=rulesOnly
       const fullSentence=draft.slice(list[0].start,list.at(-1)!.end)
       const partIdx=list.indexOf(part)
       const hb=matchHandbookSentence(fullSentence)
-      const row=lakeClaim(cx,part,previous.get(part.sentence)??[],fullSentence,partIdx,list.length,hb)
-      if(row.understanding.cells.length)previous.set(part.sentence,row.understanding.cells)
+      const ctx=contexts.get(part.sentence)??{cells:[],ym:null,period:null,frame:-1}
+      const row=lakeClaim(cx,part,ctx,fullSentence,partIdx,list.length,hb)
+      const explicitCells=extractLakeCellCodes(part.text)
+      const explicitYms=Array.from(part.text.normalize('NFKC').matchAll(/(\d{4})\s*[-年./]\s*(\d{1,2})\s*月?/g),m=>m[1]+'-'+m[2].padStart(2,'0'))
+      const explicitSteps=Array.from(normalizeNaturalCounts(part.text.normalize('NFKC')).matchAll(/第(\d+)期/g),m=>Number(m[1]))
+      const isPrefix=isPureLakeContextPrefix(part.text,list.length,partIdx)
+      const nextYm=explicitYms.length===1?explicitYms[0]:ctx.ym
+      const nextPeriod=isPrefix&&explicitSteps.length===1?explicitSteps[0]:(explicitYms.length===1?lakeStep(cx.info,cx.info.frames.findIndex(f=>f.start.slice(0,7)===explicitYms[0])):ctx.period)
+      const nextFrame=isPrefix&&explicitSteps.length===1?cx.info.frames.findIndex((_,i)=>lakeStep(cx.info,i)===explicitSteps[0]):(explicitYms.length===1?cx.info.frames.findIndex(f=>f.start.slice(0,7)===explicitYms[0]):ctx.frame)
+      contexts.set(part.sentence,{
+        cells:explicitCells.length?explicitCells:ctx.cells,
+        ym:nextYm,
+        period:nextPeriod,
+        frame:nextFrame,
+      })
       return row
     })
   }
@@ -1106,4 +1164,77 @@ export function canIssue(cx:Context,state:ClaimState,historical=false){
     const revised=checkClaims(cx,text,rulesOnly,state.promptVersion)
     return revised.length>0&&revised.every(part=>part.verdict==='支持')
   })
+}
+
+export type SafeDraftBlocker={sentence:number;text:string;verdict:Verdict;reason:string}
+export type SafeDraftResult={ready:boolean;text:string;blockers:SafeDraftBlocker[]}
+
+// P0-3 strict gate: never retain unverified/contradicted assertions in the copyable draft.
+export function buildSafeRevisedDraft(cx:Context,rows:ClaimRow[]):SafeDraftResult{
+  if(!rows.length)return {ready:false,text:'',blockers:[]}
+  const blockers:SafeDraftBlocker[]=[]
+  const seenAi=new Set<number>()
+  const bySentence=new Map<number,string[]>()
+  const order:number[]=[]
+  const seenParts=new Set<string>()
+  for(const [idx,r] of rows.entries()){
+    if(r.decision==='驳回')continue
+    if(r.decision==='要求补证'){
+      blockers.push({sentence:r.sentence,text:r.text,verdict:r.verdict,reason:r.reason||'已标记要求补证，尚缺有效依据'})
+      continue
+    }
+    const pushPart=(text:string)=>{
+      const cleaned=text.trim().replace(/[，,；;。！？.!?]+$/,'')
+      if(!cleaned||seenParts.has(r.sentence+'\0'+cleaned))return
+      seenParts.add(r.sentence+'\0'+cleaned)
+      if(!bySentence.has(r.sentence)){bySentence.set(r.sentence,[]);order.push(r.sentence)}
+      bySentence.get(r.sentence)!.push(cleaned)
+    }
+    if(r.decision==='保留原句'){
+      if(r.verdict==='支持')pushPart(r.text)
+      else blockers.push({sentence:r.sentence,text:r.text,verdict:r.verdict,reason:'原句判定为'+r.verdict+'，不能作为安全修订稿保留'})
+      continue
+    }
+    if(r.decision==='修改'){
+      const rep=r.replacement.trim()
+      const checked=rep?checkClaims(cx,rep,rulesOnly):[]
+      if(rep&&checked.length>0&&checked.every(p=>p.verdict==='支持'))pushPart(rep)
+      else blockers.push({sentence:r.sentence,text:r.text,verdict:r.verdict,reason:'人工修订句仍存在风险或未通过规则复核'})
+      continue
+    }
+    if(r.decision==='接受建议'){
+      if(r.ai?.accepted&&r.finding?.rewrite){
+        if(seenAi.has(r.sentence))continue
+        seenAi.add(r.sentence)
+        const cand=r.finding.rewrite.trim()
+        const checked=cand?checkClaims(cx,cand,rulesOnly):[]
+        if(cand&&checked.length>0&&checked.every(p=>p.verdict==='支持'))pushPart(cand)
+        else blockers.push({sentence:r.sentence,text:r.text,verdict:r.verdict,reason:'所采纳建议仍需人工改写核对'})
+        continue
+      }
+      const cand=r.suggestion.trim()
+      const checked=cand?checkClaims(cx,cand,rulesOnly):[]
+      if(cand&&checked.length>0&&checked.every(p=>p.verdict==='支持'))pushPart(cand)
+      else blockers.push({sentence:r.sentence,text:r.text,verdict:r.verdict,reason:'缺少可通过复核的规则改写建议，请人工改写'})
+      continue
+    }
+    // Undecided ('待审'): only allow rows whose verdict is already '支持'.
+    if(r.verdict==='支持'){
+      pushPart(r.text)
+    }else{
+      void idx
+      blockers.push({
+        sentence:r.sentence,
+        text:r.text,
+        verdict:r.verdict,
+        reason:r.gaps[0]||('判定为'+r.verdict+'，未经人工采纳改写或驳回前不得进入安全修订稿'),
+      })
+    }
+  }
+  const normalized=order.map(s=>bySentence.get(s)!.join('，')+'。')
+  return {
+    ready:blockers.length===0&&normalized.length>0,
+    text:blockers.length===0?[...new Set(normalized)].join(''):'',
+    blockers,
+  }
 }
