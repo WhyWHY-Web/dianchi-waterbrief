@@ -123,6 +123,16 @@ try {
       await page.getByLabel('格网编号').waitFor()
       await page.waitForTimeout(450)
 
+      if (width === 1440) {
+        const frameSelect = page.getByLabel('观测月份')
+        await frameSelect.selectOption('0')
+        await page.waitForTimeout(150)
+        const janText = await page.locator('.dc-grid').innerText()
+        assert.ok(janText.includes('281 格缺测（无入选影像 281）'), `2015-01 应明确显示无入选影像 281，实际: ${janText.slice(0, 220)}`)
+        await frameSelect.selectOption('131')
+        await page.waitForTimeout(100)
+      }
+
       const metrics = await page.evaluate(forbiddenPattern => {
         function parseRgb(str) {
           const m = str && str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/)
@@ -141,14 +151,32 @@ try {
           const l2 = luminance(bg)
           return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
         }
+        function alphaBlend(fg, bg) {
+          if (!fg) return bg
+          const a = fg.a ?? 1
+          if (a >= 0.99) return fg
+          return {
+            r: Math.round(fg.r * a + bg.r * (1 - a)),
+            g: Math.round(fg.g * a + bg.g * (1 - a)),
+            b: Math.round(fg.b * a + bg.b * (1 - a)),
+            a: 1,
+          }
+        }
         function effectiveBg(el) {
+          const layers = []
           let cur = el
           while (cur) {
             const c = parseRgb(getComputedStyle(cur).backgroundColor)
-            if (c && c.a > 0.85) return c
+            if (c && c.a > 0) layers.push(c)
             cur = cur.parentElement
           }
-          return { r: 10, g: 18, b: 23, a: 1 }
+          let out = document.documentElement.dataset.theme === 'light'
+            ? { r: 243, g: 247, b: 246, a: 1 }
+            : { r: 8, g: 16, b: 21, a: 1 }
+          for (let i = layers.length - 1; i >= 0; i--) {
+            out = alphaBlend(layers[i], out)
+          }
+          return out
         }
 
         const h1 = document.querySelector('#hero-title')
@@ -223,7 +251,7 @@ try {
       assert.equal(metrics.hasForbidden, false, `${width}×${height} Tab 0 含禁用自曝文案`)
       assert.equal(metrics.hasExampleProof, true, `${width}×${height} 缺少示例 · 已核查标识`)
       assert.equal(metrics.hasSplitCounts, true, `${width}×${height} 缺少 20,299 与第 1 句 401 条清晰标注`)
-      assert.ok(metrics.h1Size >= (width >= 1000 ? 48 : 26), `H1 字号 ${metrics.h1Size} 不达标`)
+      assert.ok(metrics.h1Size >= (width >= 1000 ? 48 : 24), `H1 字号 ${metrics.h1Size} 不达标`)
       assert.ok(metrics.minFont >= 12, `Tab 0 最小可见字号 ${metrics.minFont} (${metrics.minFontText}) < 12px`)
       assert.equal(metrics.lowContrastCount, 0, `存在低对比度文本: ${JSON.stringify(metrics.lowContrastSample)}`)
       assert.ok(metrics.cls < 0.05, `CLS ${metrics.cls} >= 0.05`)
@@ -258,10 +286,19 @@ try {
             return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
           }
           function cr(a, b) { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05) }
+          function blend(fg, bg) {
+            if (!fg) return bg
+            const a = fg.a ?? 1
+            if (a >= 0.99) return fg
+            return { r: Math.round(fg.r * a + bg.r * (1 - a)), g: Math.round(fg.g * a + bg.g * (1 - a)), b: Math.round(fg.b * a + bg.b * (1 - a)), a: 1 }
+          }
           function bgOf(el) {
+            const layers = []
             let cur = el
-            while (cur) { const c = parseRgb(getComputedStyle(cur).backgroundColor); if (c && c.a > 0.85) return c; cur = cur.parentElement }
-            return { r: 243, g: 247, b: 246, a: 1 }
+            while (cur) { const c = parseRgb(getComputedStyle(cur).backgroundColor); if (c && c.a > 0) layers.push(c); cur = cur.parentElement }
+            let out = { r: 243, g: 247, b: 246, a: 1 }
+            for (let i = layers.length - 1; i >= 0; i--) out = blend(layers[i], out)
+            return out
           }
           const low = []
           const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
@@ -289,10 +326,10 @@ try {
         await page.waitForTimeout(150)
 
         // Test CTA focus jump + scrolled workspace screenshot
-        await page.locator('.dc-hero-primary').click()
+        await page.locator('.dc-hero-secondary').click()
         await page.waitForTimeout(300)
         const activeId = await page.evaluate(() => document.activeElement?.id || '')
-        assert.equal(activeId, 'claim-review-title', '点击查看示例核查后焦点应移至简报核查标题')
+        assert.equal(activeId, 'claim-review-title', '点击查看示例后焦点应移至简报核查标题')
         await page.screenshot({ path: join(shotDir, 'tab0-workspace-1440x900.png') })
 
         // Verify Sentence 2 pagination (<=40 buttons out of 19,096) & search filter, plus copy/jump buttons
@@ -365,6 +402,11 @@ try {
         await page.goto(origin + '/?pane=years')
         await page.waitForFunction(() => document.querySelectorAll('.dc-trends > section.dc-paper svg').length === 4)
         await page.waitForFunction(() => document.querySelector('.dc-obs-canvas')?.getAttribute('data-map-ready') === 'true')
+        await page.getByRole('button', { name: '看 2024 vs 2025 样本反转' }).click()
+        await page.waitForTimeout(150)
+        const compareText = await page.locator('.dc-compare-card').innerText()
+        assert.ok(compareText.includes('结论对样本范围敏感'), '2024 vs 2025 应提示方向对样本范围敏感')
+        assert.ok(compareText.includes('139 / 2,369') && compareText.includes('106 / 2,104'), '双口径对比表应展示真实样本分母')
         // Verify 132-month 3D time scrubber changes active month cleanly
         const beforeMonth = await page.locator('.dc-obs-timebar strong').innerText()
         await page.getByRole('button', { name: '三维上一期' }).click()
@@ -453,13 +495,20 @@ try {
         await aiPage.getByRole('button', { name: '逐句核查' }).click()
         await aiPage.waitForTimeout(200)
         const ruleCountBeforeAi = await aiPage.locator('.claim-parts button').count()
+        let aiRequestCount = 0
+        aiPage.on('request', r => { if (r.url().startsWith('https://ai.hicedu.cn/')) aiRequestCount++ })
         await aiPage.getByRole('button', { name: /AI 语义复核/ }).click()
+        await aiPage.locator('.claim-send-confirm').waitFor()
+        assert.equal(aiRequestCount, 0, '未点击确认发送前不得发出任何 AI 请求')
+        await aiPage.getByRole('button', { name: '确认发送到云端复核' }).click()
         await aiPage.waitForFunction(() => document.querySelector('#claim-review-panel')?.innerText.includes('AI 补充 · 规则未覆盖'))
+        assert.ok(aiRequestCount >= 1, '确认发送后应向受控代理发起请求')
         const afterAiText = await aiPage.locator('#claim-review-panel').innerText()
         const ruleCountAfterAi = await aiPage.locator('.claim-parts button').count()
         assert.equal(ruleCountAfterAi, ruleCountBeforeAi, 'AI 补充不得篡改本地规则判定条数')
         assert.ok(afterAiText.includes('已核对 1/1 句'), `AI 成功后应显示已核对 1/1 句，实际: ${afterAiText.slice(0, 200)}`)
-        assert.ok(afterAiText.includes('人工裁决 0/2 句'), '未裁决分句应标为 人工裁决 0/2 句')
+        assert.ok(afterAiText.includes('人工裁决 0/2 片段'), '未裁决分句应标为 人工裁决 0/2 片段')
+        assert.ok(afterAiText.includes('已核查 1 句、2 个待审片段'), '语义审读应区分句数与待审片段数')
         assert.equal(afterAiText.includes('AI 通道暂不可用'), false, 'AI 成功后不得同时显示通道不可用')
         assert.equal(afterAiText.includes('已核对 0/2 句'), false, 'AI 成功后不得显示 0/2 句')
         assert.equal(await aiPage.getByRole('button', { name: '重试 AI 复核' }).count(), 0, 'AI 成功后不得显示重试 AI 复核按钮')
@@ -474,22 +523,31 @@ try {
         expectMock502 = true
         await aiPage.getByRole('button', { name: '四处越界 · 构造简报' }).click()
         await aiPage.getByRole('button', { name: '逐句核查' }).click()
+        await aiPage.getByRole('button', { name: /AI 语义复核/ }).click()
+        await aiPage.getByRole('button', { name: '确认发送到云端复核' }).click()
         await aiPage.waitForFunction(() =>
-          document.querySelector('#claim-review-panel')?.innerText.includes('AI 通道暂不可用，本地规则已完成')
+          document.querySelector('#claim-review-panel')?.innerText.includes('云端未完成')
         )
         const after502Text = await aiPage.locator('#claim-review-panel').innerText()
-        report.ai502FriendlyVerified = after502Text.includes('AI 通道暂不可用，本地规则已完成')
+        report.ai502FriendlyVerified = after502Text.includes('云端未完成') && after502Text.includes('本地规则已完成')
         assert.equal(after502Text.includes('输出未通过证据校验'), false)
         expectMock502 = false
 
-        // Long brief >600 chars auto-split verification + check Segment 2
+        // Long brief >600 chars auto-split + edit-preservation verification (Report p.10 path)
         await aiPage.getByRole('button', { name: '从空白开始' }).click()
-        const longSample = '草海水华暂时消退说明滇池水质已稳定达标。'.repeat(22) + '云遮缺测说明没有水华。'.repeat(22)
-        await aiPage.locator('textarea[aria-label="待审原文"]').evaluate((el, txt) => {
+        const longSample = '云遮缺测不能认定为无水华。'.repeat(50)
+        const draftBox = aiPage.locator('textarea[aria-label="待审原文"]')
+        await draftBox.evaluate((el, txt) => {
           const dt = new DataTransfer()
           dt.setData('text/plain', txt)
           el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
         }, longSample)
+        const seg1Before = await draftBox.inputValue()
+        const seg1Edited = seg1Before.replace('云遮缺测不能认定为无水华。', '本句已经修订。')
+        await draftBox.fill(seg1Edited)
+        await aiPage.getByRole('button', { name: '第 2 段' }).click()
+        await aiPage.getByRole('button', { name: '第 1 段' }).click()
+        assert.equal(await draftBox.inputValue(), seg1Edited, '切段往返后第 1 段已改文本不得丢失')
         await aiPage.getByRole('button', { name: '第 2 段' }).click()
         await aiPage.getByRole('button', { name: '逐句核查' }).click()
         await aiPage.locator('.claim-parts button').first().waitFor()
@@ -497,7 +555,7 @@ try {
 
         // "Stranger random-click" chaos regression
         await aiPage.getByRole('button', { name: '从空白开始' }).click()
-        await aiPage.locator('.dc-hero-primary').click()
+        await aiPage.locator('.dc-hero-secondary').click()
         await aiPage.getByLabel('证据助手').click()
         await aiPage.getByLabel('关闭助手').click()
         for (const tabLabel of ['三维滇池与历年演变', '遥感解译与实地核查', '成果交接与质量审计', '河湖生态会审']) {

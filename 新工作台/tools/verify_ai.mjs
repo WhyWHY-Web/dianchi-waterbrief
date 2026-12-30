@@ -64,8 +64,8 @@ for(const text of ['0.01305','-0.013','-0.013050','R16C10','2021-01','[E1]5 格'
   assert.ok(!validAnswer({parts:[{id:'E2',text}]},assistant.evidence),text)
 }
 assert.ok(!validAnswer({parts:[{id:'E3',text:'无'}]},assistant.evidence))
-assert.equal(timeoutMs,12000)
-assert.equal(workerTimeoutMs,11500)
+assert.equal(timeoutMs,20000)
+assert.equal(workerTimeoutMs,19000)
 const blocked=await invoke(cases[0],origin+'.invalid')
 assert.equal(blocked.status,403)
 assert.ok(!blocked.headers.has('Access-Control-Allow-Origin'))
@@ -340,7 +340,7 @@ assert.equal(validateAndProcessRewrite('8 格完全恢复','8 格首次达线。
 assert.equal(validateAndProcessRewrite(demoDraft,'5 格首次达线。4 格缺测未定。',demoEv).accepted,false)
 assert.equal(validateAndProcessRewrite('R16C11 首次达线后完全恢复', '5 格首次达线。', cases[2].evidence).accepted,false)
 assert.equal(validateAndProcessRewrite('4 格缺测未定', '4 格已经完全恢复。', demoEv).accepted,false)
-assert.equal(reviewTimeoutMs,12000)
+assert.equal(reviewTimeoutMs,20000)
 
 const storeMap=new Map()
 globalThis.sessionStorage={

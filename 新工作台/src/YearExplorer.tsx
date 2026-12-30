@@ -296,6 +296,7 @@ export default function YearExplorer(props:Props){
 
 import {useLake} from './Meeting'
 import {ForecastPane} from './ForecastPane'
+import {annualLakeStats,compareLakeYears,compareShoreNdvi,leaveOneMonthOut} from './lake-comparison'
 const Basin=lazy(()=>import('./TerrainMap').then(m=>({default:m.LakeTerrain})))
 const LakeCharts=lazy(()=>import('./LakeCharts'))
 const rivers=[['panlongjiang','盘龙江'],['dounan','斗南湿地'],['laoyuhe','捞鱼河'],['baoxianghe','宝象河'],['chuanfanghe','船房河'],['xinyunlianghe','新运粮河']]
@@ -303,10 +304,7 @@ const dates=Array.from({length:11},(_,i)=>2015+i)
 type Monthly={month:string;sectionId:string;TP:number|null;sourceUrl?:string;waterClass?:string}
 type LakeReport={month:string;publishedAt:string;sourceUrl:string;conditions:Record<string,string>;trophic:string}
 type Era5Year={year:number;precipitationMm:number|null;tempMeanC:number|null;validPrecipDays?:number;totalDays?:number}
-function mean(values:(number|null|undefined)[]){
-  const valid=values.filter((v):v is number=>typeof v==='number'&&Number.isFinite(v))
-  return valid.length?valid.reduce((sum,x)=>sum+x,0)/valid.length:null
-}
+type ComparisonScope='both'|'paired'|'all'
 export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,theme='dark'}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void;onBack?:()=>void;onInspectCell?:(cellId:string,frameIndex:number)=>void;theme?:'dark'|'light'}){
   const shore=useLake('shore')
   const water=useRecovery<{records?:Monthly[];lakeReports?:LakeReport[]}>('/api/water-quality')
@@ -314,6 +312,8 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,the
   const rain=useRecovery<{snapshot?:{stations:{name:string;recent:{date:string;element:string;value:number}[]}[]}}>('/api/live/observations')
   const [year,setYear]=useState(years.year)
   const [base,setBase]=useState(years.base)
+  const [compareScope,setCompareScope]=useState<ComparisonScope>('both')
+  const [copiedScope,setCopiedScope]=useState(false)
   useEffect(()=>{setYear(years.year);setBase(years.base)},[years])
   const series=water.value?.records??[]
   const lakeReports=water.value?.lakeReports??[]
@@ -321,13 +321,6 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,the
   const records=series.filter(r=>r.sectionId===station)
   const bank=shore.rows?.filter(c=>c.sector===station)??[]
   const calendar=shore.info?.frames.map(p=>p.start.slice(0,7))??[]
-  const pair=(a:number,b:number)=>bank.flatMap(c=>calendar.flatMap((date,i)=>{
-    if(+date.slice(0,4)!==a)return []
-    const j=calendar.indexOf(b+date.slice(4))
-    const left=c.ndvi?.[i],right=c.ndvi?.[j]
-    return left!=null&&right!=null?[[left,right]]:[]
-  }))
-  const common=pair(base,year)
   const stationRain=rain.value?.snapshot?.stations.find(s=>/昆明|KUNMING/i.test(s.name))?.recent??[]
   const lakeFrames=lake.info?.frames??[]
   const lakeRows=lake.rows??[]
@@ -341,27 +334,10 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,the
       return idx??Math.max(0,lakeFrames.length-1)
     })
   },[year,lakeFrames])
-  const faiAnnual=dates.map(y=>{
-    const indices=lakeFrames.flatMap((f,i)=>f.start.startsWith(String(y))?[i]:[])
-    let validCount=0,highCount=0
-    for(const c of lakeRows){
-      for(const i of indices){
-        const v=c.level[i]
-        if(v!=null){
-          validCount++
-          if(c.high!=null&&v>=c.high)highCount++
-        }
-      }
-    }
-    const slots=lakeRows.length*indices.length
-    return {
-      year:y,
-      value:validCount?(highCount/validCount)*100:null,
-      coverage:slots?(validCount/slots)*100:null,
-      highCount,
-      validCount,
-    }
-  })
+  const faiAnnual=useMemo(()=>annualLakeStats(lakeRows,lakeFrames,dates),[lakeRows,lakeFrames])
+  const lakeComparison=useMemo(()=>compareLakeYears(lakeRows,lakeFrames,base,year),[lakeRows,lakeFrames,base,year])
+  const monthlySensitivity=useMemo(()=>leaveOneMonthOut(lakeRows,lakeFrames,base,year),[lakeRows,lakeFrames,base,year])
+  const shoreSummary=useMemo(()=>compareShoreNdvi(bank,calendar,base,year,dates),[bank,calendar,base,year])
   const ghcnRain=dates.map(y=>{
     const obs=stationRain.filter(r=>r.element==='PRCP'&&r.date.startsWith(String(y)))
     return new Set(obs.map(r=>r.date)).size===(y%4===0?366:365)&&obs.every(r=>Number.isFinite(r.value))?obs.reduce((s,r)=>s+r.value,0):null
@@ -371,12 +347,12 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,the
     const row=era5Years.find(r=>r.year===y)
     return {year:y,value:row?.precipitationMm??null,temp:row?.tempMeanC??null,ghcn:ghcnRain[y-2015]}
   })
-  const ndviAnnual=dates.map(y=>({
-    year:y,
-    value:mean(bank.flatMap(c=>calendar.map((d,i)=>d.startsWith(String(y))?c.ndvi?.[i]:null))),
-  }))
+  const ndviAnnual=shoreSummary.annual.map(a=>({year:a.year,value:a.mean,validCount:a.validCount,validMonths:a.validMonths}))
   const activeIdx=monthIdx??Math.max(0,lakeFrames.length-1)
   const frameLabel=frameLabels[activeIdx]??`${year}-12`
+  const fmtRate=(r:number|null)=>r!=null?`${r.toFixed(2)}%`:'缺测'
+  const fmtDiff=(d:number|null)=>d!=null?`${d>0?'上升':'下降'} ${Math.abs(d).toFixed(2)} 个百分点`:'不可比'
+  const dualSummaryText=`${base} vs ${year} 年 FAI ≥ P80 占比：全样本 ${lakeComparison.allValid.base.highCount}/${lakeComparison.allValid.base.validCount} (${fmtRate(lakeComparison.allValid.base.rate)}) → ${lakeComparison.allValid.target.highCount}/${lakeComparison.allValid.target.validCount} (${fmtRate(lakeComparison.allValid.target.rate)})，${fmtDiff(lakeComparison.allValid.diffPp)}；同格同月共同样本 ${lakeComparison.paired.baseHigh}/${lakeComparison.paired.commonCount} (${fmtRate(lakeComparison.paired.baseRate)}) → ${lakeComparison.paired.targetHigh}/${lakeComparison.paired.commonCount} (${fmtRate(lakeComparison.paired.targetRate)})，${fmtDiff(lakeComparison.paired.diffPp)}。`
   return <>
     <Suspense fallback={<div className="dc-obs-stage"><p role="status" style={{padding:'24px'}}>正在初始化三维滇池观测台…</p></div>}>
       <Basin cells={lakeRows} frames={frameLabels} frameIndex={activeIdx} frameLabel={frameLabel} onBack={onBack} onInspectCell={onInspectCell} onFrameChange={idx=>{
@@ -392,13 +368,79 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,the
             {rivers.map(([id,name])=><option value={id} key={id}>{name}</option>)}
             {sites.filter(id=>!rivers.some(r=>r[0]===id)).map(id=><option key={id}>{id}</option>)}
           </select>
-          <label>对照年 <select value={base} onChange={e=>setBase(+e.target.value)}>{dates.map(y=><option key={y}>{y}</option>)}</select></label>
-          <label>查看年 <select value={year} onChange={e=>setYear(+e.target.value)}>{dates.map(y=><option key={y}>{y}</option>)}</select></label>
+          <label>对照年 <select aria-label="对照年份" value={base} onChange={e=>setBase(+e.target.value)}>{dates.map(y=><option key={y}>{y}</option>)}</select></label>
+          <label>查看年 <select aria-label="查看年份" value={year} onChange={e=>setYear(+e.target.value)}>{dates.map(y=><option key={y}>{y}</option>)}</select></label>
+          <div className="dc-compare-switch" role="group" aria-label="比较范围">
+            {([['both','并列对照'],['paired','仅共同样本'],['all','仅当年全样本']] as const).map(([mode,label])=>
+              <button key={mode} type="button" aria-pressed={compareScope===mode} onClick={()=>setCompareScope(mode)}>{label}</button>
+            )}
+          </div>
+          <button type="button" onClick={()=>{setBase(2024);setYear(2025);setCompareScope('both')}}>看 2024 vs 2025 样本反转</button>
+          <button type="button" onClick={()=>{setBase(year);setYear(base)}} title="互换对照年与查看年">互换年份</button>
         </div>
-        <small style={{margin:0,color:'var(--ui-ink-2)'}}>{base} 与 {year} 年岸带同格同月对比 · {common.length?common.length+' 对，NDVI 均值 '+mean(common.map(r=>r[0]))?.toFixed(5)+' → '+mean(common.map(r=>r[1]))?.toFixed(5):'所选河道缺少对应岸带格网，请选盘龙江、斗南湿地或捞鱼河。'}</small>
+        <small style={{margin:0,color:'var(--ui-ink-2)'}}>{shoreSummary.pairedCount?`岸带配对样本（${base} vs ${year}）：${shoreSummary.pairedCount} 对，NDVI 均值 ${shoreSummary.pairedBaseMean?.toFixed(5)} → ${shoreSummary.pairedTargetMean?.toFixed(5)}（区别于全年度有效样本均值）`:'所选河道缺少对应岸带格网，请选盘龙江、斗南湿地或捞鱼河。'}</small>
       </div>
+      <section className="dc-paper dc-compare-card" aria-label="同格同月样本范围对照">
+        <div className="dc-row">
+          <div>
+            <h3>{base} vs {year} 年 FAI ≥ P80 比较范围核查</h3>
+            <small>同一批 281 格网按未舍入比例计算百分点差值；达到相对高值不代表现场确认水华，缺测不补值。</small>
+          </div>
+          <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(dualSummaryText);setCopiedScope(true);setTimeout(()=>setCopiedScope(false),2200)}catch{}}}>{copiedScope?'已复制双口径说明':'复制双口径说明'}</button>
+        </div>
+        {lakeComparison.directionReversed&&<p className="dc-compare-warn" role="status">
+          <strong>结论对样本范围敏感：</strong>全样本为{fmtDiff(lakeComparison.allValid.diffPp)}，同格同月共同样本为{fmtDiff(lakeComparison.paired.diffPp)}，建议简报同时列出两种口径，暂缓给出改善或恶化判断。
+        </p>}
+        {lakeComparison.zeroIntersection&&<p className="dc-compare-warn" role="status">
+          {base} 与 {year} 年共同有效格期为 0（零交集），缺测保留为空，无法比较同格同月变化。
+        </p>}
+        <div className="research-table">
+          <table>
+            <thead>
+              <tr><th>比较范围</th><th>{base} 年（高值 / 有效）</th><th>{year} 年（高值 / 有效）</th><th>差值 / 说明</th></tr>
+            </thead>
+            <tbody>
+              {(compareScope==='both'||compareScope==='all')&&<tr>
+                <th>各年全部有效格期</th>
+                <td>{lakeComparison.allValid.base.highCount} / {lakeComparison.allValid.base.validCount.toLocaleString('en-US')}（{fmtRate(lakeComparison.allValid.base.rate)}）</td>
+                <td>{lakeComparison.allValid.target.highCount} / {lakeComparison.allValid.target.validCount.toLocaleString('en-US')}（{fmtRate(lakeComparison.allValid.target.rate)}）</td>
+                <td><b>{fmtDiff(lakeComparison.allValid.diffPp)}</b></td>
+              </tr>}
+              {(compareScope==='both'||compareScope==='paired')&&<tr>
+                <th>两年共同有效格期（同格同月）</th>
+                <td>{lakeComparison.paired.baseHigh} / {lakeComparison.paired.commonCount.toLocaleString('en-US')}（{fmtRate(lakeComparison.paired.baseRate)}）</td>
+                <td>{lakeComparison.paired.targetHigh} / {lakeComparison.paired.commonCount.toLocaleString('en-US')}（{fmtRate(lakeComparison.paired.targetRate)}）</td>
+                <td><b>{fmtDiff(lakeComparison.paired.diffPp)}</b></td>
+              </tr>}
+              {compareScope==='both'&&<tr>
+                <th>仅当年有读数的独有样本</th>
+                <td>{lakeComparison.uniqueOnly.baseOnlyHigh} / {lakeComparison.uniqueOnly.baseOnlyCount.toLocaleString('en-US')}</td>
+                <td>{lakeComparison.uniqueOnly.targetOnlyHigh} / {lakeComparison.uniqueOnly.targetOnlyCount.toLocaleString('en-US')}</td>
+                <td>独有样本构成差异导致全样本比例偏移</td>
+              </tr>}
+            </tbody>
+          </table>
+        </div>
+        {!lakeComparison.zeroIntersection&&<details>
+          <summary>逐月敏感性检验（留一月法 · 检验哪个月份左右全年方向）</summary>
+          <small style={{display:'block',margin:'6px 0'}}>请完整保留全部月份；此检验只用来说明结论依赖哪些月份，严禁用来挑选有利结果。</small>
+          <div className="research-table">
+            <table>
+              <thead><tr><th>去掉月份</th><th>剩余共同格期</th><th>{base} 年高值</th><th>{year} 年高值</th><th>剩余配对差值</th><th>方向变化</th></tr></thead>
+              <tbody>{monthlySensitivity.map(item=><tr key={item.month} data-flipped={item.flipsDirection||undefined}>
+                <td>{item.month} 月</td>
+                <td>{item.commonCount.toLocaleString('en-US')}</td>
+                <td>{item.baseHigh}（{fmtRate(item.baseRate)}）</td>
+                <td>{item.targetHigh}（{fmtRate(item.targetRate)}）</td>
+                <td>{fmtDiff(item.diffPp)}</td>
+                <td>{item.flipsDirection?'方向反转':'方向不变'}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </details>}
+      </section>
       <Suspense fallback={<div className="dc-trends"><section className="dc-paper"><svg viewBox="0 0 1 1" style={{height:220}}/></section><section className="dc-paper"><svg viewBox="0 0 1 1" style={{height:220}}/></section><section className="dc-paper"><svg viewBox="0 0 1 1" style={{height:220}}/></section><section className="dc-paper"><svg viewBox="0 0 1 1" style={{height:220}}/></section></div>}>
-        <LakeCharts theme={theme} year={year} base={base} faiAnnual={faiAnnual} ndviAnnual={ndviAnnual} precipAnnual={precipAnnual} lakeReports={lakeReports} onSelectYear={setYear}/>
+        <LakeCharts theme={theme} year={year} base={base} compareScope={compareScope} lakeComparison={lakeComparison} shoreSummary={shoreSummary} faiAnnual={faiAnnual} ndviAnnual={ndviAnnual} precipAnnual={precipAnnual} lakeReports={lakeReports} onSelectYear={setYear}/>
       </Suspense>
       <details className="dc-paper"><summary>查看 {year} 年断面月报与来源</summary>
         {lakeReports.filter(r=>r.month.startsWith(String(year))).map(r=><p key={r.month}>{r.month} 湖体月报　全湖 {r.conditions['全湖']}　外海 {r.conditions['外海']}　草海 {r.conditions['草海']}　{r.trophic}　<a href={r.sourceUrl} target="_blank" rel="noreferrer">生态环境部原件 PDF（{r.publishedAt}）</a></p>)}

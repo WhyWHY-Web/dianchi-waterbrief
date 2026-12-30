@@ -150,8 +150,8 @@ body[data-update-ready] .dc-app .site-update{display:inline-flex}
   font-family:"SimSun","宋体",serif;
   font-size:13px;
   line-height:1.4;
-  color:var(--ui-ink-2);
-  background:rgba(19,35,44,.75);
+  color:var(--ui-ink);
+  background:var(--ui-soft);
   border:1px solid var(--ui-edge);
   padding:4px 10px;
   border-radius:999px;
@@ -424,6 +424,11 @@ body[data-update-ready] .dc-app .site-update{display:inline-flex}
   border:1px solid var(--ui-line);
   margin-bottom:14px;
 }
+.dc-compare-switch{display:inline-flex;flex-wrap:wrap;gap:4px;padding:3px;border-radius:9px;background:var(--ui-deep);border:1px solid var(--ui-line)}
+.dc-compare-switch button{border:0;background:transparent;min-height:30px;padding:4px 10px;font-size:13px}
+.dc-compare-card{margin-bottom:14px;display:grid;gap:10px}
+.dc-compare-warn{margin:0;padding:8px 12px;border-radius:8px;background:var(--ui-warning);border-left:3px solid var(--ui-alert);color:var(--ui-ink)}
+.dc-compare-card tr[data-flipped="true"]{background:var(--ui-warning)}
 .dc-lab-grid{
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));

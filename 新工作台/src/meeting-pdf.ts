@@ -694,11 +694,65 @@ export function buildMeetingPrintHtml(cx: Context, args: Brief): string {
 
 import {assessmentDigest} from '../server/assessment-integrity.ts'
 import {deliveryStage,handoff,type MeetingState} from './meeting-state.ts'
-import {reviewedText} from './claim-review.ts'
+import {reviewedText,type ClaimRow} from './claim-review.ts'
 import type {Filter} from '../server/recovery-types.ts'
+import {summarizeBatchGaps} from './lake-gaps.ts'
+import {compareLakeYears} from './lake-comparison.ts'
+import {isDemoClaims,isDemoLedger} from './demo-seed.ts'
+import {findLakeReport} from './lake-reports.ts'
 
 export function sourceDigest(cx:Context){
   return assessmentDigest({runId:cx.info.runId,frames:cx.info.frames,cells:cx.visible})
+}
+
+function lakeClaimEvidenceBasis(cx:Context,sentenceRows:ClaimRow[],batchGaps:ReturnType<typeof summarizeBatchGaps>){
+  const text=sentenceRows.map(r=>r.text).join('，')
+  const {info,visible}=cx
+  const r01=visible.find(c=>c.id==='R01C10')
+  const idx82=info.frames.findIndex(f=>f.start.startsWith('2021-10'))
+  const val82=r01&&idx82>=0?r01.level[idx82]:null
+  const report2510=findLakeReport('2025-10')
+  const refs=sentenceRows.flatMap(r=>r.refs)
+  const cellMap=new Map(visible.map(c=>[c.id,c]))
+
+  if(/水质|达标|国考|月报/.test(text)&&!/仅凭.*不能/.test(text)){
+    const lines:string[]=[]
+    if(report2510)lines.push(`${report2510.month} 月报正文第 27 页（PDF 第 29 页）3.1 节：湖体 10 个点位，全湖${report2510.conditions['全湖']}、草海${report2510.conditions['草海']}。`)
+    if(r01&&val82!=null)lines.push(`首句置顶格网 R01C10（2021-10，第 82 期）FAI 原值 ${val82}；单格光学值与全湖评价不同。`)
+    else if(refs.length)lines.push(`置顶引用 ${refs[0].cell}（${info.frames[refs[0].frame]?.start.slice(0,7)}，读数 ${cellMap.get(refs[0].cell)?.level[refs[0].frame]??'缺测'}）。`)
+    return {
+      basis:lines.join(''),
+      need:sentenceRows.find(r=>r.decision==='修改')?.reason||sentenceRows.find(r=>r.reason)?.reason||'如主张稳定达标，请列目标断面、指标、适用标准和连续实测期次。'
+    }
+  }
+  if(/缺测|云遮|没拍清|漏测|无影像|销号/.test(text)){
+    return {
+      basis:`2015-01 本批 ${visible.length} 格均无入选影像；全期缺测 ${batchGaps.missingSlots.toLocaleString('en-US')} 格期（${batchGaps.breakdownText||'缺测不插值'}）。`,
+      need:'先查选景原因，再找可用补景或经授权的同月现场记录；未取得前保留空值。'
+    }
+  }
+  if(/湿地|岸带|复绿|全湖|全流域|各水域/.test(text)){
+    return {
+      basis:'盘龙江/斗南/捞鱼河 63 格 200 m 岸带 NDVI（3,568 有效 / 4,748 缺测，阈值未标定）与湖面 FAI 分属不同监测对象。',
+      need:'列出岸段、月份、共同像元与样本量；并列同格同月与全样本口径。'
+    }
+  }
+  if(/补水|清淤|工程|功劳|归功|归因/.test(text)){
+    return {
+      basis:'当前光学样本未排除降雨、风场等共同影响，无独立工程对照与流量记录。',
+      need:'补充工程时点、流量和可比对照；未补齐时只保留读数变化描述。'
+    }
+  }
+  const topRefs=refs.slice(0,3).map(ref=>{
+    const m=info.frames[ref.frame]?.start.slice(0,7)??''
+    const v=cellMap.get(ref.cell)?.level[ref.frame]
+    return `${ref.cell} ${m} ${v!=null?`FAI ${v}`:'缺测'}`
+  })
+  const gapsText=sentenceRows.flatMap(r=>r.gaps).join('')
+  return {
+    basis:gapsText||(topRefs.length?`置顶证据：${topRefs.join('；')}。`:`锁定批次 ${visible.length} 格 × ${info.frames.length} 月。`),
+    need:sentenceRows.map(r=>r.reason).filter(Boolean).join('；')||'请复核对象范围、期次及原始依据。'
+  }
 }
 
 export async function lakeBrief(cx:Context,state:MeetingState,digest:string,fontBase64?:string){
@@ -707,31 +761,189 @@ export async function lakeBrief(cx:Context,state:MeetingState,digest:string,font
   doc.addFileToVFS('Noto.ttf',font)
   doc.addFont('Noto.ttf','Noto','normal')
   doc.setFont('Noto','normal')
+
   const {info,visible}=cx
-  const valid=visible.reduce((n,c)=>n+c.level.filter(Number.isFinite).length,0)
-  const total=visible.length*info.frames.length
-  function block(text:string,y:number,size:number,maxLines:number,width=174){
-    doc.setFontSize(size)
-    const lines=doc.splitTextToSize(text,width)
-    if(lines.length>maxLines)throw Error('内容超出一页，请精简简报或签发信息后再导出。')
-    doc.text(lines,18,y,{lineHeightFactor:1.36})
-  }
+  const batchGaps=summarizeBatchGaps(visible,info.frames)
   const stage=deliveryStage(cx,state)
+  const isDemo=isDemoClaims(state.claims)||isDemoLedger(state.ledger)
+  const marginX=14
+  const pageWidth=210
+  const maxY=282
+  const contentW=pageWidth-marginX*2
+  let y=13
+
+  const wrapLines=(text:string,width:number,size:number)=>{
+    doc.setFontSize(size)
+    const raw=String(text??'').split(/\r?\n/)
+    const out:string[]=[]
+    for(const para of raw){
+      if(!para){out.push('');continue}
+      for(const line of doc.splitTextToSize(para,width) as string[])out.push(line)
+    }
+    return out.length?out:['']
+  }
+
+  // Header
+  doc.setFontSize(9.5)
   doc.setTextColor(12,83,74)
-  block('滇池流域  /  河湖生态会审',22,16,1)
-  doc.setFontSize(11).text('部分 AI 生成',192,22,{align:'right'})
-  doc.setDrawColor(12,83,74).line(18,28,192,28)
-  block(stage+'  V'+state.revision+'     '+info.name,39,13,2)
-  doc.setTextColor(32,51,58)
-  block(visible.length+' 格 · '+info.frames.length+' 期     有效 '+valid+' 格期     缺测 '+(total-valid)+' 格期',56,11,1)
-  block('FAI 为表层光学指标。缺测不能推定无水华，遥感读数不能判定水质类别。',65,10,2)
-  block('人工裁决后的简报',85,13,1)
-  block(reviewedText(state.claims)||'暂无已采纳的语句，请完成逐句核查。',96,11,22)
-  block('负责人 '+(state.signer||'待填')+'    接收人 '+(state.recipient||'待填')+'    '+(state.issued||'尚未签发'),222,10,4)
-  doc.line(18,247,192,247)
-  block('批次 '+info.runId,256,9,1)
-  block('SHA-256  '+digest,264,9,1)
-  block('签发记录仅供流程追溯，未经身份认证。原值和审稿依据见同版交接包。',274,9,1)
+  doc.text('滇池流域  /  河湖生态会审',marginX,y)
+  doc.setFontSize(10.5)
+  doc.text('部分 AI 生成',pageWidth-marginX,y,{align:'right'})
+  y+=7
+  doc.setFontSize(16)
+  doc.setTextColor(15,32,39)
+  doc.text('滇池水华简报核查单',marginX,y)
+  y+=5.5
+  doc.setFontSize(8.8)
+  doc.setTextColor(69,95,100)
+  const metaHeader=`${isDemo?'构造示例 / ':''}${stage} V${state.revision} · ${info.name} · ${visible.length} 格 × ${info.frames.length} 期（月） · 有效 ${batchGaps.validSlots.toLocaleString('en-US')} / 缺测 ${batchGaps.missingSlots.toLocaleString('en-US')}${batchGaps.knownTotal>0?`（${batchGaps.breakdownText}）`:''}${isDemo||!state.issued?' · 供内部复核，不代表单位签发':''}`
+  for(const line of wrapLines(metaHeader,contentW,8.8)){
+    doc.text(line,marginX,y)
+    y+=4.1
+  }
+  doc.setDrawColor(12,83,74)
+  doc.setLineWidth(0.5)
+  doc.line(marginX,y,pageWidth-marginX,y)
+  y+=4.5
+
+  // Handling box
+  const hasAnyRisk=state.claims.rows.some(r=>r.verdict!=='支持')
+  const handlingTitle=state.issued?'处理意见：已完成人工复核并签发':'处理意见：'+(hasAnyRisk?'建议改写或补证后再审':'已核对原句与限定范围，供内部复核')
+  const handlingBody=isDemo
+    ?'原稿把草海的表层变化推为全湖水质稳定达标，并对缺测、空间范围及单一成因作了过强判断。当前证据只支持描述限定范围内的卫星筛查观测和缺口。'
+    :'表层水华光学筛查与断面水质实测分属不同口径；缺测保持为空，不得推定无水华或作单因归因。'
+  const hLines=wrapLines(handlingBody,contentW-6,8.8)
+  const boxH=7+hLines.length*4.1+2.5
+  doc.setFillColor(17,59,62)
+  doc.roundedRect(marginX,y,contentW,boxH,1.2,1.2,'F')
+  doc.setFontSize(9.5)
+  doc.setTextColor(255,255,255)
+  doc.text(handlingTitle,marginX+3,y+5.2)
+  doc.setFontSize(8.8)
+  hLines.forEach((l,i)=>doc.text(l,marginX+3,y+10.1+i*4.1))
+  y+=boxH+4.5
+
+  // Proposed brief
+  doc.setFontSize(10.5)
+  doc.setTextColor(12,83,74)
+  doc.text('拟用简报',marginX,y)
+  y+=4.5
+  const briefText=reviewedText(state.claims)||'暂无已采纳的语句，请完成逐句核查。'
+  const bLines=wrapLines(briefText,contentW,9.3)
+  doc.setFontSize(9.3)
+  doc.setTextColor(25,40,45)
+  for(const line of bLines){
+    if(y+4.5>maxY){doc.addPage();y=14}
+    doc.text(line,marginX,y)
+    y+=4.3
+  }
+  y+=2.5
+
+  // 3-column sentence verification table
+  const sentenceNums=[...new Set(state.claims.rows.map(r=>r.sentence))]
+  const tableRows=sentenceNums.map(sn=>{
+    const parts=state.claims.rows.filter(r=>r.sentence===sn)
+    const sentenceOrig=state.claims.draft?state.claims.draft.slice(parts[0].start,parts.at(-1)!.end):parts.map(p=>p.text).join('，')
+    const verdicts=[...new Set(parts.map(p=>p.verdict))].join('/')
+    const ev=lakeClaimEvidenceBasis(cx,parts,batchGaps)
+    return [`[${verdicts}] ${sentenceOrig}`,ev.basis,ev.need]
+  })
+  if(!tableRows.length){
+    tableRows.push(['未录入待审原文',`当前锁定 ${visible.length} 格 × ${info.frames.length} 月`,'请先粘贴简报文本并执行逐句核查'])
+  }
+
+  const colW=[50,66,66]
+  const headers=['原稿问题','能核对到什么','仍需补什么']
+  const drawTableHeader=()=>{
+    doc.setFillColor(237,245,243)
+    doc.setDrawColor(196,209,205)
+    doc.setLineWidth(0.2)
+    doc.rect(marginX,y,contentW,6.8,'FD')
+    doc.setFontSize(8.5)
+    doc.setTextColor(12,83,74)
+    let cxPos=marginX
+    headers.forEach((h,idx)=>{
+      if(idx>0)doc.line(cxPos,y,cxPos,y+6.8)
+      doc.text(h,cxPos+2,y+4.6)
+      cxPos+=colW[idx]
+    })
+    y+=6.8
+  }
+  if(y+18>maxY){doc.addPage();y=14}
+  drawTableHeader()
+
+  for(let rIdx=0;rIdx<tableRows.length;rIdx++){
+    const rowCells=tableRows[rIdx]
+    const wrapped=rowCells.map((cell,ci)=>wrapLines(cell,colW[ci]-4,8.1))
+    const maxL=Math.max(1,...wrapped.map(w=>w.length))
+    const rowH=maxL*3.75+3.2
+    if(y+rowH>maxY){
+      doc.addPage()
+      y=14
+      drawTableHeader()
+    }
+    if(rIdx%2===1)doc.setFillColor(248,251,250)
+    else doc.setFillColor(255,255,255)
+    doc.setDrawColor(196,209,205)
+    doc.rect(marginX,y,contentW,rowH,'FD')
+    let cxPos=marginX
+    for(let ci=0;ci<3;ci++){
+      if(ci>0)doc.line(cxPos,y,cxPos,y+rowH)
+      doc.setFontSize(8.1)
+      doc.setTextColor(ci===0?25:42,ci===0?40:58,ci===0?45:64)
+      wrapped[ci].forEach((line,li)=>doc.text(line,cxPos+2,y+3.8+li*3.75))
+      cxPos+=colW[ci]
+    }
+    y+=rowH
+  }
+  y+=4.5
+
+  // Review path + Sign-off block
+  const r01Cell=visible.find(c=>c.id==='R01C10')
+  const f82=info.frames.findIndex(f=>f.start.startsWith('2021-10'))
+  const f82Val=r01Cell&&f82>=0?r01Cell.level[f82]:null
+  const pathLines=[
+    '[E1] 生态环境部《2025 年 10 月全国地表水水质月报》3.1 节，正文第 27 页（PDF 第 29 页）。',
+    `[E2] 观测包 ${r01Cell?.id??visible[0].id}（${f82>=0?'2021-10':'示例期'}，FAI 原值 ${f82Val??'见逐格观测'}）；单格读数仅供溯源演示，不能直接代表全湖或判定现场水华。`,
+  ]
+  const neededFooterH=34
+  if(y+neededFooterH>maxY){doc.addPage();y=14}
+
+  doc.setFontSize(9.5)
+  doc.setTextColor(12,83,74)
+  doc.text('复核路径与交接信息',marginX,y)
+  y+=4.3
+  doc.setFontSize(8.1)
+  doc.setTextColor(45,63,70)
+  for(const pl of pathLines){
+    for(const l of wrapLines(pl,contentW,8.1)){
+      doc.text(l,marginX,y)
+      y+=3.75
+    }
+  }
+  y+=2.2
+  doc.setDrawColor(196,209,205)
+  doc.line(marginX,y,pageWidth-marginX,y)
+  y+=4.5
+  doc.setFontSize(8.3)
+  doc.setTextColor(25,40,45)
+  doc.text(`经办代号：${state.claims.reviewer||'待填'}    复核代号：${state.signer||'待填'}    接收人：${state.recipient||'待填'}    状态：${stage}${state.issued?' ('+state.issued.slice(0,10)+')':''}`,marginX,y)
+  y+=4.3
+  doc.setFontSize(7.8)
+  doc.setTextColor(75,95,100)
+  doc.text(`批次 ${info.runId}    SHA-256 ${digest}`,marginX,y)
+  y+=4
+  doc.text('交接提示：仅限内部复核。完整性校验不能证明签发人身份；演示人员与示例意见仅用于验证流程，不覆盖历史意见。',marginX,y)
+
+  const totalPages=doc.getNumberOfPages()
+  if(totalPages>1){
+    for(let p=1;p<=totalPages;p++){
+      doc.setPage(p)
+      doc.setFontSize(7.8)
+      doc.setTextColor(100,115,120)
+      doc.text(`滇池水华简报核查单 · 第 ${p} / ${totalPages} 页`,pageWidth-marginX,291,{align:'right'})
+    }
+  }
   return new Uint8Array(doc.output('arraybuffer'))
 }
 
@@ -742,6 +954,10 @@ export async function exportLake(cx:Context,state:MeetingState,zip=false,filter?
   if(zip){
     const [{strToU8,zipSync},{reviewTemplate},{trialCsv}]=await Promise.all([import('fflate'),import('./ReviewBatch'),import('./meeting-trial.ts')])
     const json=(v:unknown)=>strToU8(JSON.stringify(v))
+    const batchGaps=summarizeBatchGaps(cx.visible,cx.info.frames)
+    const comp2425=compareLakeYears(cx.visible,cx.info.frames,2024,2025)
+    const stage=deliveryStage(cx,state)
+    const demoFlag=isDemoClaims(state.claims)||isDemoLedger(state.ledger)
     const files:Record<string,Uint8Array>={
       'meeting.json':json(await handoff(cx,state,digest,historical,filter)),
       '简报.pdf':pdf,
@@ -753,7 +969,14 @@ export async function exportLake(cx:Context,state:MeetingState,zip=false,filter?
       '试用记录空表.csv':strToU8(trialCsv()),
       '审定文本.txt':strToU8(reviewedText(state.claims)),
     }
-    const hashes=['请核对各文件 SHA-256，在同一批次导入 meeting.json。未签发的文本仅用于复核。']
+    const hashes=[
+      `导出版本：滇池水华简报核查台 V${state.revision}（${stage}${demoFlag?' · 含预置演示示例意见，仅验证流程':''}）`,
+      `批次与资料：runId ${cx.info.runId} · 资料版本 ${cx.info.spec.version}`,
+      `研究窗口：${cx.info.event.start} 至 ${cx.info.event.end}（首个有效月 ${batchGaps.firstValidMonth??'—'}）`,
+      `缺测分布：共 ${batchGaps.missingSlots} 格期（${batchGaps.breakdownText||'见逐格观测.json'}）`,
+      `2024 vs 2025 口径：全样本 ${comp2425.allValid.base.highCount}/${comp2425.allValid.base.validCount} → ${comp2425.allValid.target.highCount}/${comp2425.allValid.target.validCount}；同格同月共同样本 ${comp2425.paired.baseHigh}/${comp2425.paired.commonCount} → ${comp2425.paired.targetHigh}/${comp2425.paired.commonCount}`,
+      '校验边界：请核对以下 9 个文件的 SHA-256，并在同一批次导入 meeting.json。完整性校验不能证明签发人身份。',
+    ]
     for(const [name,file] of Object.entries(files)){
       const hash=await crypto.subtle.digest('SHA-256',new Uint8Array(file))
       hashes.push(Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')+'  '+name)

@@ -97,6 +97,35 @@
   color: var(--ui-accent, #38d9b8);
 }
 
+.dc-hero-download-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ui-ink-2, #c6d8d5);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.dc-hero-download-link:hover {
+  color: var(--ui-accent, #38d9b8);
+}
+
+.dc-hero-trust-wrap {
+  margin-top: 4px;
+}
+
+.dc-hero-trust-summary {
+  display: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-ink-2, #c6d8d5);
+  cursor: pointer;
+}
+
 .dc-hero-trust {
   display: flex;
   flex-wrap: wrap;
@@ -242,11 +271,16 @@
 @media (max-width: 700px) {
   .dc-hero {
     padding: 16px;
-    gap: 16px;
+    gap: 14px;
+  }
+
+  .hero-proof {
+    order: -1;
+    padding: 14px;
   }
 
   .dc-hero-title {
-    font-size: clamp(26px, 7.2vw, 30px);
+    font-size: clamp(24px, 6.8vw, 28px);
     line-height: 1.24;
     text-wrap: balance;
   }
@@ -259,6 +293,11 @@
   .dc-hero-primary,
   .dc-hero-secondary {
     width: 100%;
+  }
+
+  .dc-hero-trust-summary {
+    display: inline-block;
+    padding: 4px 0;
   }
 
   .dc-hero-trust {

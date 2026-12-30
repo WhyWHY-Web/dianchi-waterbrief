@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {ArrowUpRight,Check,Copy,Download,Files,X} from 'lucide-react'
 import {audiences,riskLabels,type Audience,type LanguageReview} from '../server/editorial.ts'
-import {composeBriefs,reviewLanguage} from './ai-client.ts'
+import {AICallError,composeBriefs,reviewLanguage,type FailureKind,type HttpRequestRecord} from './ai-client.ts'
 import {editionNames,editionOptions,editionText,fingerprint,localPlan,missingSummary,renderEditions,type BriefLock} from './brief-editions.ts'
 import {boundedCorrection,combineSpans,languageEvidence,riskDetails} from './brief-language.ts'
 import type {ClaimRow} from './claim-review.ts'
@@ -18,7 +18,11 @@ function CopyButton({value,label}:{value:string;label:string}){
   }}>{state==='已复制'?<Check size={15}/>:<Copy size={15}/>}<span aria-live="polite">{state||label}</span></button>
 }
 
-export type LanguageStatus={pending:boolean;succeeded:boolean;failed:boolean;extraCount:number;model:string}
+const failureLabels:Record<FailureKind,string>={
+  connection:'连接失败',timeout:'响应超时',format:'格式错误',validation:'校验拒收',rate_limit:'请求限流',cancelled:'已取消',upstream:'上游不可用'
+}
+
+export type LanguageStatus={pending:boolean;succeeded:boolean;failed:boolean;extraCount:number;model:string;traceId?:string;failureKind?:FailureKind;elapsedMs?:number}
 export function LanguageInsights({lock,draft,rows,requested,allow,review,locate,onStatusChange}:{
   lock:BriefLock;draft:string;rows:ClaimRow[];requested:boolean;allow:boolean;review:()=>void;locate:Locate
   onStatusChange?:(status:LanguageStatus)=>void
@@ -27,6 +31,7 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate,
   const [notice,setNotice]=useState('')
   const [failed,setFailed]=useState(false)
   const [usedModel,setUsedModel]=useState('')
+  const [traceDiag,setTraceDiag]=useState<{traceId?:string;failureKind?:FailureKind;elapsedMs?:number;workerMs?:number|null;upstreamMs?:number|null}>({})
   const [pending,setPending]=useState(requested)
   const [retry,setRetry]=useState(0)
   const [selected,select]=useState('')
@@ -37,20 +42,30 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate,
   useEffect(()=>{
     if(!allow||!requested&&!retry){setPending(false);return}
     const controller=new AbortController()
-    setPending(true);setFailed(false);setNotice('')
-    reviewLanguage(draft,facts,controller.signal).then(({result,used})=>{
+    setPending(true);setFailed(false);setNotice('');setTraceDiag({})
+    reviewLanguage(draft,facts,controller.signal).then(({result,used,httpRequests,traceId})=>{
       if(controller.signal.aborted)return
-      setFailed(false);setAdvice(result);setUsedModel(used);setNotice(used+' · 已核对原文摘录')
-    }).catch(()=>{
-      if(!controller.signal.aborted){setFailed(true);setNotice('AI 通道暂不可用，本地规则已完成；可重试')}
+      const rec:HttpRequestRecord|undefined=httpRequests.at(-1)
+      setFailed(false);setAdvice(result);setUsedModel(used)
+      setTraceDiag({traceId,elapsedMs:rec?.elapsedMs,workerMs:rec?.workerMs,upstreamMs:rec?.upstreamMs})
+      setNotice(used+' · 云端核对已完成')
+    }).catch(err=>{
+      if(controller.signal.aborted)return
+      const rec=err instanceof AICallError?err.httpRequests.at(-1):undefined
+      const fk=err instanceof AICallError?err.failureKind:undefined
+      setFailed(true)
+      setTraceDiag({traceId:err instanceof AICallError?err.traceId:undefined,failureKind:fk,elapsedMs:rec?.elapsedMs,workerMs:rec?.workerMs,upstreamMs:rec?.upstreamMs})
+      const gapTip=/缺测|缺数据|云|雨|没拍清|看不清|销号/.test(draft)?'，请人工复查缺测是否被当作正常':''
+      setNotice(`云端未完成（${fk?failureLabels[fk]:'已回退'}），本地规则已完成${gapTip}；可重试`)
     }).finally(()=>{if(!controller.signal.aborted)setPending(false)})
     return ()=>controller.abort()
   },[requested,retry,draft,factKey,allow])
   const issues=combineSpans(rows,lock,advice)
   const advisoryExtras=(advice?.risks??[]).filter(x=>!issues.some(i=>i.code===x.code)&&draft.includes(x.quote)&&!dismissedExtras[x.code])
   useEffect(()=>{
-    onStatusChange?.({pending,succeeded:Boolean(advice)&&!failed,failed,extraCount:advisoryExtras.length,model:usedModel})
-  },[pending,advice,failed,advisoryExtras.length,usedModel,onStatusChange])
+    onStatusChange?.({pending,succeeded:Boolean(advice)&&!failed,failed,extraCount:advisoryExtras.length,model:usedModel,
+      traceId:traceDiag.traceId,failureKind:traceDiag.failureKind,elapsedMs:traceDiag.elapsedMs})
+  },[pending,advice,failed,advisoryExtras.length,usedModel,traceDiag,onStatusChange])
   useEffect(()=>()=>{onStatusChange?.({pending:false,succeeded:false,failed:false,extraCount:0,model:''})},[onStatusChange])
   const issue=issues.find(x=>x.code===selected)??issues[0]
   const start=issue?draft.indexOf(issue.quote):-1
@@ -62,10 +77,14 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate,
     if(!cell)return false
     return missing?cell.level[t.frame]===null:'rebound' in cell&&cell.rebound===t.frame+1
   })
+  const sentenceCount=new Set(rows.map(r=>r.sentence)).size
+  const pendingCount=rows.filter(r=>!r.decidedAt).length
+  const insufficientCount=rows.filter(r=>r.verdict==='证据不足'||r.verdict==='范围不明').length
   return <section className="brief-insights" aria-label="语义审读">
     <header>
-      <h4>已核查 {rows.length} 句 · 规则风险 {issues.length} 项{advisoryExtras.length?` · AI 补充 ${advisoryExtras.length} 项`:''}</h4>
-      <small role="status">{pending?'正在进行 AI 语义复核…':notice||(advice&&!advisoryExtras.length?'AI 未发现额外风险':'本地规则已完成 · 可开启 AI 语义复核')}</small>
+      <h4>已核查 {sentenceCount} 句、{rows.length} 个待审片段 · 规则风险 {issues.length} 类 · 待裁决 {pendingCount} · 证据不足/范围不明 {insufficientCount}{advisoryExtras.length?` · AI 补充 ${advisoryExtras.length} 项`:''}</h4>
+      <small role="status">{pending?'正在进行云端语义复核…':notice||(advice&&!advisoryExtras.length?'云端已完成：未发现额外风险':'本地规则已完成 · 如需云端补查请开启并确认发送')}</small>
+      {traceDiag.traceId&&<small className="brief-trace">追踪 {traceDiag.traceId}{traceDiag.elapsedMs!=null?` · ${traceDiag.elapsedMs} ms`:''}{traceDiag.workerMs!=null?`（代理 ${traceDiag.workerMs} ms / 上游 ${traceDiag.upstreamMs??0} ms）`:''}</small>}
       {allow&&!pending&&failed&&retry<1&&<button type="button" onClick={()=>setRetry(n=>n+1)}>重试 AI 复核</button>}
     </header>
     {advisoryExtras.map(extra=><div key={extra.code} className="claim-ai-supplement" role="region" aria-label="AI 补充候选">
@@ -94,7 +113,7 @@ export function LanguageInsights({lock,draft,rows,requested,allow,review,locate,
           查看 {target.cell} · {lock.snapshot.frames[target.frame].start.slice(0,7)} <ArrowUpRight size={15}/>
         </button>}
       </div>
-    </div>:!pending&&!advisoryExtras.length&&<p>{advice?'AI 未发现额外风险，规则判定保持不变。':'尚未定位到明确的风险片段，请结合下方逐句结果复核。'}</p>}
+    </div>:!pending&&!advisoryExtras.length&&<p>{advice?'云端已完成：未发现额外风险，规则判定保持不变。':failed?'云端复核未完成（已回退），请结合下方本地规则与人工判断复查。':'尚未定位到明确的风险片段，请结合下方逐句结果复核。'}</p>}
     <details open={issues.length>0||undefined}><summary>按本批事实改写 · 供人工复核</summary>
       <p>{next}</p>
       <div className="brief-tools">

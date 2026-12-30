@@ -1325,6 +1325,7 @@ export function LakeTerrain({cells=[],frames=[],frameIndex=131,frameLabel='2025-
       <span>倾角 <b>{hud.pitch}°</b></span>
       <span>方位 <b>{hud.bearing}°</b></span>
       <span>底图：<b>{satMode==='hybrid'?'智能融合（总览 EOx 无云 + 近岸 Esri z19）+ 无缝 DEM':satMode==='hd'?'高清 Esri z19 + 无缝 DEM':'全湖 z13/z14 无云马赛克 + 无缝 DEM'}</b></span>
+      <span>尺度：<b>三维仅作定位 · 地形夸张 {exaggeration}× · 250 m 月格网（放大底图不提高观测分辨率）</b></span>
     </div>
     {picked&&<div className="dc-obs-inspector" role="region" aria-label="格网实测读取">
       <header><strong>{picked.id} · {picked.sector}</strong><button type="button" aria-label="关闭格网详情" style={{padding:'2px 6px',minHeight:'26px'}} onClick={()=>setPickedId(null)}><X size={14}/></button></header>

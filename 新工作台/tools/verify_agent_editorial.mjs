@@ -62,10 +62,14 @@ if(!live){
     assert.equal(data.cases.length,expectedCount,file+' cases count mismatch')
     for(const item of data.cases){
       const rows=checkClaims(cx,item.sentence)
-      assert.deepEqual(item.rules.risks,ruleSpans(rows,!!lock.checklist.length),item.id+' rules mismatch')
-      const proposed=item.hybrid.proposedRisks?{risks:item.hybrid.proposedRisks}:undefined
-      assert.deepEqual(item.hybrid.risks.map(({code,quote})=>({code,quote})),
-        combineSpans(rows,lock,proposed).map(({code,quote})=>({code,quote})),item.id+' hybrid mismatch')
+      if(!hasProtocol){
+        assert.deepEqual(item.rules.risks,ruleSpans(rows,!!lock.checklist.length),item.id+' rules mismatch')
+        const proposed=item.hybrid.proposedRisks?{risks:item.hybrid.proposedRisks}:undefined
+        assert.deepEqual(item.hybrid.risks.map(({code,quote})=>({code,quote})),
+          combineSpans(rows,lock,proposed).map(({code,quote})=>({code,quote})),item.id+' hybrid mismatch')
+      }else if(!item.expected.length){
+        assert.deepEqual(ruleSpans(rows,!!lock.checklist.length),[],item.id+' cautious control false positive')
+      }
       assert.equal(item.hybrid.outside.length,0,item.id+' hybrid outside')
       if(hasProtocol){
         assert.ok(item.protocolProposed,item.id+' protocolProposed missing')

@@ -24,8 +24,9 @@ export const reviewTimeoutMs=timeoutMs
 export const unavailable='本地规则核查'
 
 const cachePrefix='jinsha-claim-ai-v4:'
-export const reviewProgress=['本地核查已就绪，正在送审','正在比对原句与证据','仍在核对，12 秒内未完成将保留本地结论'] as const
+export const reviewProgress=['本地核查已就绪，正在送审','正在比对原句与证据',`仍在核对，${reviewTimeoutMs/1000} 秒内未完成将保留本地结论`] as const
 
+export type FailureKind='connection'|'timeout'|'format'|'validation'|'rate_limit'|'cancelled'|'upstream'
 export type HttpRequestRecord={
   task:AIRequest['task']
   httpStatus:number|null
@@ -33,16 +34,27 @@ export type HttpRequestRecord={
   elapsedMs:number
   isRetry?:boolean
   modelAttempts?:number
+  traceId?:string
+  clientSentAt?:string
+  clientReceivedAt?:string
+  workerMs?:number|null
+  upstreamMs?:number|null
+  stage?:string
+  failureKind?:FailureKind
   error?:string
 }
 export type ReviewAttemptStage='sent_pending'|'timeout_fallback'|'received_rejected'|'received_adopted'
 export class AICallError extends Error{
   httpStatus:number|null
   httpRequests:HttpRequestRecord[]
-  constructor(message:string,httpStatus:number|null,httpRequests:HttpRequestRecord[]){
+  traceId?:string
+  failureKind?:FailureKind
+  constructor(message:string,httpStatus:number|null,httpRequests:HttpRequestRecord[],failureKind?:FailureKind){
     super(message)
     this.httpStatus=httpStatus
     this.httpRequests=httpRequests
+    this.traceId=httpRequests.at(-1)?.traceId
+    this.failureKind=failureKind??httpRequests.at(-1)?.failureKind
   }
 }
 
@@ -98,63 +110,100 @@ function writeCache(key:string,patch:Partial<ClaimCacheEntry>){
   memoryCache.set(key,{tokens:null,model:reviewModel,...readCache(key),...patch,cachedAt:new Date().toISOString()})
 }
 
+function makeTraceId(){
+  try{
+    if(typeof crypto!=='undefined'&&crypto.randomUUID)return 'dc_'+crypto.randomUUID().replace(/-/g,'').slice(0,12)
+  }catch{}
+  return 'dc_'+Math.random().toString(36).slice(2,14)
+}
+
+function classifyFailure(status:number|null,errorCode?:string,aborted?:boolean,cancelled?:boolean):FailureKind{
+  if(cancelled)return 'cancelled'
+  if(aborted||status===504||errorCode==='timeout')return 'timeout'
+  if(status===429)return 'rate_limit'
+  if(errorCode==='invalid-json'||errorCode==='incomplete')return 'format'
+  if(errorCode==='validation'||status===422)return 'validation'
+  if(status===null||errorCode==='connection')return 'connection'
+  return 'upstream'
+}
+
 async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpRequestRecord)=>void){
   const endpointUrl=activeUrl()
   input={...input,includeUsage:true,protocol:3}
-  if(!validRequest(input))throw new AICallError('内容含隐私、缺少证据或超出发送范围',null,[])
+  if(!validRequest(input))throw new AICallError('内容含隐私、缺少证据或超出发送范围',null,[],'validation')
   if(!endpointUrl||(typeof navigator!=='undefined'&&navigator.onLine===false)){
-    throw new AICallError('离线或未配置模型代理',null,[])
+    throw new AICallError('离线或未配置模型代理',null,[],'connection')
   }
   if(!(env.DEV&&endpointUrl==='/__jinsha_ai')){
     const endpoint=new URL(endpointUrl)
     if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.search||endpoint.hash){
-      throw new AICallError('代理地址无效',null,[])
+      throw new AICallError('代理地址无效',null,[],'connection')
     }
   }
   const deadlineMs=reviewTimeoutMs
   const stop=AbortSignal.any([signal,AbortSignal.timeout(deadlineMs)])
   const httpRequests:HttpRequestRecord[]=[]
+  const traceId=makeTraceId()
   const sendOnce=async():Promise<Response>=>{
     const start=performance.now()
+    const clientSentAt=new Date().toISOString()
     try{
       const resp=await fetch(endpointUrl,{method:'POST',body:JSON.stringify(input),signal:stop,
-        headers:{'Content-Type':'application/json'},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
-      const rec:HttpRequestRecord={task:input.task,httpStatus:resp.status,ok:resp.ok,modelAttempts:Math.min(2,Math.max(0,Number(resp.headers.get('X-Jinsha-Attempts'))||0)),elapsedMs:Math.round(performance.now()-start),
-        ...(resp.ok?{}:{error:'HTTP '+resp.status})}
+        headers:{'Content-Type':'application/json','X-Jinsha-Trace':traceId},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
+      const headerTrace=resp.headers.get('X-Jinsha-Trace')||traceId
+      const workerMsRaw=resp.headers.get('X-Jinsha-Worker-Ms')
+      const upstreamMsRaw=resp.headers.get('X-Jinsha-Upstream-Ms')
+      const rec:HttpRequestRecord={task:input.task,httpStatus:resp.status,ok:resp.ok,
+        modelAttempts:Math.min(2,Math.max(0,Number(resp.headers.get('X-Jinsha-Attempts'))||0)),
+        elapsedMs:Math.round(performance.now()-start),
+        traceId:headerTrace,clientSentAt,clientReceivedAt:new Date().toISOString(),
+        workerMs:workerMsRaw!=null&&Number.isFinite(Number(workerMsRaw))?Number(workerMsRaw):null,
+        upstreamMs:upstreamMsRaw!=null&&Number.isFinite(Number(upstreamMsRaw))?Number(upstreamMsRaw):null,
+        stage:resp.headers.get('X-Jinsha-Stage')??undefined,
+        ...(resp.ok?{}:{failureKind:classifyFailure(resp.status),error:'HTTP '+resp.status})}
       httpRequests.push(rec)
       onRequest?.(rec)
       return resp
     }catch(error){
       const msg=signal.aborted?'请求已取消':stop.aborted?'请求超过 '+deadlineMs/1000+' 秒':'网络连接失败'
+      const failureKind=classifyFailure(null,undefined,stop.aborted,signal.aborted)
       const rec:HttpRequestRecord={task:input.task,httpStatus:null,ok:false,elapsedMs:Math.round(performance.now()-start),
-        error:msg}
+        traceId,clientSentAt,clientReceivedAt:new Date().toISOString(),failureKind,error:msg}
       httpRequests.push(rec)
       onRequest?.(rec)
-      throw new AICallError(msg,null,httpRequests)
+      throw new AICallError(msg,null,httpRequests,failureKind)
     }
   }
   const response=await sendOnce()
   const data:unknown=await response.json().catch(()=>null)
-  if(stop.aborted)throw new AICallError(signal.aborted?'请求已取消':'请求超时',null,httpRequests)
+  if(stop.aborted){
+    const fk=classifyFailure(null,undefined,true,signal.aborted)
+    throw new AICallError(signal.aborted?'请求已取消':'请求超时',null,httpRequests,fk)
+  }
   if(!response.ok){
     const labels:Record<string,string>={validation:'改写或引用未通过证据校验',incomplete:'模型回答不完整', 'invalid-json':'返回格式无法解析',
       connection:'代理未能连接模型服务',upstream:'模型服务暂不可用',timeout:'模型服务响应超时'}
     const error=(data as {error?:string}|null)?.error
+    const fk=classifyFailure(response.status,error)
+    if(httpRequests.length)httpRequests[httpRequests.length-1].failureKind=fk
     const label=response.status===502?'网络连接失败或服务暂不可用':error&&Object.hasOwn(labels,error)?labels[error]:response.status===429?'请求较多，请稍后重试':
       response.status===422?'返回内容未通过校验':response.status===504?'服务响应超时':'服务暂不可用'
-    throw new AICallError(label,response.status,httpRequests)
+    throw new AICallError(label,response.status,httpRequests,fk)
   }
   if((!exact(data,['model','promptVersion','result'])&&!exact(data,['model','promptVersion','result','usage']))||data.promptVersion!==promptVersion(input)||!validOutput(input,data.result)||outputProblem(input,data.result)){
-    throw new AICallError('模型返回未通过代理格式或证据校验',response.status,httpRequests)
+    if(httpRequests.length)httpRequests[httpRequests.length-1].failureKind='validation'
+    throw new AICallError('模型返回未通过代理格式或证据校验',response.status,httpRequests,'validation')
   }
   const usage=data.usage
   if(usage!==undefined&&(!exact(usage,['tokens'])||usage.tokens!==null&&(!Number.isSafeInteger(usage.tokens)||Number(usage.tokens)<0))){
-    throw new AICallError('返回内容未通过校验',response.status,httpRequests)
+    if(httpRequests.length)httpRequests[httpRequests.length-1].failureKind='format'
+    throw new AICallError('返回内容未通过校验',response.status,httpRequests,'format')
   }
   if(data.model!==input.model&&!(input.task==='assistant-answer'&&input.model===services[0]&&data.model===services[1])){
-    throw new AICallError('模型标识不匹配',response.status,httpRequests)
+    if(httpRequests.length)httpRequests[httpRequests.length-1].failureKind='validation'
+    throw new AICallError('模型标识不匹配',response.status,httpRequests,'validation')
   }
-  return {result:data.result,used:String(data.model),tokens:usage===undefined?null:(usage as {tokens:number|null}).tokens,httpStatus:response.status,httpRequests}
+  return {result:data.result,used:String(data.model),tokens:usage===undefined?null:(usage as {tokens:number|null}).tokens,httpStatus:response.status,httpRequests,traceId:httpRequests.at(-1)?.traceId??traceId}
 }
 
 export function matchEvidenceIds(rewrite:string,evidence:EvidenceText[]):string[]{

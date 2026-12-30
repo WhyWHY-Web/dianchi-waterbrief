@@ -31,7 +31,7 @@ export function riskDetails(lock:BriefLock){
 
 // Keep the local verdict and the editorial hint distinct. A rhetorical
 // extrapolation cannot turn an unknown reading into a verified observation.
-const cautious=/不能|不可|不应|不要|无法|不代表|不意味着|不等于|未必|并非|不足以|尚无|没有证据|休想|能否|是否|有待|还需|仍需|需另查|应另查|请核对/
+const cautious=/不能|不可|不应|不要|不得|无法|不代表|不意味着|不等于|未必|并非|不足以|尚无|没有证据|休想|能否|是否|有待|还需|仍需|需另查|应另查|请核对|难以确证|不应互相替代|依法留空|暂不判断/
 const wholeLake=/全湖|整个湖区|全滇池|滇池(?:各处|处处)|(?:各个?|每个|所有)(?:湖湾|河口|断面|入湖河道)|湖区各处/
 const improvement=/转好|好转|变好|改善|转清|变清|复绿|向好/
 const obscured=/云(?:层|底|遮|下)|缺测|无影像|没拍清|看不清/
@@ -41,9 +41,9 @@ const credit=/(?:功劳|成效|成绩).{0,8}(?:归|记|算|靠)|(?:记|算)在.{
 const assessment=/(?:国考|断面考核|水质考核).{0,12}(?:过关|通过|过了|没问题|合格)/
 
 function lakeEditorialCodes(row:ClaimRow,hasGaps:boolean){
-  const codes=new Set<RiskCode>(row.lakeRisks?.map(r=>r==='quality'?'scope':r))
   const text=row.text.replace(/\s/g,'')
-  if(row.verdict==='支持'||row.understanding.negated||cautious.test(text))return codes
+  if(row.verdict==='支持'||row.understanding.negated||cautious.test(text))return new Set<RiskCode>()
+  const codes=new Set<RiskCode>(row.lakeRisks?.map(r=>r==='quality'?'scope':r))
   if(wholeLake.test(text)&&improvement.test(text)){
     codes.add('scope')
     if(hasGaps&&!/未定|不含缺测|仅限有效/.test(text))codes.add('missing')

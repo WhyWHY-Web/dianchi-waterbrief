@@ -78,10 +78,20 @@ export function ledgerXlsx(cx:Context,state:LedgerState){
     rows:[['任务号',cellLabel,stepLabel,'起日','止日',info.spec.index+(dianchi?' 观测值':' 同季偏差'),dianchi?'有效面积 m²':'有效子格数','累计首次达线','地类或质量变化月','偏差索引']]}
   const reviews:Sheet={name:'复核记录',widths:[12,12,10,15,16,60,28,18,18,42,60,90],
     rows:[['任务号',cellLabel,'版本','处置','复核人','具体意见','审批时间 UTC','记录类型','经办人','来源','经办说明','逐期检索与理由']]}
+  const taskCellIds=new Set(state.tasks.map(t=>t.cellId))
+  const undecidedCells=cx.rows.filter(c=>!taskCellIds.has(c.id))
+  const recurrentCount=state.tasks.filter(t=>t.cellId&&cx.rows.find(r=>r.id===t.cellId)?.status==='recurrent').length
+  const confirmedOnlyCount=state.tasks.length-recurrentCount
+  const checksDataCount=state.tasks.reduce((n,t)=>n+t.checks.length,0)
+  const periodsDataCount=dianchi?0:state.tasks.reduce((n,t)=>n+followUp(cx,cx.rows.find(row=>row.id===t.cellId)!).length,0)
   const meta:Sheet={name:'使用说明',widths:[23,90],
     rows:dianchi
       ?[['项目','内容'],['样区',info.name],['监测周期',info.event.start+' 至 '+info.event.end],['批次',state.batch],['运行号',info.runId],
-        ['资料版本',info.spec.version],['试验判据',JSON.stringify(info.spec)],['时间窗','按 Sentinel-2 FAI/MNDWI 月度观测逐格登记，空白读数代表云遮或缺测。'],
+        ['资料版本',info.spec.version],['试验判据',JSON.stringify(info.spec)],['时间窗','按 Sentinel-2 FAI/MNDWI 月度观测逐格登记，空白读数代表缺测（不插值）。'],
+        ['入账口径',`全批 ${cx.rows.length} 格中，${recurrentCount} 格首达后反弹 + ${confirmedOnlyCount} 格回落后未观测到再达高线 = ${state.tasks.length} 格入账会审台账；另 ${undecidedCells.length} 格状态未定，未列入台账主表。`],
+        ['未定状态格网',undecidedCells.length?undecidedCells.map(c=>`${c.id}(${labels[c.status]})`).join('、'):'无'],
+        ['空表说明',`按期补查当前数据行：${checksDataCount} 条（${checksDataCount?'已登记':'本批按观测窗汇总，尚未登记逐期补查条目'}）；逐期依据当前数据行：${periodsDataCount} 条（完整 132 月原始读数与缺测原因见同版交接包 逐格观测.json）。`],
+        ['缺测字段边界','逐格观测与引用中的 validity 数值为有效面积（m²），缺测期次不得将有效面积当作 FAI 读数。'],
         ['独立补证','按湖湾/岸带格网边界核对 Sentinel-2 地表反射率，记录云、阴影、雪、地类、有效范围、原分辨率和重采样方法。补证单独列示，不填补原缺测。'],
         ['限制','按分区与湖湾/岸带格网对照，不自动推算国控断面水质类别。查无资料仍可移交检索记录，原判据不变。'],
         ['复核','复核人应与领取人不同。台账只记录处置，不证明现场事实或替代签字。']]
@@ -107,5 +117,11 @@ export function ledgerXlsx(cx:Context,state:LedgerState){
     c.coverage?Number(c.coverage):null,c.reason,t.owner,t.stage==='通过'||t.stage==='退回'?t.decisions.at(-1)?.reviewer??'':'',info.runId,
     c.candidate?c.result==='待查'?'候选待判':c.result:'',c.candidate?.scene??'',c.candidate?.date??'',c.candidate?c.candidate.valid+'/'+c.candidate.total:'',
     c.candidate?.mask??'',c.candidate?.resolution??'',c.candidate?.coverage??'',c.candidate?.sourceVersion??'',c.candidate?.runId??'',c.candidate?.importedAt??'',c.candidate?.url??''])
+  if(dianchi&&checks.rows.length===1){
+    checks.rows.push(['无记录','-','-','-','-','尚未登记按期补查（当前 231 格由观测窗汇总生成，暂无逐期补查条目）','-','-','-','-',null,'可在台账筛选并登记按期补查后重新导出','-','-',info.runId,'','','','','','','','','','',''])
+  }
+  if(dianchi&&periods.rows.length===1){
+    periods.rows.push(['未生成逐期行','-','-','-','-',null,null,'本批 132 月原始读数与缺测原因见交接包 逐格观测.json','-',''])
+  }
   return workbook([tasks,checks,periods,reviews,meta])
 }

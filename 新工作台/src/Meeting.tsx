@@ -11,6 +11,7 @@ import {briefExamples,type PendingDraft} from './brief-examples.ts'
 import {isAiConfigured} from './ai-client.ts'
 import {piiHint} from './pii.ts'
 import {demoDraft} from './claim-state.ts'
+import {summarizeBatchGaps,summarizeFrameGaps} from './lake-gaps.ts'
 import './meeting.css'
 
 
@@ -98,7 +99,7 @@ export function useLake(area='dianchi'){
   return {catalog:catalog.value,info:valid?info:undefined,rows:valid?rows:undefined,
     error:!!(catalog.error||batch.error||catalog.value&&!meta||batch.value&&!valid),retry:()=>reload(n=>n+1)}
 }
-export function LakeWorkspace({lake,delivery,inspectTick,focusTarget,onOpenDelivery,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;focusTarget?:{cell:string;frame:number;tick:number}|null;onOpenDelivery?:()=>void;onUnsaved:(s:string)=>void;review:()=>void}){
+export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,focusTarget,onOpenDelivery,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;pasteTick?:number;focusTarget?:{cell:string;frame:number;tick:number}|null;onOpenDelivery?:()=>void;onUnsaved:(s:string)=>void;review:()=>void}){
   const {info,rows,catalog}=lake
   const [cell,select]=useState('')
   const [date,seek]=useState<number>()
@@ -119,7 +120,7 @@ export function LakeWorkspace({lake,delivery,inspectTick,focusTarget,onOpenDeliv
         document.querySelector('.dc-grid')?.scrollIntoView({block:'start'})
       })
     }}
-  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} onOpenDelivery={onOpenDelivery} onOpenData={review}/>
+  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} pasteTick={pasteTick} onOpenDelivery={onOpenDelivery} onOpenData={review}/>
 }
 
 type GeoLayer={features:{geometry:{type:string;coordinates:unknown};properties?:Record<string,unknown>}[]}
@@ -133,7 +134,7 @@ function faiFill(t:number){
 function ringPath(ring:[number,number][],x:(v:number)=>number,y:(v:number)=>number){
   return ring.map((pt,i)=>(i?'L':'M')+x(pt[0]).toFixed(1)+','+y(pt[1]).toFixed(1)).join('')+'Z'
 }
-export default function Meeting({cx,onUnsaved,delivery,inspectTick,onOpenDelivery,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number;onOpenDelivery?:()=>void}){
+export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,onOpenDelivery,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number;pasteTick?:number;onOpenDelivery?:()=>void}){
   const {state,update,notice,saving}=useMeeting(cx)
   const [checking,check]=useState(false),[pending,flag]=useState(''),[task,mark]=useState<string>()
   const [busy,wait]=useState(false),[message,note]=useState('')
@@ -152,6 +153,17 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,onOpenDeliver
       document.getElementById('claim-review-title')?.focus({preventScroll:true})
     })
   },[inspectTick])
+  useEffect(()=>{
+    if(!pasteTick||delivery||!cx||!state)return
+    if(!state.claims.rows.some(r=>!!r.decidedAt)&&(state.claims.rows.length||state.claims.draft)){
+      void update({...state,claims:{...state.claims,version:state.claims.version+1,draft:'',checkedAt:'',rows:[],attempts:[],meta:{...state.claims.meta,notice:''}}})
+    }
+    requestAnimationFrame(()=>{
+      document.getElementById('claim-review-panel')?.scrollIntoView({behavior:'smooth',block:'start'})
+      const box=document.querySelector<HTMLTextAreaElement>('#claim-review-panel textarea[aria-label="待审原文"]')
+      box?.focus({preventScroll:true})
+    })
+  },[pasteTick])
   useEffect(()=>{
     if(delivery)return
     const stop=new AbortController()
@@ -198,9 +210,8 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,onOpenDeliver
       note('已下载一页会审简报。')
     }catch{note('简报未能导出，请检查字体与资料包。')}finally{wait(false)}
   }
-  const totalValid=visible.reduce((n,c)=>n+c.level.filter(v=>v!=null).length,0)
-  const totalSlots=visible.length*info.frames.length
-  const totalMissing=totalSlots-totalValid
+  const batchGaps=summarizeBatchGaps(visible,info.frames)
+  const frameGaps=summarizeFrameGaps(visible,frame)
   const statusLabel=(s?:string)=>s==='recurrent'?'首达后反弹':s==='confirmed'?'首次消退达线':s==='insufficient'?'有效月不足':'一般观测'
   const satPackages=nearbyPackages.filter(p=>p.id==='caohai'||p.id==='haigeng')
   const placeLabels=[
@@ -223,11 +234,11 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,onOpenDeliver
           <div className="dc-row"><h2>草海与外海北岸</h2><select aria-label="观测月份" value={frame} onChange={e=>{setPlaying(false);cx.change({frame:+e.target.value})}}>{info.frames.map((p,i)=><option key={p.start} value={i}>{p.start.slice(0,7)}</option>)}</select></div>
           <div className="dc-caliber-strip" aria-label="本批数据口径">
             <strong>{visible.length} 格</strong>
-            <span>· {info.frames.length} 月</span>
-            <span>· {totalValid.toLocaleString('en-US')} 有效 / {totalMissing.toLocaleString('en-US')} 缺测</span>
+            <span>· {info.frames.length} 月{batchGaps.firstValidMonth?`（首个有效月 ${batchGaps.firstValidMonth}）`:''}</span>
+            <span>· {batchGaps.validSlots.toLocaleString('en-US')} 有效 / {batchGaps.missingSlots.toLocaleString('en-US')} 缺测</span>
             <span>· 缺测不插值</span>
           </div>
-          <p>当月 250 m 格网 · {valid.length} 格有效读数 · {visible.length-valid.length} 格云遮缺测</p>
+          <p>当月 250 m 格网 · {frameGaps.validCount} 格有效读数 · {frameGaps.summaryText}</p>
           <div className="dc-map-frame">
             <div className="dc-map-overlay-bar">
               <span className="dc-map-compass">N 北 · 卫星配准底图</span>

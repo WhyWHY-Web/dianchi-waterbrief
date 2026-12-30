@@ -774,6 +774,12 @@
   color: var(--ui-ink-2);
 }
 
+:root[data-ui="v2"][data-theme="light"] .dc-app .dc-ai {
+  background: #e2ecea;
+  color: #0f2027;
+  border-color: rgba(15, 32, 39, 0.36);
+}
+
 @media (max-width: 1040px) {
   .dc-rs-layout,
   .dc-obs-fallback {
