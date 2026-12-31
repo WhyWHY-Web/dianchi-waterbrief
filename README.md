@@ -21,7 +21,7 @@ npm.cmd start             # 启动本机读写服务 http://127.0.0.1:8732/
 2. **三维演变（辅助视图）**：3× 浮雕地形与大气斜射光（支持 `海埂岸线 z18` 与 `高清卫星 z19`；无 WebGL 自动降级高清静态卫星图），联动展示 FAI ≥ P80、63 格 200 m 岸带 NDVI（`3,568` 有效 / `4,748` 缺测、`insufficient` 未定态）、ERA5 + NOAA 气候、生态环境部 24 期湖体月报（支持按年/全期筛选及一键复制引文，断面缺测直接提供实测录入跳转）及随包实时可用的 `滇池湖心/草海/海埂北岸` 7 天风向风速气温快照（支持一键联网刷新 Open-Meteo）。
 3. **遥感与实测（辅助视图）**：EO Browser 风格地理配准叠置草海 / 海埂北岸 / 捞鱼河口 20 m GeoTIFF（FAI/NDVI/MNDWI）与 z14 真彩底图对照（0–100% 透明度滑块）及环湖五点水质/无人机实测录入（支持总磷 TP、氨氮、叶绿素 a、高锰酸盐指数、透明度、溶解氧与水温/水位/NDVI）。
 4. **交接与审计（辅助视图）**：经办/复核分离，一键导出 **一页简报 PDF**、**10 文件 SHA-256 ZIP 交接包** 与 **5 工作表会审台账 XLSX**；离线与在线实测严格分层披露：`dev40` + `holdout1_historical` + 冻结全新未见 **`holdout2`**（40 句全盲集，纯规则检出 `100%` / 误报率 `8.3%`，Mock 与 Live 指标分栏记录；详见 [FIXES-v1.4.1.md](FIXES-v1.4.1.md)）。
-5. **双站首屏与压缩发布**：CloudBase 静态托管通过 COS 逐对象强制写入 `Content-Encoding: gzip`（[deploy_cloudbase_gzip.mjs](新工作台/scripts/deploy_cloudbase_gzip.mjs)），与 GitHub Pages 同步受 `measure_first_screen.mjs --url` 首屏线上传输 `≤ 600 KiB` 门禁校验。
+5. **双站首屏与压缩发布**：GitHub Pages / Gzip 环境下空缓存首屏 **`555 KiB ≤ 600 KiB`**（本地导出预压 **`546.6 KiB`**）；CloudBase 静态托管虽已通过 [deploy_cloudbase_gzip.mjs](新工作台/scripts/deploy_cloudbase_gzip.mjs) 向 COS 写入 112 个 `Content-Encoding: gzip` 对象，但体验版默认域名 `*.tcloudbaseapp.com` 的 `tcbgw` 网关会流式解压返回明文（线上实测 **`1,029.8 KiB`**，需绑定备案自定义域名 + CDN 智能压缩方可对外保留 gzip/br），详细对比见 [FIXES-v1.4.1.md](FIXES-v1.4.1.md)。
 
 ## 目录、许可与文档索引
 

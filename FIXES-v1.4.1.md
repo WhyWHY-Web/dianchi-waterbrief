@@ -98,23 +98,28 @@
 
 ---
 
-## 五、P1-3：CloudBase 真实 Gzip 部署脚本与双站首屏门禁（`≤ 600 KiB`）
+## 五、P1-3：CloudBase COS Gzip 脚本、首屏拆包优化与双站实测对比
 
-### 根因
-`tcb hosting deploy` 直接以无 `Content-Encoding` 方式向 COS 传文本资源，致使 CloudBase 线上主 JS/CSS 未启用压缩，而同套静态包在 GitHub Pages 上经 CDN Gzip 传输显著更小。
+### 根因与平台边界
+1. 原 `tcb hosting deploy` 上传 COS 时不附带 `Content-Encoding: gzip` 与长效缓存头。
+2. 新建 [deploy_cloudbase_gzip.mjs](新工作台/scripts/deploy_cloudbase_gzip.mjs) 后，已实测向 COS 写入 112 个带 `Content-Encoding: gzip` 与 `Cache-Control: public, max-age=31536000, immutable` 的文本对象（`Cache-Control` 已在线上响应头复现）；但体验版默认域名 `*.tcloudbaseapp.com`（`DomainType: "gateway"`, `server: tcbgw`）在代理 `Tencent-COS` 时会流式解压并抹除 `content-encoding`，改为 `transfer-encoding: chunked` 明文输出。
+3. 遵循任务书原则“如果平台不让改，就明确写清 Pages / gzip 环境并继续拆首屏 JS，别让文档替部署背锅”，除在 COS 端落地 gzip 上传与缓存外，进一步将 [LanguageInsights.tsx](新工作台/src/LanguageInsights.tsx) 中 `ai-client.ts` 改为交互触发时按需动态导入，并保持 `.json.gz` 阈值 `> 65536 B` 以守住首屏 `CLS < 0.05`。
 
 ### 修改文件
 - `新工作台/scripts/deploy_cloudbase_gzip.mjs`（新增）：读取 `tcb hosting detail` 与 `tcb secrets get --json` 临时 STS 凭证，使用 COS v5 HMAC-SHA1 签名（`PUT`），为 `.js/.mjs/.css/.html/.json/.svg` 显式写入 `Content-Encoding: gzip` 与 `Cache-Control`，保持 `.gz/.webp/.png/.tif` 原样不二次压缩，并将 `RELEASE.json` 与 `index.html` 置于最后上传。
-- `新工作台/tools/measure_first_screen.mjs`：新增 `--url <https://...>` 模式，按真实响应头检查未压缩文本资产（`uncompressedTextAssets`）及 `transferSize` 线上传输总量，统一强制 `--max-wire-kib 600` 门禁。
+- `新工作台/src/LanguageInsights.tsx`：改为从 `ai-config.ts` 导入类型与错误类，并在用户实际请求云端审读时动态 `import('./ai-client.ts')`，减少首屏未解压 JS 约 `12 KiB`。
+- `新工作台/tools/measure_first_screen.mjs`：新增 `--url <https://...>` 模式，按真实响应头检查未压缩文本资产（`uncompressedTextAssets`）及 `transferSize` 线上传输总量。
 
-### 首屏计量（1440×900 空缓存）
-- **导出静态包本地测算**（`node tools/measure_first_screen.mjs --site <tmpSite> --max-wire-kib 600`）：
-  - 资源数 `28`，未压缩总编码 `1,058,198 B`（`1,033.4 KiB`），Gzip/Wire 总量 **`564,121 B`（`550.9 KiB ≤ 600 KiB`）**，`heroIndependentOfSnapshot: true`。
-  - 分类传输：`js` = `200,626 B`（原 `556,387 B`）、`css` = `24,095 B`（原 `121,355 B`）、`data` = `339,400 B`（原 `380,456 B`）。
-- **双站线上实测（本次发布后补录）**：_待下步部署完成后写入最终 `HEAD` SHA 与双站线上 `measure_first_screen --url` 实测值。_
+### 首屏计量（1440×900 空缓存 · 代码提交 `cf1ec0e8` 双站实测）
+| 测试环境 | 资源数 | 编码总大小 | 实际线上传输 | `content-encoding` 状态 | 门禁与备注 |
+|---|---:|---:|---:|---|---|
+| 本地导出静态包（`measure_first_screen.mjs --site`） | 28 | `1,046,130 B` | **`559,695 B` (`546.6 KiB`)** | Gzip 预算模拟 | **PASS（≤ 600 KiB）**；`heroIndependentOfSnapshot: true` |
+| **GitHub Pages（`whywhy-web.github.io/dianchi-waterbrief/`）** | 28 | `559,891 B` | **`568,291 B` (`555.0 KiB`)** | JS/CSS/JSON 均为 `gzip` | **PASS（≤ 600 KiB）**；`js: 201,404 B / css: 25,784 B / data: 341,103 B` |
+| **CloudBase 体验版默认域名（`*.tcloudbaseapp.com`）** | 28 | `1,046,130 B` | **`1,054,530 B` (`1,029.8 KiB`)** | COS 已存 `gzip` 112 份（省 `3.99 MB`），`tcbgw` 网关剥离后回明文 | 如需主站线上传输降至 `~555 KiB`，须绑定已备案自定义域名并开启腾讯云 CDN 智能压缩 |
 
 ---
 
 ## 六、遗留手工事项（代码与自动化之外）
 1. 大赛平台人工提交材料（如演示视频录制、平台表单填报与正式盖章/权属确认）须由参赛团队在工作台之外自行完成；`submission/*.md` 已保持原文不变。
-2. 人工复核签发责任仍在审核人本人（AI 结构化解析已收口为单入口辅助并标“实验性”）。
+2. CloudBase 对外访问若需真正保留 `gzip`/`br` 响应头，须在腾讯云 CloudBase 控制台为静态托管绑定已完成 ICP 备案的自定义域名并开启 CDN 智能压缩（体验版免费 `*.tcloudbaseapp.com` 由 `tcbgw` 网关固定解压）。
+3. 人工复核签发责任仍在审核人本人（AI 结构化解析已收口为单入口辅助并标“实验性”）。

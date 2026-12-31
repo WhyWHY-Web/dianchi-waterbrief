@@ -27,9 +27,9 @@ node tools/verify_public_demo.mjs
 - 浏览器回归、首屏与盲测命令（含离线 Mock 与真实代理分离口径，完整复测记录见 [FIXES-v1.4.1.md](../FIXES-v1.4.1.md)）：
   - `node tools/benchmark_claim_parser.mjs`（Mock 夹具回归，`isMockFixture: true`）；真实代理压测与逐条人工审计使用 `node tools/benchmark_claim_parser.mjs --live --limit 10 --delay-ms 6500 --models glm-4-flash-250414 --out tools/fixtures/live-claim-eval-v1.4.1.json`。
   - `node tools/verify_blind_eval.mjs --split all --ai-flag off --enforce-gate`（同态复核 `dev40`、`holdout1_historical` 与冻结全新未见 `holdout2`）。
-  - `node scripts/deploy_cloudbase_gzip.mjs --site $env:DIANCHI_SITE --env dianchi-prod-d4gr6rxhz6b8abea4`（按对象写入 `Content-Encoding: gzip`，配合 `node tools/measure_first_screen.mjs --url ... --max-wire-kib 600` 核验 CloudBase 与 GitHub Pages 线上传输总量）。
+  - `node scripts/deploy_cloudbase_gzip.mjs --site $env:DIANCHI_SITE --env dianchi-prod-d4gr6rxhz6b8abea4`（按对象向 COS 写入 `Content-Encoding: gzip` 与长期 `Cache-Control`），配合 `node tools/measure_first_screen.mjs --url ...` 分别实测 GitHub Pages（gzip 后 **`555 KiB ≤ 600 KiB`**）与 CloudBase 体验版默认域名（受 `tcbgw` 网关解压明文限制实测 **`1,029.8 KiB`**）。
 
-浏览器检查需 Chrome 和 playwright-core。可通过 JINSHA_PLAYWRIGHT_MODULE 指定模块。外域阻断测试覆盖本机静态站，不能代替手机流量验收。CloudBase 根目录部署需使用 `deploy_cloudbase_gzip.mjs` 为 JS/CSS/HTML/JSON/SVG 显式设置 `Content-Encoding: gzip`（避免原生 `tcb hosting deploy` 未压缩直传导致首屏膨胀）。子路径镜像导出时省略 `--cloudbase`，并从镜像根路径进入。发布后比对 RELEASE.json 的 gitCommit、批次及样例标记。GitHub Pages 与 Gitee 同步作为公网与代码镜像，历史底座归档见 [docs/legacy-jinsha.md](../docs/legacy-jinsha.md)。
+浏览器检查需 Chrome 和 playwright-core。可通过 JINSHA_PLAYWRIGHT_MODULE 指定模块。外域阻断测试覆盖本机静态站，不能代替手机流量验收。CloudBase 部署使用 `deploy_cloudbase_gzip.mjs` 向 COS 写入 `Content-Encoding: gzip` 与 `Cache-Control`，如实说明体验版 `*.tcloudbaseapp.com` 受 `tcbgw` 网关平台特性会剥离 `content-encoding`（对外启用 gzip/br 需绑定自定义备案域名并开启腾讯云 CDN 智能压缩）。子路径镜像导出时省略 `--cloudbase`，并从镜像根路径进入。发布后比对 RELEASE.json 的 gitCommit、批次及样例标记。GitHub Pages 与 Gitee 同步作为公网与代码镜像，历史底座归档见 [docs/legacy-jinsha.md](../docs/legacy-jinsha.md)。
 
 简报在导出时加载同源 Noto Serif SC 常规字重，来源为 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/notoserifsc)，许可见 public/fonts/NotoSerifSC-OFL.txt。交接包内 9 份文件及一份校验清单仅供核对，不代表身份认证。
 
