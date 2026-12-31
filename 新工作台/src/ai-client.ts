@@ -9,11 +9,11 @@ import type {AgentReply} from './ecology-types.ts'
 import {forestAnswerFacts} from '../server/brief-facts.ts'
 
 import {
-  activeUrl,aiClaimParserDefaultFlag,aiConfigured,claimParserTimeoutMs,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,reviewProgress,AICallError,
+  activeUrl,aiClaimParserDefaultFlag,aiConfigured,claimParserModel,claimParserTimeoutMs,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,reviewProgress,AICallError,
   type FailureKind,type HttpRequestRecord,type ReviewAttemptStage
 } from './ai-config.ts'
 export {
-  aiClaimParserDefaultFlag,aiConfigured,claimParserTimeoutMs,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,reviewProgress,AICallError,
+  aiClaimParserDefaultFlag,aiConfigured,claimParserModel,claimParserTimeoutMs,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,reviewProgress,AICallError,
   type FailureKind,type HttpRequestRecord,type ReviewAttemptStage
 }
 const cachePrefix='jinsha-claim-ai-v4:'
@@ -78,10 +78,10 @@ function makeTraceId(){
   return 'dc_'+Math.random().toString(36).slice(2,14)
 }
 
-function classifyFailure(status:number|null,errorCode?:string,aborted?:boolean,cancelled?:boolean):FailureKind{
+function classifyFailure(status:number|null,errorCode?:string,aborted?:boolean,cancelled?:boolean,upstreamStatus?:number|null,upstreamCode?:string):FailureKind{
   if(cancelled)return 'cancelled'
   if(aborted||status===504||errorCode==='timeout')return 'timeout'
-  if(status===429)return 'rate_limit'
+  if(status===429||upstreamStatus===429||upstreamCode==='1305')return 'rate_limit'
   if(errorCode==='invalid-json'||errorCode==='incomplete')return 'format'
   if(errorCode==='validation'||status===422)return 'validation'
   if(status===null||errorCode==='connection')return 'connection'
@@ -144,13 +144,16 @@ async function generate(input:AIRequest,signal:AbortSignal,onRequest?:(rec:HttpR
   if(!response.ok){
     const labels:Record<string,string>={validation:'改写或引用未通过证据校验',incomplete:'模型回答不完整', 'invalid-json':'返回格式无法解析',
       connection:'代理未能连接模型服务',upstream:'模型服务暂不可用',timeout:'模型服务响应超时'}
-    const payload=data as {error?:string;status?:number;code?:string}|null
+    const payload=data as {error?:string;status?:number;code?:string;traceId?:string}|null
     const error=payload?.error
     const headerUp=response.headers.get('X-Jinsha-Upstream-Status')
     const upstreamStatus=typeof payload?.status==='number'?payload.status:(headerUp!=null&&Number.isFinite(Number(headerUp))?Number(headerUp):null)
     const upstreamCode=typeof payload?.code==='string'&&payload.code.trim()?payload.code.trim():undefined
-    const fk=classifyFailure(response.status,error)
-    if(httpRequests.length)httpRequests[httpRequests.length-1].failureKind=fk
+    const fk=classifyFailure(response.status,error,false,false,upstreamStatus,upstreamCode)
+    if(httpRequests.length){
+      httpRequests[httpRequests.length-1].failureKind=fk
+      if(typeof payload?.traceId==='string'&&payload.traceId.trim())httpRequests[httpRequests.length-1].traceId=payload.traceId.trim()
+    }
     const baseLabel=error&&Object.hasOwn(labels,error)?labels[error]:response.status===502?'网络连接失败或服务暂不可用':response.status===429?'请求较多，请稍后重试':
       response.status===422?'返回内容未通过校验':response.status===504?'服务响应超时':'服务暂不可用'
     const diag=[upstreamStatus!=null?'上游 HTTP '+upstreamStatus:'',upstreamCode?'错误码 '+upstreamCode:''].filter(Boolean).join(' · ')
@@ -427,6 +430,8 @@ export async function composeBriefs(evidence:EvidenceText[],signal:AbortSignal){
 }
 
 const lakeClaimCache=new Map<string,{claims:LakeExtractedClaim[];dropped:{index:number;reason:string}[];used:string;tokens:number|null;traceId:string;elapsedMs:number;cachedAt:string}>()
+let lakeQueue:Promise<unknown>=Promise.resolve()
+let lastLakeCallAt=0
 
 function hashSentenceKey(text:string){
   let h=0x811c9dc5
@@ -441,9 +446,10 @@ export async function extractLakeClaimsRaw(
   sentence:string,
   signal:AbortSignal,
   allowedCells?:Set<string>,
-  modelOverride?:string
+  modelOverride?:string,
+  minGapMs=5500
 ){
-  const targetModel=modelOverride&&services.includes(modelOverride as typeof services[number])?modelOverride:reviewModel
+  const targetModel=modelOverride&&services.includes(modelOverride as typeof services[number])?modelOverride:claimParserModel
   const cacheKey=JSON.stringify([targetModel,extractLakeVersion,hashSentenceKey(sentence),sentence])
   const cached=lakeClaimCache.get(cacheKey)
   if(cached){
@@ -459,33 +465,55 @@ export async function extractLakeClaimsRaw(
       fromCache:true,
     }
   }
-  const start=performance.now()
-  const r=await generate({task:'extract-lake-claims',model:targetModel,sentence},signal,undefined,claimParserTimeoutMs)
-  const elapsedMs=Math.round(performance.now()-start)
-  const rawList=(r.result as {claims?:unknown})?.claims
-  const inspected=inspectLakeExtractedClaims(rawList,sentence,allowedCells)
-  if(inspected.schemaError||!inspected.valid.length){
-    throw new AICallError('模型结构化解析未通过合法性与不造数校验',r.httpStatus,r.httpRequests,'validation')
+  const runTask=async()=>{
+    if(minGapMs>0&&lastLakeCallAt>0){
+      const waitMs=minGapMs-(Date.now()-lastLakeCallAt)
+      if(waitMs>0){
+        await new Promise<void>((resolve,reject)=>{
+          const timer=setTimeout(()=>{signal.removeEventListener('abort',onAbort);resolve()},waitMs)
+          const onAbort=()=>{clearTimeout(timer);reject(new AICallError('请求已取消',null,[],'cancelled'))}
+          if(signal.aborted){onAbort();return}
+          signal.addEventListener('abort',onAbort,{once:true})
+        })
+      }
+    }
+    const start=performance.now()
+    lastLakeCallAt=Date.now()
+    let r
+    try{
+      r=await generate({task:'extract-lake-claims',model:targetModel,sentence},signal,undefined,claimParserTimeoutMs)
+    }finally{
+      lastLakeCallAt=Date.now()
+    }
+    const elapsedMs=Math.round(performance.now()-start)
+    const rawList=(r.result as {claims?:unknown})?.claims
+    const inspected=inspectLakeExtractedClaims(rawList,sentence,allowedCells)
+    if(inspected.schemaError||!inspected.valid.length){
+      throw new AICallError('模型结构化解析未通过合法性与不造数校验',r.httpStatus,r.httpRequests,'validation')
+    }
+    if(lakeClaimCache.size>=64)lakeClaimCache.delete(lakeClaimCache.keys().next().value!)
+    lakeClaimCache.set(cacheKey,{
+      claims:inspected.valid,
+      dropped:inspected.dropped,
+      used:r.used,
+      tokens:r.tokens,
+      traceId:r.traceId,
+      elapsedMs,
+      cachedAt:new Date().toISOString(),
+    })
+    return {
+      claims:inspected.valid,
+      dropped:inspected.dropped,
+      used:r.used,
+      tokens:r.tokens,
+      httpStatus:r.httpStatus,
+      httpRequests:r.httpRequests,
+      traceId:r.traceId,
+      elapsedMs,
+      fromCache:false,
+    }
   }
-  if(lakeClaimCache.size>=64)lakeClaimCache.delete(lakeClaimCache.keys().next().value!)
-  lakeClaimCache.set(cacheKey,{
-    claims:inspected.valid,
-    dropped:inspected.dropped,
-    used:r.used,
-    tokens:r.tokens,
-    traceId:r.traceId,
-    elapsedMs,
-    cachedAt:new Date().toISOString(),
-  })
-  return {
-    claims:inspected.valid,
-    dropped:inspected.dropped,
-    used:r.used,
-    tokens:r.tokens,
-    httpStatus:r.httpStatus,
-    httpRequests:r.httpRequests,
-    traceId:r.traceId,
-    elapsedMs,
-    fromCache:false,
-  }
+  const slot=lakeQueue.then(runTask,runTask)
+  lakeQueue=slot.catch(()=>{})
+  return slot
 }

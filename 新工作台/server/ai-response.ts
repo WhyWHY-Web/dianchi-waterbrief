@@ -1,7 +1,7 @@
 import {exact, type AIRequest, type EvidenceText, validRewrite, validFinding} from './ai-evidence.ts'
 import {validOutput} from './ai-request.ts'
 import {lakeLimits,lakeRisks,lakeTopic,validExtractedClaims} from './claim-analysis.ts'
-import {lakeClaimKinds,lakeClaimMetrics,lakeClaimScopes} from './lake-claim-schema.ts'
+import {inspectLakeExtractedClaims,lakeClaimKinds,lakeClaimMetrics,lakeClaimScopes} from './lake-claim-schema.ts'
 import {localQuestion} from './editorial.ts'
 
 export function answerFacts(evidence:EvidenceText[]){
@@ -117,6 +117,39 @@ export function modelData(input:AIRequest){
 }
 
 export function normalizeOutput(input:AIRequest,result:unknown):unknown{
+  if(input.task==='extract-lake-claims'&&result&&typeof result==='object'&&!Array.isArray(result)){
+    const rawClaims=(result as {claims?:unknown}).claims
+    if(Array.isArray(rawClaims)){
+      const normSent=input.sentence.normalize('NFKC')
+      const bareYearRe=/^(?:201[5-9]|202[0-5])\s*年?$/
+      const yearSpanRe=/^(?:201[5-9]|202[0-5])\s*年?\s*[-—~至到]\s*(?:201[5-9]|202[0-5])\s*年?$/
+      const hasAnyYearOrStep=/\d{4}|第\s*\d{1,3}\s*期/
+      const claims=rawClaims.map(item=>{
+        if(!item||typeof item!=='object'||Array.isArray(item))return item
+        const obj={...(item as Record<string,unknown>)}
+        if(typeof obj.period==='string'){
+          const p=obj.period.normalize('NFKC').trim()
+          if(!p||p==='null'||bareYearRe.test(p)||yearSpanRe.test(p)||!hasAnyYearOrStep.test(p)){
+            obj.period=null
+          }else{
+            const m=p.match(/^(\d{4})[-年./](\d{1,2})月?$/)
+            if(m){
+              const y=Number(m[1]),mo=Number(m[2]),mp=String(mo).padStart(2,'0')
+              if(y>=2015&&y<=2025&&mo>=1&&mo<=12){
+                const groundedYm=normSent.includes(m[1])&&(normSent.includes(`${mo}月`)||normSent.includes(`${m[1]}-${mp}`)||normSent.includes(`${m[1]}/${mp}`)||normSent.includes(`${m[1]}.${mp}`))
+                if(!groundedYm)obj.period=null
+              }
+            }
+          }
+        }
+        if(typeof obj.value==='number'&&Number.isFinite(obj.value)){
+          obj.value=String(obj.value)
+        }
+        return obj
+      })
+      return {claims}
+    }
+  }
   if(input.task==='assistant-answer'&&input.protocol===3&&(lakeTopic.test(input.question)||withheld(input.question)||input.evidence.some(e=>lakeTopic.test(e.text)))){
     if(!exact(result,['select'])||!Array.isArray(result.select)||result.select.length>6||
       (withheld(input.question)&&result.select.length>0))return null
@@ -177,7 +210,11 @@ export function outputProblem(input:AIRequest,value:unknown):string{
     if(input.task==='compose-briefs')return '三个文体都必须把每个 E 编号各用一次，每个编号末尾加 a 或 b，不可输出正文。'
     if(input.task==='language-review')return '四个字段必须齐全。值只能填 segments 中存在的 S 编号或空字符串，禁止填证据编号或复制原文。'
     if(input.task==='extract-claims')return '核对枚举和必填项，quote 必须原样截取。'
-    if(input.task==='extract-lake-claims')return '仅返回 {"claims":[...]}，quote 逐字截取，value 必须出现在 quote 中，period 限定 2015-01..2025-12，禁止输出 verdict 或证据。'
+    if(input.task==='extract-lake-claims'){
+      const inspected=inspectLakeExtractedClaims((value as {claims?:unknown}|null)?.claims,input.sentence)
+      const detail=inspected.schemaError||inspected.dropped.map(d=>d.reason).join(',')||'unknown'
+      return `校验未通过（${detail}）。仅返回 {"claims":[...]}，10个必填键不可增删（禁止verdict/evidence/rewrite），quote 逐字截取自原文，cells 仅填原文显式 RxxCxx，无具体YYYY年MM月或第N期时 period 必须填 null，value 必须出现在 quote 中。`
+    }
     const rewrite=(value as {rewrite?:unknown})?.rewrite
     if(typeof rewrite==='string'&&rewrite.split(/[。！？!?]+/).filter(s=>s.trim()).length!==1)
       return '改写必须是一个完整句子，内部用逗号，句末只用一个句号。'

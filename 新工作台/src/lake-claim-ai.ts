@@ -20,6 +20,7 @@ export type LakeAiOverlay={
 }
 
 export type LakeAiRunResult={
+  claims:LakeExtractedClaim[]
   overlays:Record<number,LakeAiOverlay>
   extras:LakeAiOverlay[]
   model:string
@@ -344,12 +345,14 @@ export async function extractAndMergeLakeClaims(
   draft:string,
   ruleRows:ClaimRow[],
   signal:AbortSignal,
-  modelOverride?:string
+  modelOverride?:string,
+  minGapMs?:number
 ):Promise<LakeAiRunResult>{
   const allowedCells=new Set(cx.visible.map(c=>c.id))
-  const res=await extractLakeClaimsRaw(draft,signal,allowedCells,modelOverride)
+  const res=await extractLakeClaimsRaw(draft,signal,allowedCells,modelOverride,minGapMs)
   const merged=mergeRuleAndAiClaims(cx,ruleRows,res.claims)
   return {
+    claims:res.claims,
     overlays:merged.overlays,
     extras:merged.extras,
     model:res.used,

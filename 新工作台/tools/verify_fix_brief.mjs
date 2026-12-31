@@ -253,7 +253,7 @@ try {
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
     page.on('console', (m) => {
       if (m.type() === 'error') {
-        if (allowExpected502 && /502/.test(m.text())) return
+        if (allowExpected502 && /50[24]/.test(m.text())) return
         errors.push('console: ' + m.text())
       }
     })
@@ -329,8 +329,11 @@ try {
       }
     }
 
-    // P0-4 Browser check: 1 POST per click, 502 shows 0/blocked replay, live 200 shows model/ms/trace
-    let aiMode = '502'
+    // P0-4 + P1-1 Unified AI Entry Browser check:
+    // ONLY 1 primary AI button (AI 结构化解析（实验性）), 0 legacy AI 语义复核 buttons,
+    // 429/1305 vs timeout UI distinction, inline 一键重试 AI 解析 (reuses confirmed payload), and conflict copy gate
+    assert.equal(await page.getByRole('button', { name: /AI 语义复核/ }).count(), 0, 'P1-1 不得再对外保留旧 AI 语义复核按钮')
+    let aiMode = '429'
     let aiRequests = []
     await page.route('https://ai.hicedu.cn/**', async (route) => {
       const reqBody = JSON.parse(route.request().postData() || '{}')
@@ -339,12 +342,20 @@ try {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Expose-Headers': 'X-Jinsha-Trace, X-Jinsha-Worker-Ms, X-Jinsha-Upstream-Ms, X-Jinsha-Upstream-Status',
       }
-      if (aiMode === '502') {
+      if (aiMode === '429') {
         return route.fulfill({
           status: 502,
-          headers: { ...corsHeaders, 'X-Jinsha-Trace': 'dc_mock502', 'X-Jinsha-Upstream-Status': '401' },
+          headers: { ...corsHeaders, 'X-Jinsha-Trace': 'dc_mock429', 'X-Jinsha-Upstream-Status': '429' },
           contentType: 'application/json',
-          body: JSON.stringify({ error: 'upstream', status: 401, code: '1001', traceId: 'dc_mock502' }),
+          body: JSON.stringify({ error: 'upstream', status: 429, code: '1305', traceId: 'dc_mock429' }),
+        })
+      }
+      if (aiMode === '504') {
+        return route.fulfill({
+          status: 504,
+          headers: { ...corsHeaders, 'X-Jinsha-Trace': 'dc_mock504' },
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'timeout', traceId: 'dc_mock504' }),
         })
       }
       if (reqBody.task === 'extract-lake-claims') {
@@ -375,65 +386,53 @@ try {
         })
       }
       return route.fulfill({
-        status: 200,
-        headers: { ...corsHeaders, 'X-Jinsha-Trace': 'dc_mock200', 'X-Jinsha-Worker-Ms': '12', 'X-Jinsha-Upstream-Ms': '118' },
+        status: 400,
+        headers: corsHeaders,
         contentType: 'application/json',
-        body: JSON.stringify({
-          model: reqBody.model,
-          promptVersion: promptVersion(reqBody),
-          result: { risks: [{ code: 'missing', quote: '台账里可以先按无藻正常一并销号' }] },
-        }),
+        body: JSON.stringify({ error: 'unexpected-legacy-task' }),
       })
     })
 
-    allowExpected502 = true
+    // 1. Unified entry on H03 demo button opens ClaimAiConfirm without sending
     await page.getByRole('button', { name: /看 AI 补充示例/ }).click()
     await page.waitForFunction((s) => (document.querySelector('#claim-review-panel textarea')?.value || '').includes(s), '阴雨遮挡没拍清')
-    await page.locator('.claim-send-confirm').waitFor()
-    await page.getByRole('button', { name: '确认发送到云端复核' }).click()
-    await page.waitForFunction(() => document.querySelector('#claim-review-panel')?.innerText.includes('云端未完成'))
-    assert.equal(aiRequests.length, 1, 'P0-4 单次点击只能产生 1 次上游 POST')
-    const panel502 = await page.locator('#claim-review-panel').innerText()
-    assert.ok(!panel502.includes('AI 补充 2 项'), 'P0-4 502 失败时不得显示 AI 补充 2 项')
-    assert.ok(!panel502.includes('AI 未发现风险'), 'P0-4 失败时不得写成 AI 未发现风险')
-    assert.ok(panel502.includes('HTTP 401'), 'P0-4 失败应透传可诊断状态')
-    allowExpected502 = false
+    await page.getByRole('region', { name: 'AI 结构化解析发送确认' }).waitFor()
+    assert.equal(aiRequests.length, 0, '点击示例与打开确认面板前不得发出任何请求')
 
-    aiMode = '200'
+    // 2. HTTP 429 / 1305 test -> distinct UI label + 一键重试 AI 解析 button + 0 AI candidates
+    allowExpected502 = true
+    aiMode = '429'
+    await page.getByRole('button', { name: '确认执行 AI 结构化解析' }).click()
+    await page.waitForFunction(() => document.querySelector('#claim-review-panel')?.innerText.includes('上游限频 HTTP 429'), undefined, { timeout: 20000 })
+    assert.deepEqual(aiRequests, ['extract-lake-claims'], '单次点击只能产生 1 次 POST')
+    const panel429 = await page.locator('#claim-review-panel').innerText()
+    assert.ok(panel429.includes('1305') && panel429.includes('dc_mock429'), '限频失败必须展示错误码 1305 与 traceId')
+    assert.ok(!panel429.includes('AI 补充 2 项'), '失败时不得显示回放计数 AI 补充 2 项')
+    await page.getByRole('button', { name: '一键重试 AI 解析' }).waitFor()
+
+    // 3. Click 一键重试 AI 解析 -> reuses confirmed payload (NO re-entering confirm dialog!), test 504 timeout distinction
+    aiMode = '504'
     aiRequests = []
-    await page.getByRole('button', { name: '重试 AI 复核' }).click()
-    try {
-      await page.waitForFunction(() => document.querySelector('#claim-review-panel')?.innerText.includes('AI 补充 · 规则未覆盖'))
-    } catch (e) {
-      const diagText = await page.locator('#claim-review-panel').innerText().catch(() => '')
-      throw new Error(`重试 AI 复核超时: requests=${JSON.stringify(aiRequests)} | panel=${diagText.slice(0, 600)}`, { cause: e })
-    }
-    assert.equal(aiRequests.length, 1, 'P0-4 重试只能产生 1 次上游 POST')
-    const panel200 = await page.locator('#claim-review-panel').innerText()
-    assert.ok(panel200.includes('glm-4-flash-250414') && panel200.includes('dc_mock200') && /\d+\s*ms/.test(panel200), 'P0-4 live 成功应展示模型/耗时/trace')
+    await page.getByRole('button', { name: '一键重试 AI 解析' }).click()
+    await page.waitForFunction(() => document.querySelector('#claim-review-panel')?.innerText.includes('请求超时'), undefined, { timeout: 20000 })
+    assert.deepEqual(aiRequests, ['extract-lake-claims'], '一键重试只能产生 1 次 POST 且不需重填')
 
-    // Scheme A Browser check: AI 结构化解析 two-step confirm, 502 fallback, 200 conflict side-by-side & copy gate
+    // 4. Switch to conflicting 200 on single-cell sentence -> side-by-side conflict card & copy gate
+    allowExpected502 = false
     await page.getByRole('button', { name: '从空白开始' }).click()
     await box.fill('2021年10月，R01C10的FAI是-0.01766。')
     await page.getByRole('button', { name: '逐句核查' }).click()
     await page.locator('.claim-parts button').nth(1).waitFor()
-    aiRequests = []
-    await page.getByRole('button', { name: 'AI 结构化解析（发送脱敏原句）' }).click()
-    await page.getByRole('region', { name: 'AI 结构化解析发送确认' }).waitFor()
-    assert.equal(aiRequests.length, 0, '未确认执行 AI 结构化解析前不得发网')
-    allowExpected502 = true
-    aiMode = '502'
-    await page.getByRole('button', { name: '确认执行 AI 结构化解析' }).click()
-    await page.waitForFunction(() => document.querySelector('#claim-review-panel')?.innerText.includes('实时解析未完成'))
-    assert.deepEqual(aiRequests, ['extract-lake-claims'], '结构化解析 502 只能产生 1 次 POST')
-    allowExpected502 = false
-
     aiMode = '200'
     aiRequests = []
-    await page.getByRole('button', { name: 'AI 结构化解析（发送脱敏原句）' }).click()
+    await page.getByRole('button', { name: 'AI 结构化解析（实验性）' }).click()
+    await page.getByRole('region', { name: 'AI 结构化解析发送确认' }).waitFor()
+    assert.equal(aiRequests.length, 0, '未确认执行 AI 结构化解析前不得发网')
     await page.getByRole('button', { name: '确认执行 AI 结构化解析' }).click()
-    await page.waitForFunction(() => document.querySelector('#claim-review-panel')?.innerText.includes('AI 结构化解析已完成'))
+    await page.waitForFunction(() => document.querySelector('#claim-review-panel')?.innerText.includes('AI 结构化解析已完成'), undefined, { timeout: 20000 })
     assert.deepEqual(aiRequests, ['extract-lake-claims'], '结构化解析 200 只能产生 1 次 POST')
+    const panel200 = await page.locator('#claim-review-panel').innerText()
+    assert.ok(panel200.includes('glm-4-flash-250414') && panel200.includes('dc_parse200') && /\d+\s*ms/.test(panel200), 'live 成功应展示模型/耗时/trace')
     await page.locator('.claim-parts button').nth(1).click()
     await page.locator('.claim-conflict-grid').waitFor()
     const conflictText = await page.locator('.claim-conflict-grid').innerText()

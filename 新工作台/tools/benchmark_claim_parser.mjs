@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { inspectLakeExtractedClaims } from '../server/lake-claim-schema.ts'
@@ -17,6 +17,8 @@ const { values } = parseArgs({
     live: { type: 'boolean', default: false },
     limit: { type: 'string', default: '20' },
     'delay-ms': { type: 'string', default: '1850' },
+    models: { type: 'string', default: '' },
+    out: { type: 'string', default: '' },
   },
 })
 
@@ -176,7 +178,7 @@ if (!values.live) {
       }
 
       const ruleRows = checkClaims(cx, item.sentence)
-      const res1 = await extractAndMergeLakeClaims(cx, item.sentence, ruleRows, new AbortController().signal, services[1])
+      const res1 = await extractAndMergeLakeClaims(cx, item.sentence, ruleRows, new AbortController().signal, services[1], 0)
       latencies.push(res1.elapsedMs)
       schemaValid++
       for (const ov of Object.values(res1.overlays)) {
@@ -186,18 +188,18 @@ if (!values.live) {
       }
       // Second call on identical sentence must hit hash cache (0 upstream fetch)
       const beforeCacheCalls = roundCalls
-      const res2 = await extractAndMergeLakeClaims(cx, item.sentence, ruleRows, new AbortController().signal, services[1])
+      const res2 = await extractAndMergeLakeClaims(cx, item.sentence, ruleRows, new AbortController().signal, services[1], 0)
       if (res2.fromCache && roundCalls === beforeCacheCalls) cacheHits++
     }
 
-    // Verify 12s timeout fallback rejects with AICallError cleanly on uncached sentence
+    // Verify 18s timeout fallback rejects with AICallError cleanly on uncached sentence
     globalThis.fetch = async () => {
       throw Object.assign(new Error('timeout'), { name: 'TimeoutError' })
     }
     const uncachedSentence = 'R01C10在第10期水华疑似消退，超时回退测试句。'
     const r0 = checkClaims(cx, uncachedSentence)
     await assert.rejects(
-      extractAndMergeLakeClaims(cx, uncachedSentence, r0, new AbortController().signal, services[1]),
+      extractAndMergeLakeClaims(cx, uncachedSentence, r0, new AbortController().signal, services[1], 0),
       (err) => err instanceof AICallError
     )
   } finally {
@@ -211,9 +213,10 @@ if (!values.live) {
     JSON.stringify(
       {
         mode: 'mock',
+        isMockFixture: true,
         testedSentences: sample20.length,
         hardConstraintChecks: '4/4 rejected + 1/1 conflict preserved side-by-side',
-        schemaPassRate: ((schemaValid / sample20.length) * 100).toFixed(1) + '%',
+        mockSchemaPassRate: ((schemaValid / sample20.length) * 100).toFixed(1) + '%',
         hallucinatedNumbers: hallucinated,
         hashCacheHits: `${cacheHits}/${sample20.length}`,
         timeoutFallbackVerified: true,
@@ -225,10 +228,13 @@ if (!values.live) {
     )
   )
 } else {
-  // 3. Live dual-model benchmark: glm-4-flash-250414 vs glm-4.7-flash across 20 sentences
+  // 3. Live model benchmark: explicit pacing, saving both successes and failures verbatim
   const proxyUrl = process.env.VITE_AI_PROXY_URL?.trim() || 'https://ai.hicedu.cn/'
   const liveOrigin = 'https://dianchi-prod-d4gr6rxhz6b8abea4-1540439561.tcloudbaseapp.com'
   const delayMs = Math.max(0, Number(values['delay-ms']) || 0)
+  const targetModels = values.models.trim()
+    ? values.models.split(',').map((s) => s.trim()).filter(Boolean)
+    : [services[1], services[0]]
   globalThis.__JINSHA_TEST_AI_URL__ = proxyUrl
   const origLiveFetch = globalThis.fetch
   globalThis.fetch = (input, init = {}) => {
@@ -241,9 +247,10 @@ if (!values.live) {
     return origLiveFetch(input, init)
   }
   const results = []
+  const items = []
   try {
     let sent = 0
-    for (const modelName of [services[1], services[0]]) {
+    for (const modelName of targetModels) {
       const times = []
       const errorCounts = {}
       let pass = 0
@@ -253,27 +260,80 @@ if (!values.live) {
         if (sent > 0 && delayMs > 0) await new Promise((r) => setTimeout(r, delayMs))
         sent++
         const ruleRows = checkClaims(cx, item.sentence)
+        const timestamp = new Date().toISOString()
         const t0 = performance.now()
         try {
-          const res = await extractAndMergeLakeClaims(cx, item.sentence, ruleRows, new AbortController().signal, modelName)
-          times.push(Math.round(performance.now() - t0))
+          const res = await extractAndMergeLakeClaims(cx, item.sentence, ruleRows, new AbortController().signal, modelName, 0)
+          const elapsedMs = Math.round(performance.now() - t0)
+          times.push(elapsedMs)
           pass++
+          let itemHallucinated = 0
           for (const ov of Object.values(res.overlays)) {
-            if (ov.extracted.value !== null && !ov.extracted.quote.normalize('NFKC').includes(ov.extracted.value)) hallucinated++
+            if (ov.extracted.value !== null && !ov.extracted.quote.normalize('NFKC').includes(ov.extracted.value)) {
+              hallucinated++
+              itemHallucinated++
+            }
           }
+          items.push({
+            id: item.id,
+            category: item.category,
+            sentence: item.sentence,
+            expected: item.expected ?? [],
+            expectRisk: !!item.expectRisk,
+            model: res.model || modelName,
+            timestamp,
+            traceId: res.traceId || null,
+            elapsedMs,
+            httpStatus: res.httpRequests.at(-1)?.httpStatus ?? 200,
+            upstreamStatus: null,
+            upstreamCode: null,
+            status: 'success',
+            error: null,
+            errorKind: null,
+            claims: res.claims,
+            overlays: res.overlays,
+            extras: res.extras,
+            conflictsCount: res.conflictsCount,
+            hallucinatedNumbers: itemHallucinated,
+          })
         } catch (err) {
-          times.push(Math.round(performance.now() - t0))
+          const elapsedMs = Math.round(performance.now() - t0)
+          times.push(elapsedMs)
           fail++
           const msg = err instanceof Error ? err.message : String(err)
           errorCounts[msg] = (errorCounts[msg] || 0) + 1
+          const aiErr = err instanceof AICallError ? err : null
+          items.push({
+            id: item.id,
+            category: item.category,
+            sentence: item.sentence,
+            expected: item.expected ?? [],
+            expectRisk: !!item.expectRisk,
+            model: modelName,
+            timestamp,
+            traceId: aiErr?.traceId ?? null,
+            elapsedMs,
+            httpStatus: aiErr?.httpStatus ?? null,
+            upstreamStatus: aiErr?.upstreamStatus ?? null,
+            upstreamCode: aiErr?.upstreamCode ?? null,
+            status: 'error',
+            error: msg,
+            errorKind: aiErr?.failureKind ?? null,
+            claims: [],
+            overlays: {},
+            extras: [],
+            conflictsCount: 0,
+            hallucinatedNumbers: 0,
+          })
         }
       }
       times.sort((a, b) => a - b)
       results.push({
         model: modelName,
         total: sample20.length,
-        schemaPass: pass,
-        schemaPassRate: ((pass / sample20.length) * 100).toFixed(1) + '%',
+        liveSuccessCount: pass,
+        liveSuccessRate: ((pass / sample20.length) * 100).toFixed(1) + '%',
+        liveSchemaPassRate: ((pass / sample20.length) * 100).toFixed(1) + '%',
         failures: fail,
         ...(fail ? { errorCounts } : {}),
         hallucinatedNumbers: hallucinated,
@@ -285,5 +345,21 @@ if (!values.live) {
     globalThis.fetch = origLiveFetch
     delete globalThis.__JINSHA_TEST_AI_URL__
   }
-  console.log(JSON.stringify({ mode: 'live', proxyUrl, models: results }, null, 2))
+  const report = {
+    mode: 'live',
+    isMockFixture: false,
+    generatedAt: new Date().toISOString(),
+    promptVersion,
+    proxyUrl,
+    delayMs,
+    models: results,
+    items,
+    humanAudit: [],
+  }
+  if (values.out.trim()) {
+    const outPath = resolve(root, values.out.trim())
+    mkdirSync(dirname(outPath), { recursive: true })
+    writeFileSync(outPath, JSON.stringify(report, null, 2) + '\n', 'utf8')
+  }
+  console.log(JSON.stringify({ ...report, itemsCount: items.length, items: undefined }, null, 2))
 }

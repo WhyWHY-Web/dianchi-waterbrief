@@ -50,7 +50,7 @@ export default function H03ReplayPanel({
         <button type="button" aria-pressed={h03ReplayAck} onClick={onToggleAck}>
           {h03ReplayAck?'已人工确认回放候选':'确认回放候选待复核'}
         </button>
-        <small>此卡片仅展示离线留档回放结果（断网亦可查看），与当前文本实时核查严格分开；点击下方「确认发送到云端复核」才发起实时调用。</small>
+        <small>此卡片仅展示离线留档回放结果（断网亦可查看），与当前文本实时解析严格分开；仅当您点击「确认执行 AI 结构化解析」后才发起实时请求。</small>
       </div>
     </div>}
   </div>

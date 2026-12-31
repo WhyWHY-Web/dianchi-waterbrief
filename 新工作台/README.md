@@ -24,7 +24,12 @@ npm.cmd run test:browser-public
 node tools/verify_public_demo.mjs
 ```
 
-浏览器检查需 Chrome 和 playwright-core。可通过 JINSHA_PLAYWRIGHT_MODULE 指定模块。外域阻断测试覆盖本机静态站，不能代替手机流量验收。CloudBase 根目录部署时首页和错误页均指向 index.html。子路径镜像导出时省略 --cloudbase，并从镜像根路径进入。发布后比对 RELEASE.json 的 gitCommit、批次及样例标记。GitHub Pages 与 Gitee 同步作为公网与代码镜像，历史底座归档见 [docs/legacy-jinsha.md](../docs/legacy-jinsha.md)。
+- 浏览器回归、首屏与盲测命令（含离线 Mock 与真实代理分离口径，完整复测记录见 [FIXES-v1.4.1.md](../FIXES-v1.4.1.md)）：
+  - `node tools/benchmark_claim_parser.mjs`（Mock 夹具回归，`isMockFixture: true`）；真实代理压测与逐条人工审计使用 `node tools/benchmark_claim_parser.mjs --live --limit 10 --delay-ms 6500 --models glm-4-flash-250414 --out tools/fixtures/live-claim-eval-v1.4.1.json`。
+  - `node tools/verify_blind_eval.mjs --split all --ai-flag off --enforce-gate`（同态复核 `dev40`、`holdout1_historical` 与冻结全新未见 `holdout2`）。
+  - `node scripts/deploy_cloudbase_gzip.mjs --site $env:DIANCHI_SITE --env dianchi-prod-d4gr6rxhz6b8abea4`（按对象写入 `Content-Encoding: gzip`，配合 `node tools/measure_first_screen.mjs --url ... --max-wire-kib 600` 核验 CloudBase 与 GitHub Pages 线上传输总量）。
+
+浏览器检查需 Chrome 和 playwright-core。可通过 JINSHA_PLAYWRIGHT_MODULE 指定模块。外域阻断测试覆盖本机静态站，不能代替手机流量验收。CloudBase 根目录部署需使用 `deploy_cloudbase_gzip.mjs` 为 JS/CSS/HTML/JSON/SVG 显式设置 `Content-Encoding: gzip`（避免原生 `tcb hosting deploy` 未压缩直传导致首屏膨胀）。子路径镜像导出时省略 `--cloudbase`，并从镜像根路径进入。发布后比对 RELEASE.json 的 gitCommit、批次及样例标记。GitHub Pages 与 Gitee 同步作为公网与代码镜像，历史底座归档见 [docs/legacy-jinsha.md](../docs/legacy-jinsha.md)。
 
 简报在导出时加载同源 Noto Serif SC 常规字重，来源为 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/notoserifsc)，许可见 public/fonts/NotoSerifSC-OFL.txt。交接包内 9 份文件及一份校验清单仅供核对，不代表身份认证。
 
@@ -72,7 +77,7 @@ node tools/verify_public_demo.mjs
 
 ### 逐句复核和证据助手的代理
 
-公开站的两个入口仅读取 `VITE_AI_PROXY_URL` 和 `VITE_AI_MODEL`。留空地址即可离线使用。填写地址后，两个入口仍默认使用本地模式，由用户主动勾选智谱辅助。审稿发送前可展开脱敏原句与完整证据预览。模型留空时两个入口均使用现有的 `glm-4-flash-250414`。证据助手配置为 `glm-4.7-flash` 且遇到限流时，会在同一超时内尝试原有备用模型，面板显示实际答复的模型。旧 Node 服务的 `JINSHA_AGENT_MODEL=off` 只控制本机服务。静态页面不会读取本机密钥。
+公开站仅保留统一入口 **`AI 结构化解析（实验性）`**（移除旧双按钮中的 `AI 语义复核（智谱 GLM）`），仅读取 `VITE_AI_PROXY_URL` 和 `VITE_AI_MODEL`。留空地址即可离线使用；填写地址后仍默认本地规则优先，两步确认后方才发送脱敏原句。`claimParserModel` 默认 `glm-4-flash-250414`（经 `ai.hicedu.cn` 实测较 `glm-4.7-flash` 显著减少 `429/1305` 限流），单次请求上限 `18 秒`、客户端串行队列 `5.5 秒` 最小间隔、Worker 仅对 `extract-lake-claims` 遇到上游 `429` 时串行退避 `2.5 秒` 重试 1 次；失败时显式区分 `429/1305` 与超时并提供原地「一键重试 AI 解析」。旧 Node 服务的 `JINSHA_AGENT_MODEL=off` 只控制本机服务，静态页面不会读取本机密钥。
 
 在 `新工作台/` 运行以下三条命令。首次设置 Secret 时若提示创建 Worker，选择创建。只在隐藏提示中输入新的智谱标准 API 密钥。PowerShell 如拦截 npx.ps1，可将 npx 换成 npx.cmd。
 

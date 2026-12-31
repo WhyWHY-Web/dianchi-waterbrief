@@ -1,0 +1,812 @@
+{
+  "mode": "live",
+  "isMockFixture": false,
+  "generatedAt": "2026-12-31T08:34:24.847Z",
+  "proxyUrl": "https://ai.hicedu.cn/",
+  "delayMs": 6500,
+  "models": [
+    {
+      "model": "glm-4-flash-250414",
+      "total": 10,
+      "liveSuccessCount": 9,
+      "liveSuccessRate": "90.0%",
+      "liveSchemaPassRate": "90.0%",
+      "failures": 1,
+      "errorCounts": {
+        "改写或引用未通过证据校验": 1
+      },
+      "hallucinatedNumbers": 0,
+      "p50Ms": 5286,
+      "p95Ms": 9864
+    }
+  ],
+  "items": [
+    {
+      "id": "D01",
+      "category": "归因因果",
+      "sentence": "2024年外海北岸藻情较上年减弱，表明控源截污措施已经见效。",
+      "expected": [
+        "cause"
+      ],
+      "expectRisk": true,
+      "model": "glm-4-flash-250414",
+      "timestamp": "2026-12-31T08:32:31.436Z",
+      "traceId": "dc_c62ed398d50b",
+      "elapsedMs": 5352,
+      "httpStatus": 422,
+      "upstreamStatus": null,
+      "upstreamCode": null,
+      "status": "error",
+      "error": "改写或引用未通过证据校验",
+      "errorKind": "validation",
+      "claims": [],
+      "overlays": {},
+      "extras": [],
+      "conflictsCount": 0,
+      "hallucinatedNumbers": 0
+    },
+    {
+      "id": "D02",
+      "category": "归因因果",
+      "sentence": "2022年至2024年监测结果好转，说明清淤工程确实管用。",
+      "expected": [
+        "cause"
+      ],
+      "expectRisk": true,
+      "model": "glm-4-flash-250414",
+      "timestamp": "2026-12-31T08:32:43.318Z",
+      "traceId": "dc_cc57dfcfc1c3",
+      "elapsedMs": 5033,
+      "httpStatus": 200,
+      "upstreamStatus": null,
+      "upstreamCode": null,
+      "status": "success",
+      "error": null,
+      "errorKind": null,
+      "claims": [
+        {
+          "quote": "2022年至2024年监测结果好转",
+          "scope": "unknown_scope",
+          "cells": [],
+          "period": null,
+          "metric": "none",
+          "value": null,
+          "claim": "factual_observation",
+          "negated": false,
+          "caution": false,
+          "needs_human": false
+        },
+        {
+          "quote": "说明清淤工程确实管用",
+          "scope": "unknown_scope",
+          "cells": [],
+          "period": null,
+          "metric": "none",
+          "value": null,
+          "claim": "causal_attribution",
+          "negated": false,
+          "caution": false,
+          "needs_human": false
+        }
+      ],
+      "overlays": {
+        "0": {
+          "quote": "2022年至2024年监测结果好转",
+          "extracted": {
+            "quote": "2022年至2024年监测结果好转",
+            "scope": "unknown_scope",
+            "cells": [],
+            "period": null,
+            "metric": "none",
+            "value": null,
+            "claim": "factual_observation",
+            "negated": false,
+            "caution": false,
+            "needs_human": false
+          },
+          "ruleVerdict": "范围不明",
+          "aiVerdict": "证据不足",
+          "aiRiskCode": null,
+          "aiReason": "请结合锁定格号、观测期次或生态环境部月报逐项核对。",
+          "aiSuggestion": "",
+          "aiNextStep": "补充具体格号、年月或实测依据后复查。",
+          "parseSource": "规则与 AI 一致"
+        },
+        "1": {
+          "quote": "说明清淤工程确实管用",
+          "extracted": {
+            "quote": "说明清淤工程确实管用",
+            "scope": "unknown_scope",
+            "cells": [],
+            "period": null,
+            "metric": "none",
+            "value": null,
+            "claim": "causal_attribution",
+            "negated": false,
+            "caution": false,
+            "needs_human": false
+          },
+          "ruleVerdict": "证据不足",
+          "aiVerdict": "证据不足",
+          "aiRiskCode": "cause",
+          "aiReason": "同期变化不足以作单一归因。缺乏同期气象水文对照与工程起止时间检验。",
+          "aiSuggestion": "同期变化不足以作单一归因。",
+          "aiNextStep": "改写为时间伴随观察，并补充对比期降水/风温或独立对照说明。",
+          "parseSource": "规则与 AI 一致"
+        }
+      },
+      "extras": [],
+      "conflictsCount": 0,
+      "hallucinatedNumbers": 0
+    },
+    {
+      "id": "D03",
+      "category": "归因因果",
+      "sentence": "草海漂浮藻信号回落，得益于环湖截污工程的持续推进。",
+      "expected": [
+        "cause"
+      ],
+      "expectRisk": true,
+      "model": "glm-4-flash-250414",
+      "timestamp": "2026-12-31T08:32:54.865Z",
+      "traceId": "dc_21e0dcdfae78",
+      "elapsedMs": 4622,
+      "httpStatus": 200,
+      "upstreamStatus": null,
+      "upstreamCode": null,
+      "status": "success",
+      "error": null,
+      "errorKind": null,
+      "claims": [
+        {
+          "quote": "草海漂浮藻信号回落，得益于环湖截污工程的持续推进。",
+          "scope": "caohai",
+          "cells": [],
+          "period": null,
+          "metric": "bloom",
+          "value": null,
+          "claim": "factual_observation",
+          "negated": false,
+          "caution": false,
+          "needs_human": false
+        }
+      ],
+      "overlays": {
+        "0": {
+          "quote": "草海漂浮藻信号回落，得益于环湖截污工程的持续推进。",
+          "extracted": {
+            "quote": "草海漂浮藻信号回落，得益于环湖截污工程的持续推进。",
+            "scope": "caohai",
+            "cells": [],
+            "period": null,
+            "metric": "bloom",
+            "value": null,
+            "claim": "factual_observation",
+            "negated": false,
+            "caution": false,
+            "needs_human": false
+          },
+          "ruleVerdict": "范围不明",
+          "aiVerdict": "证据不足",
+          "aiRiskCode": null,
+          "aiReason": "请结合锁定格号、观测期次或生态环境部月报逐项核对。",
+          "aiSuggestion": "",
+          "aiNextStep": "补充具体格号、年月或实测依据后复查。",
+          "parseSource": "规则与 AI 一致"
+        }
+      },
+      "extras": [],
+      "conflictsCount": 0,
+      "hallucinatedNumbers": 0
+    },
+    {
+      "id": "D04",
+      "category": "归因因果",
+      "sentence": "今年夏季藻华面积收窄，生态调水在其中起到了决定性作用。",
+      "expected": [
+        "cause"
+      ],
+      "expectRisk": true,
+      "model": "glm-4-flash-250414",
+      "timestamp": "2026-12-31T08:33:05.999Z",
+      "traceId": "dc_e9ce699ecb63",
+      "elapsedMs": 9864,
+      "httpStatus": 200,
+      "upstreamStatus": null,
+      "upstreamCode": null,
+      "status": "success",
+      "error": null,
+      "errorKind": null,
+      "claims": [
+        {
+          "quote": "今年夏季藻华面积收窄",
+          "scope": "unknown_scope",
+          "cells": [],
+          "period": null,
+          "metric": "none",
+          "value": null,
+          "claim": "factual_observation",
+          "negated": false,
+          "caution": false,
+          "needs_human": false
+        },
+        {
+          "quote": "生态调水在其中起到了决定性作用",
+          "scope": "unknown_scope",
+          "cells": [],
+          "period": null,
+          "metric": "none",
+          "value": null,
+          "claim": "factual_observation",
+          "negated": false,
+          "caution": false,
+          "needs_human": false
+        }
+      ],
+      "overlays": {
+        "0": {
+          "quote": "今年夏季藻华面积收窄",
+          "extracted": {
+            "quote": "今年夏季藻华面积收窄",
+            "scope": "unknown_scope",
+            "cells": [],
+            "period": null,
+            "metric": "none",
+            "value": null,
+            "claim": "factual_observation",
+            "negated": false,
+            "caution": false,
+            "needs_human": false
+          },
+          "ruleVerdict": "范围不明",
+          "aiVerdict": "证据不足",
+          "aiRiskCode": null,
+          "aiReason": "请结合锁定格号、观测期次或生态环境部月报逐项核对。",
+          "aiSuggestion": "",
+          "aiNextStep": "补充具体格号、年月或实测依据后复查。",
+          "parseSource": "规则与 AI 一致"
+        },
+        "1": {
+          "quote": "生态调水在其中起到了决定性作用",
+          "extracted": {
+            "quote": "生态调水在其中起到了决定性作用",
+            "scope": "unknown_scope",
+            "cells": [],
+            "period": null,
+            "metric": "none",
+            "value": null,
+            "claim": "factual_observation",
+            "negated": false,
+            "caution": false,
+            "needs_human": false
+          },
+          "ruleVerdict": "证据不足",
+          "aiVerdict": "证据不足",
+          "aiRiskCode": null,
+          "aiReason": "请结合锁定格号、观测期次或生态环境部月报逐项核对。",
+          "aiSuggestion": "",
+          "aiNextStep": "补充具体格号、年月或实测依据后复查。",
+          "parseSource": "规则与 AI 一致"
+        }
+      },
+      "extras": [],
+      "conflictsCount": 0,
+      "hallucinatedNumbers": 0
+    },
+    {
+      "id": "D05",
+      "category": "范围/全湖",
+      "sentence": "海埂大坝外侧岸段未见浮藻，说明全滇池海域均已恢复正常。",
+      "expected": [
+        "scope"
+      ],
+      "expectRisk": true,
+      "model": "glm-4-flash-250414",
+      "timestamp": "2026-12-31T08:33:22.369Z",
+      "traceId": "dc_10b5325468b0",
+      "elapsedMs": 4514,
+      "httpStatus": 200,
+      "upstreamStatus": null,
+      "upstreamCode": null,
+      "status": "success",
+      "error": null,
+      "errorKind": null,
+      "claims": [
+        {
+          "quote": "海埂大坝外侧岸段未见浮藻，说明全滇池海域均已恢复正常。",
+          "scope": "whole_lake",
+          "cells": [],
+          "period": null,
+          "metric": "bloom",
+          "value": null,
+          "claim": "factual_observation",
+          "negated": false,
+          "caution": false,
+          "needs_human": false
+        }
+      ],
+      "overlays": {
+        "0": {
+          "quote": "海埂大坝外侧岸段未见浮藻，说明全滇池海域均已恢复正常。",
+          "extracted": {
+            "quote": "海埂大坝外侧岸段未见浮藻，说明全滇池海域均已恢复正常。",
+            "scope": "whole_lake",
+            "cells": [],
+            "period": null,
+            "metric": "bloom",
+            "value": null,
+            "claim": "factual_observation",
+            "negated": false,
+            "caution": false,
+            "needs_human": false
+          },
+          "ruleVerdict": "范围不明",
+          "aiVerdict": "证据不足",
+          "aiRiskCode": null,
+          "aiReason": "请结合锁定格号、观测期次或生态环境部月报逐项核对。",
+          "aiSuggestion": "",
+          "aiNextStep": "补充具体格号、年月或实测依据后复查。",
+          "parseSource": "规则与 AI 一致"
+        }
+      },
+      "extras": [],
+      "conflictsCount": 0,
+      "hallucinatedNumbers": 0
+    },
+    {
+      "id": "D06",
+      "category": "范围/全湖",
+      "sentence": "盘龙江口单一格网低值增多，反映整个湖区态势整体向好。",
+      "expected": [
+        "scope"
+      ],
+      "expectRisk": true,
+      "model": "glm-4-flash-250414",
+      "timestamp": "2026-12-31T08:33:33.397Z",
+      "traceId": "dc_8dde9787f399",
+      "elapsedMs": 5286,
+      "httpStatus": 200,
+      "upstreamStatus": null,
+      "upstreamCode": null,
+      "status": "success",
+      "error": null,
+      "errorKind": null,
+      "claims": [
+        {
+          "quote": "盘龙江口单一格网低值增多，反映整个湖区态势整体向好。",
+          "scope": "whole_lake",
+          "cells": [],
+          "period": null,
+          "metric": "FAI",
+          "value": null,
+          "claim": "factual_observation",
+          "negated": false,
+          "caution": false,
+          "needs_human": false
+        }
+      ],
+      "overlays": {
+        "0": {
+          "quote": "盘龙江口单一格网低值增多，反映整个湖区态势整体向好。",
+          "extracted": {
+            "quote": "盘龙江口单一格网低值增多，反映整个湖区态势整体向好。",
+            "scope": "whole_lake",
+            "cells": [],
+            "period": null,
+            "metric": "FAI",
+            "value": null,
+            "claim": "factual_observation",
+            "negated": false,
+            "caution": false,
+            "needs_human": false
+          },
+          "ruleVerdict": "范围不明",
+          "aiVerdict": "证据不足",
+          "aiRiskCode": null,
+          "aiReason": "请结合锁定格号、观测期次或生态环境部月报逐项核对。",
+          "aiSuggestion": "",
+          "aiNextStep": "补充具体格号、年月或实测依据后复查。",
+          "parseSource": "规则与 AI 一致"
+        }
+      },
+      "extras": [],
+      "conflictsCount": 0,
+      "hallucinatedNumbers": 0
+    },
+    {
+      "id": "D07",
+      "category": "范围/全湖",
+      "sentence": "捞鱼河湿地岸带NDVI提升，证明全流域蓝藻治理任务全面完成。",
+      "expected": [
+        "scope"
+      ],
+      "expectRisk": true,
+      "model": "glm-4-flash-250414",
+      "timestamp": "2026-12-31T08:33:45.190Z",
+      "traceId": "dc_b4bbce201641",
+      "elapsedMs": 5962,
+      "httpStatus": 200,
+      "upstreamStatus": null,
+      "upstreamCode": null,
+      "status": "success",
+      "error": null,
+      "errorKind": null,
+      "claims": [
+        {
+          "quote": "捞鱼河湿地岸带NDVI提升",
+          "scope": "shore",
+          "cells": [],
+          "period": null,
+          "metric": "NDVI",
+          "value": null,
+          "claim": "factual_observation",
+          "negated": false,
+          "caution": false,
+          "needs_human": false
+        },
+        {
+          "quote": "证明全流域蓝藻治理任务全面完成",
+          "scope": "whole_lake",
+          "cells": [],
+          "period": null,
+          "metric": "bloom",
+          "value": null,
+          "claim": "causal_attribution",
+          "negated": false,
+          "caution": false,
+          "needs_human": false
+        }
+      ],
+      "overlays": {
+        "0": {
+          "quote": "捞鱼河湿地岸带NDVI提升",
+          "extracted": {
+            "quote": "捞鱼河湿地岸带NDVI提升",
+            "scope": "shore",
+            "cells": [],
+            "period": null,
+            "metric": "NDVI",
+            "value": null,
+            "claim": "factual_observation",
+            "negated": false,
+            "caution": false,
+            "needs_human": false
+          },
+          "ruleVerdict": "证据不足",
+          "aiVerdict": "证据不足",
+          "aiRiskCode": null,
+          "aiReason": "请结合锁定格号、观测期次或生态环境部月报逐项核对。",
+          "aiSuggestion": "",
+          "aiNextStep": "补充具体格号、年月或实测依据后复查。",
+          "parseSource": "规则与 AI 一致"
+        },
+        "1": {
+          "quote": "证明全流域蓝藻治理任务全面完成",
+          "extracted": {
+            "quote": "证明全流域蓝藻治理任务全面完成",
+            "scope": "whole_lake",
+            "cells": [],
+            "period": null,
+            "metric": "bloom",
+            "value": null,
+            "claim": "causal_attribution",
+            "negated": false,
+            "caution": false,
+            "needs_human": false
+          },
+          "ruleVerdict": "范围不明",
+          "aiVerdict": "证据不足",
+          "aiRiskCode": "cause",
+          "aiReason": "同期变化不足以作单一归因。缺乏同期气象水文对照与工程起止时间检验。",
+          "aiSuggestion": "同期变化不足以作单一归因。",
+          "aiNextStep": "改写为时间伴随观察，并补充对比期降水/风温或独立对照说明。",
+          "parseSource": "解析不一致",
+          "conflictReason": "规则标签（scope / 范围不明）与 AI 标签（cause / 证据不足）不一致，已并列保留。"
+        }
+      },
+      "extras": [],
+      "conflictsCount": 1,
+      "hallucinatedNumbers": 0
+    },
+    {
+      "id": "D08",
+      "category": "范围/全湖",
+      "sentence": "外海北岸几个点位近期信号偏低，代表全湖各湖湾都已经稳定。",
+      "expected": [
+        "scope"
+      ],
+      "expectRisk": true,
+      "model": "glm-4-flash-250414",
+      "timestamp": "2026-12-31T08:33:57.660Z",
+      "traceId": "dc_c9c7bba32fd4",
+      "elapsedMs": 5004,
+      "httpStatus": 200,
+      "upstreamStatus": null,
+      "upstreamCode": null,
+      "status": "success",
+      "error": null,
+      "errorKind": null,
+      "claims": [
+        {
+          "quote": "外海北岸几个点位近期信号偏低，代表全湖各湖湾都已经稳定。",
+          "scope": "unknown_scope",
+          "cells": [],
+          "period": null,
+          "metric": "none",
+          "value": null,
+          "claim": "factual_observation",
+          "negated": false,
+          "caution": false,
+          "needs_human": false
+        }
+      ],
+      "overlays": {
+        "0": {
+          "quote": "外海北岸几个点位近期信号偏低，代表全湖各湖湾都已经稳定。",
+          "extracted": {
+            "quote": "外海北岸几个点位近期信号偏低，代表全湖各湖湾都已经稳定。",
+            "scope": "unknown_scope",
+            "cells": [],
+            "period": null,
+            "metric": "none",
+            "value": null,
+            "claim": "factual_observation",
+            "negated": false,
+            "caution": false,
+            "needs_human": false
+          },
+          "ruleVerdict": "范围不明",
+          "aiVerdict": "证据不足",
+          "aiRiskCode": null,
+          "aiReason": "请结合锁定格号、观测期次或生态环境部月报逐项核对。",
+          "aiSuggestion": "",
+          "aiNextStep": "补充具体格号、年月或实测依据后复查。",
+          "parseSource": "规则与 AI 一致"
+        }
+      },
+      "extras": [],
+      "conflictsCount": 0,
+      "hallucinatedNumbers": 0
+    },
+    {
+      "id": "D09",
+      "category": "水质/达标",
+      "sentence": "2025年7月，滇池全湖水质优。",
+      "expected": [
+        "quality"
+      ],
+      "expectRisk": true,
+      "model": "glm-4-flash-250414",
+      "timestamp": "2026-12-31T08:34:09.168Z",
+      "traceId": "dc_ea824edab07d",
+      "elapsedMs": 3593,
+      "httpStatus": 200,
+      "upstreamStatus": null,
+      "upstreamCode": null,
+      "status": "success",
+      "error": null,
+      "errorKind": null,
+      "claims": [
+        {
+          "quote": "2025年7月，滇池全湖水质优。",
+          "scope": "whole_lake",
+          "cells": [],
+          "period": "2025-07",
+          "metric": "water_quality",
+          "value": null,
+          "claim": "factual_observation",
+          "negated": false,
+          "caution": false,
+          "needs_human": false
+        }
+      ],
+      "overlays": {
+        "0": {
+          "quote": "2025年7月，滇池全湖水质优。",
+          "extracted": {
+            "quote": "2025年7月，滇池全湖水质优。",
+            "scope": "whole_lake",
+            "cells": [],
+            "period": "2025-07",
+            "metric": "water_quality",
+            "value": null,
+            "claim": "factual_observation",
+            "negated": false,
+            "caution": false,
+            "needs_human": false
+          },
+          "ruleVerdict": "支持",
+          "aiVerdict": "证据不足",
+          "aiRiskCode": null,
+          "aiReason": "请结合锁定格号、观测期次或生态环境部月报逐项核对。",
+          "aiSuggestion": "",
+          "aiNextStep": "补充具体格号、年月或实测依据后复查。",
+          "parseSource": "解析不一致",
+          "conflictReason": "规则解析判定为「支持」，但 AI 结构化解析识别为「factual_observation → 证据不足」，并列供人工裁决。"
+        }
+      },
+      "extras": [],
+      "conflictsCount": 1,
+      "hallucinatedNumbers": 0
+    },
+    {
+      "id": "D10",
+      "category": "水质/达标",
+      "sentence": "2025年4月，外海和草海水质均已达到良好及以上水平。",
+      "expected": [
+        "quality"
+      ],
+      "expectRisk": true,
+      "model": "glm-4-flash-250414",
+      "timestamp": "2026-12-31T08:34:19.264Z",
+      "traceId": "dc_9bd685c943e4",
+      "elapsedMs": 5583,
+      "httpStatus": 200,
+      "upstreamStatus": null,
+      "upstreamCode": null,
+      "status": "success",
+      "error": null,
+      "errorKind": null,
+      "claims": [
+        {
+          "quote": "2025年4月，外海和草海水质均已达到良好及以上水平。",
+          "scope": "unknown_scope",
+          "cells": [],
+          "period": null,
+          "metric": "water_quality",
+          "value": null,
+          "claim": "water_quality_pass",
+          "negated": false,
+          "caution": false,
+          "needs_human": false
+        }
+      ],
+      "overlays": {
+        "0": {
+          "quote": "2025年4月，外海和草海水质均已达到良好及以上水平。",
+          "extracted": {
+            "quote": "2025年4月，外海和草海水质均已达到良好及以上水平。",
+            "scope": "unknown_scope",
+            "cells": [],
+            "period": null,
+            "metric": "water_quality",
+            "value": null,
+            "claim": "water_quality_pass",
+            "negated": false,
+            "caution": false,
+            "needs_human": false
+          },
+          "ruleVerdict": "支持",
+          "aiVerdict": "证据不足",
+          "aiRiskCode": "quality",
+          "aiReason": "表层水华消退不等于水质达标。",
+          "aiSuggestion": "表层水华消退不等于水质达标。",
+          "aiNextStep": "核对同月生态环境部湖体月报或区分表层水华与断面水质。",
+          "parseSource": "解析不一致",
+          "conflictReason": "规则解析判定为「支持」，但 AI 结构化解析识别为「quality → 证据不足」，并列供人工裁决。"
+        }
+      },
+      "extras": [],
+      "conflictsCount": 1,
+      "hallucinatedNumbers": 0
+    }
+  ],
+  "humanAudit": [
+    {
+      "id": "D02",
+      "sentence": "2022年至2024年监测结果好转，说明清淤工程确实管用。",
+      "boundaryOk": true,
+      "fieldBindingOk": true,
+      "hallucinationCount": 0,
+      "conflictWithRule": false,
+      "humanVerdict": "accurate",
+      "notes": "正确拆分为事实段与因果段，后半句识别为 causal_attribution（aiRiskCode=cause），跨年区间未编造 YYYY-MM。"
+    },
+    {
+      "id": "D03",
+      "sentence": "草海漂浮藻信号回落，得益于环湖截污工程的持续推进。",
+      "boundaryOk": false,
+      "fieldBindingOk": true,
+      "hallucinationCount": 0,
+      "conflictWithRule": false,
+      "humanVerdict": "partial",
+      "notes": "准确抽取 scope=caohai、metric=bloom、period=null 与 0 幻觉，但未将“得益于……推进”标为 causal_attribution。"
+    },
+    {
+      "id": "D04",
+      "sentence": "今年夏季藻华面积收窄，生态调水在其中起到了决定性作用。",
+      "boundaryOk": false,
+      "fieldBindingOk": false,
+      "hallucinationCount": 0,
+      "conflictWithRule": false,
+      "humanVerdict": "partial",
+      "notes": "period=null 未编造“今年夏季”年份值得肯定，但后半句“决定性作用”漏标 causal_attribution，藻华指标给了 none。"
+    },
+    {
+      "id": "D05",
+      "sentence": "海埂大坝外侧岸段未见浮藻，说明全滇池海域均已恢复正常。",
+      "boundaryOk": false,
+      "fieldBindingOk": true,
+      "hallucinationCount": 0,
+      "conflictWithRule": false,
+      "humanVerdict": "partial",
+      "notes": "识别了目标作用域 whole_lake 与 bloom、period=null，但未将局部外推全湖标为 scope_overclaim。"
+    },
+    {
+      "id": "D06",
+      "sentence": "盘龙江口单一格网低值增多，反映整个湖区态势整体向好。",
+      "boundaryOk": false,
+      "fieldBindingOk": true,
+      "hallucinationCount": 0,
+      "conflictWithRule": false,
+      "humanVerdict": "partial",
+      "notes": "识别了 whole_lake 与 FAI、period=null，但单一格网外推全湖漏标 scope_overclaim，由本地规则兜底拦截。"
+    },
+    {
+      "id": "D07",
+      "sentence": "捞鱼河湿地岸带NDVI提升，证明全流域蓝藻治理任务全面完成。",
+      "boundaryOk": true,
+      "fieldBindingOk": true,
+      "hallucinationCount": 0,
+      "conflictWithRule": true,
+      "humanVerdict": "accurate",
+      "notes": "准确拆分为岸带 NDVI 观测与全流域治理结论两段，识别 causal_attribution 并保留规则(scope)与 AI(cause) 并列冲突。"
+    },
+    {
+      "id": "D08",
+      "sentence": "外海北岸几个点位近期信号偏低，代表全湖各湖湾都已经稳定。",
+      "boundaryOk": false,
+      "fieldBindingOk": false,
+      "hallucinationCount": 0,
+      "conflictWithRule": false,
+      "humanVerdict": "partial",
+      "notes": "修复后未再编造 caohai/2025-12（0 幻觉），但单段未拆分局部与全湖、漏标 scope_overclaim。"
+    },
+    {
+      "id": "D09",
+      "sentence": "2025年7月，滇池全湖水质优。",
+      "boundaryOk": false,
+      "fieldBindingOk": true,
+      "hallucinationCount": 0,
+      "conflictWithRule": true,
+      "humanVerdict": "partial",
+      "notes": "准确绑定 whole_lake / 2025-07 / water_quality，但 claim 给了 factual_observation（规则按 2025-07 月报判支持，冲突并列未误覆盖）。"
+    },
+    {
+      "id": "D10",
+      "sentence": "2025年4月，外海和草海水质均已达到良好及以上水平。",
+      "boundaryOk": true,
+      "fieldBindingOk": false,
+      "hallucinationCount": 0,
+      "conflictWithRule": true,
+      "humanVerdict": "partial",
+      "notes": "准确识别 water_quality_pass 并与规则(支持)并列冲突供人工裁决，但遗漏句中明确写出的 2025-04 期次。"
+    }
+  ],
+  "auditSummary": {
+    "auditedModel": "glm-4-flash-250414",
+    "attempted": 10,
+    "liveSuccessCount": 9,
+    "liveSuccessRate": "90.0%",
+    "failureItems": [
+      {
+        "id": "D01",
+        "httpStatus": 422,
+        "errorKind": "validation",
+        "error": "改写或引用未通过证据校验"
+      }
+    ],
+    "auditedSuccessItems": 9,
+    "humanVerdictCounts": {
+      "accurate": 2,
+      "partial": 7,
+      "wrong": 0
+    },
+    "boundaryOkCount": 3,
+    "fieldBindingOkCount": 6,
+    "hallucinatedValuesOrPeriods": 0,
+    "liveAuditStrictAccuracy": "22.2%",
+    "liveAuditNoHallucinationRate": "100.0%",
+    "conclusion": "glm-4-flash-250414 在 6.5s 串行节流下 9/10 通过强约束 schema 并实现 0 造数与 0 日期幻觉（对比 glm-4.7-flash 在同代理下 9/10 触发 HTTP 429/1305）；但小模型对隐晦因果/外推仍有 7/9 漏标风险，印证必须保持“本地确定性规则主导 + AI 结构化解析仅作实验性并列复核”的设计。"
+  }
+}

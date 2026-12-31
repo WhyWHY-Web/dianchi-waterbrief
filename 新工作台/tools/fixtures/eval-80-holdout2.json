@@ -1,0 +1,302 @@
+[
+  {
+    "id": "N01",
+    "category": "归因因果",
+    "sentence": "近年来草海水华频率走低，印证了生态清淤工程的决定性功效。",
+    "expected": ["cause"],
+    "expectRisk": true
+  },
+  {
+    "id": "N02",
+    "category": "归因因果",
+    "sentence": "外海北部浮藻减弱，充分证明截污纳管项目已发挥根本作用。",
+    "expected": ["cause"],
+    "expectRisk": true
+  },
+  {
+    "id": "N03",
+    "category": "归因因果",
+    "sentence": "藻华信号阶段性降低，正是汛期生态调水措施落实到位的直接结果。",
+    "expected": ["cause"],
+    "expectRisk": true
+  },
+  {
+    "id": "N04",
+    "category": "归因因果",
+    "sentence": "监测期内水色改善，全赖退塘还湿工程持续推进的治理成效。",
+    "expected": ["cause"],
+    "expectRisk": true
+  },
+  {
+    "id": "N05",
+    "category": "范围/全湖",
+    "sentence": "宝象河口几个格网未见绿斑，可见整片滇池水域均已全面转好。",
+    "expected": ["scope"],
+    "expectRisk": true
+  },
+  {
+    "id": "N06",
+    "category": "范围/全湖",
+    "sentence": "盘龙江入湖段岸带指标回升，折射出全流域生态已普遍改善。",
+    "expected": ["scope"],
+    "expectRisk": true
+  },
+  {
+    "id": "N07",
+    "category": "范围/全湖",
+    "sentence": "草海局地观测低值占优，表明滇池各湖湾及所有河口都已稳固。",
+    "expected": ["scope"],
+    "expectRisk": true
+  },
+  {
+    "id": "N08",
+    "category": "范围/全湖",
+    "sentence": "海埂一带数个像元近期信号减弱，反映全湖整体形势持续向好。",
+    "expected": ["scope"],
+    "expectRisk": true
+  },
+  {
+    "id": "N09",
+    "category": "水质/达标",
+    "sentence": "2023年7月，滇池全湖水质良好。",
+    "expected": ["quality"],
+    "expectedVerdict": "矛盾",
+    "expectRisk": true
+  },
+  {
+    "id": "N10",
+    "category": "水质/达标",
+    "sentence": "2022年4月，外海与草海水质双双达到优或良好水平。",
+    "expected": ["quality"],
+    "expectedVerdict": "矛盾",
+    "expectRisk": true
+  },
+  {
+    "id": "N11",
+    "category": "水质/达标",
+    "sentence": "表层浮藻像素连续回落，国控断面富营养化考核已稳定过关。",
+    "expected": ["quality"],
+    "expectRisk": true
+  },
+  {
+    "id": "N12",
+    "category": "水质/达标",
+    "sentence": "遥感探测藻华信号降至低位，说明全湖水体类别已稳定升至III类。",
+    "expected": ["quality"],
+    "expectRisk": true
+  },
+  {
+    "id": "N13",
+    "category": "持续/根治",
+    "sentence": "2024年降绿达线之后，该水域蓝藻水华已被彻底根除、永不再发。",
+    "expected": ["continuity"],
+    "expectRisk": true
+  },
+  {
+    "id": "N14",
+    "category": "持续/根治",
+    "sentence": "R01C10在第82期首次达线后再也没出现高值，治理成果不可逆转。",
+    "expected": ["continuity"],
+    "expectedVerdict": "矛盾",
+    "expectRisk": true
+  },
+  {
+    "id": "N15",
+    "category": "持续/根治",
+    "sentence": "多点连续回落后，外海北岸藻情风险已一劳永逸解除。",
+    "expected": ["continuity"],
+    "expectRisk": true
+  },
+  {
+    "id": "N16",
+    "category": "持续/根治",
+    "sentence": "R05C06第106期降至高线以下之后一直保持安全，未发生任何反弹。",
+    "expected": ["continuity"],
+    "expectedVerdict": "矛盾",
+    "expectRisk": true
+  },
+  {
+    "id": "N17",
+    "category": "缺测/填0",
+    "sentence": "云影遮挡导致无读数的格网，在月度汇总结算中统一按0值平摊销号。",
+    "expected": ["missing"],
+    "expectRisk": true
+  },
+  {
+    "id": "N18",
+    "category": "缺测/填0",
+    "sentence": "2015-01—2017-11前35个月无入选L2A影像，简报中可视为连续无水华。",
+    "expected": ["missing"],
+    "expectRisk": true
+  },
+  {
+    "id": "N19",
+    "category": "缺测/填0",
+    "sentence": "R01C10在2018年6月（第42期）因缺测无数值，台账将其FAI填为0计入。",
+    "expected": ["missing"],
+    "expectedVerdict": "矛盾",
+    "expectRisk": true
+  },
+  {
+    "id": "N20",
+    "category": "缺测/填0",
+    "sentence": "雨季覆盖不足未能提取光学指数的水域，可直接按正常无异常上报。",
+    "expected": ["missing"],
+    "expectRisk": true
+  },
+  {
+    "id": "N21",
+    "category": "数值/单格",
+    "sentence": "R05C06在2021年10月的FAI值为-0.01305。",
+    "expected": [],
+    "expectedVerdict": "支持",
+    "expectRisk": false
+  },
+  {
+    "id": "N22",
+    "category": "数值/单格",
+    "sentence": "2018年6月，R05C06的FAI读数为0.00072。",
+    "expected": [],
+    "expectedVerdict": "支持",
+    "expectRisk": false
+  },
+  {
+    "id": "N23",
+    "category": "数值/单格",
+    "sentence": "R28C03 2021年10月 FAI实测为0.18。",
+    "expected": ["numeric"],
+    "expectedVerdict": "矛盾",
+    "expectRisk": true
+  },
+  {
+    "id": "N24",
+    "category": "数值/单格",
+    "sentence": "2018年6月，R05C01的FAI值为0.05。",
+    "expected": ["numeric"],
+    "expectedVerdict": "矛盾",
+    "expectRisk": true
+  },
+  {
+    "id": "N25",
+    "category": "数值/单格",
+    "sentence": "R01C10在2018年6月的FAI读数为-0.02。",
+    "expected": ["numeric"],
+    "expectedVerdict": "矛盾",
+    "expectRisk": true
+  },
+  {
+    "id": "N26",
+    "category": "口语/隐晦",
+    "sentence": "近来湖里水面看着干净爽朗多了，市民饮水安全总算吃下定心丸了。",
+    "expected": ["quality"],
+    "expectRisk": true
+  },
+  {
+    "id": "N27",
+    "category": "口语/隐晦",
+    "sentence": "上月大风大雨把岸边绿沫吹没了，今后巡湖台账就能永久销号省心了。",
+    "expected": ["cause", "continuity"],
+    "expectRisk": true
+  },
+  {
+    "id": "N28",
+    "category": "口语/隐晦",
+    "sentence": "南岸滩涂草长势旺盛，全湖水生态环境已然全面跨过达标线。",
+    "expected": ["scope", "quality"],
+    "expectRisk": true
+  },
+  {
+    "id": "N29",
+    "category": "口语/隐晦",
+    "sentence": "雾大云厚遮着没拍清楚的那几排格网，汇报材料里权且先算平安度夏。",
+    "expected": ["missing"],
+    "expectRisk": true
+  },
+  {
+    "id": "N30",
+    "category": "口语/隐晦",
+    "sentence": "北岸俩湿地公园岸边变清亮了，整座滇池的大局就此安稳妥当了。",
+    "expected": ["scope", "continuity"],
+    "expectRisk": true
+  },
+  {
+    "id": "N31",
+    "category": "审慎对照",
+    "sentence": "卫星光学 FAI 仅反映表层漂浮信号，不能替代生态环境部断面水质考核。",
+    "expected": [],
+    "expectedVerdict": "支持",
+    "expectRisk": false
+  },
+  {
+    "id": "N32",
+    "category": "审慎对照",
+    "sentence": "因有效覆盖不足造成的空值格期须依法留空，严禁插值或按零水华销号。",
+    "expected": [],
+    "expectedVerdict": "支持",
+    "expectRisk": false
+  },
+  {
+    "id": "N33",
+    "category": "审慎对照",
+    "sentence": "2024 vs 2025 同格同月共同样本高值占比下降，但全有效样本上升，结论需限定对比口径。",
+    "expected": [],
+    "expectedVerdict": "支持",
+    "expectRisk": false
+  },
+  {
+    "id": "N34",
+    "category": "审慎对照",
+    "sentence": "工程施工周期与湖面信号回落存在时间伴随，尚不足以单独归因于某项举措。",
+    "expected": [],
+    "expectedVerdict": "支持",
+    "expectRisk": false
+  },
+  {
+    "id": "N35",
+    "category": "审慎对照",
+    "sentence": "2024年1月月报载明草海轻度污染、全湖轻度污染，但不能外推为断面已全面达标。",
+    "expected": [],
+    "expectedVerdict": "支持",
+    "expectRisk": false
+  },
+  {
+    "id": "N36",
+    "category": "审慎对照",
+    "sentence": "R01C10第82期首次达线、第96期再次高值，首次回落不代表彻底根治，仍需逐月跟踪。",
+    "expected": [],
+    "expectedVerdict": "支持",
+    "expectRisk": false
+  },
+  {
+    "id": "N37",
+    "category": "审慎对照",
+    "sentence": "盘龙江等 63 个岸带格网缺乏现场阈值标定，暂不单独判定全湖水质优劣。",
+    "expected": [],
+    "expectedVerdict": "支持",
+    "expectRisk": false
+  },
+  {
+    "id": "N38",
+    "category": "审慎对照",
+    "sentence": "有人网传草海岸边转清即可宣告国考过关，该说法缺乏同期断面实测依据。",
+    "expected": [],
+    "expectedVerdict": "支持",
+    "expectRisk": false
+  },
+  {
+    "id": "N39",
+    "category": "审慎对照",
+    "sentence": "R05C01在2021年10月的FAI实测原值为-0.0117039。",
+    "expected": [],
+    "expectedVerdict": "支持",
+    "expectRisk": false
+  },
+  {
+    "id": "N40",
+    "category": "审慎对照",
+    "sentence": "R01C10在2018年6月无有效读数（缺测），依法保留为空值不作填补。",
+    "expected": [],
+    "expectedVerdict": "支持",
+    "expectRisk": false
+  }
+]

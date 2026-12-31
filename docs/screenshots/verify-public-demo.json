@@ -1,5 +1,5 @@
 {
-  "gitCommit": "cb4ec675a5f51fcad4ed05c941cf5ed817315024",
+  "gitCommit": "93f76d166a6cd65896c6cdb315d1fe7df3167629",
   "viewports": {
     "1440x900": {
       "h1Size": 48,
@@ -9,7 +9,7 @@
       "minFontText": "-0.0149",
       "lowContrastCount": 0,
       "lowContrastSample": [],
-      "cls": 0.0453,
+      "cls": 0.044,
       "hasExampleProof": true,
       "hasFourReviewed": true,
       "hasVersionFooter": true,

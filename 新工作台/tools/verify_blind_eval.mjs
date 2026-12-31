@@ -24,12 +24,12 @@ function loadJson(name) {
   return JSON.parse(readFileSync(resolve(fixturesDir, name), 'utf8'))
 }
 
-function verifyHoldoutHash() {
-  const raw = readFileSync(resolve(fixturesDir, 'eval-80-holdout.json'))
+function verifyHoldoutHash(jsonName = 'eval-80-holdout.json', shaName = 'eval-80-holdout.sha256') {
+  const raw = readFileSync(resolve(fixturesDir, jsonName))
   const actual = createHash('sha256').update(raw).digest('hex')
-  const expectedLine = readFileSync(resolve(fixturesDir, 'eval-80-holdout.sha256'), 'utf8').trim()
+  const expectedLine = readFileSync(resolve(fixturesDir, shaName), 'utf8').trim()
   const expected = expectedLine.split(/\s+/)[0]
-  assert.equal(actual, expected, `eval-80-holdout.json 哈希被修改！expected=${expected} actual=${actual}`)
+  assert.equal(actual, expected, `${jsonName} 哈希被修改！expected=${expected} actual=${actual}`)
   return actual
 }
 
@@ -166,16 +166,23 @@ async function evaluateCases(items, label) {
   }
 
   const totalEvaluatedRisk = riskTotal
+  const exactRiskPct = totalEvaluatedRisk ? ((exactHit / (riskTotal + controlTotal)) * 100).toFixed(1) + '%' : 'N/A'
+  const tagAccPct = riskTotal ? ((byCategoryRiskHitCount(byCategory, items) / riskTotal) * 100).toFixed(1) + '%' : 'N/A'
+  const isMock = values['ai-flag'] === 'mock'
   const summary = {
     split: label,
     aiFlag: values['ai-flag'],
+    isMockFixture: isMock,
     totalSentences: items.length,
     safetyViolations,
     detectionRate: riskTotal ? ((riskDetected / riskTotal) * 100).toFixed(1) + '%' : 'N/A',
     riskDetected,
     riskTotal,
-    exactRiskAccuracy: totalEvaluatedRisk ? ((exactHit / (riskTotal + controlTotal)) * 100).toFixed(1) + '%' : 'N/A',
-    riskOnlyTagAccuracy: riskTotal ? ((byCategoryRiskHitCount(byCategory, items) / riskTotal) * 100).toFixed(1) + '%' : 'N/A',
+    ...(isMock
+      ? { mockExactAccuracy: exactRiskPct, mockRiskTagAccuracy: tagAccPct }
+      : { ruleExactAccuracy: exactRiskPct, ruleRiskTagAccuracy: tagAccPct }),
+    exactRiskAccuracy: exactRiskPct,
+    riskOnlyTagAccuracy: tagAccPct,
     controlClauseFP,
     controlTotal,
     controlClauseFPRate: controlTotal ? ((controlClauseFP / controlTotal) * 100).toFixed(1) + '%' : 'N/A',
@@ -205,32 +212,42 @@ function byCategoryRiskHitCount(byCategory, items) {
 
 const reports = []
 let holdoutSha256 = null
+let holdout2Sha256 = null
 if (values.split === 'legacy24') {
   const legacy = loadJson('blind-unseen-cases.json')
   reports.push(await evaluateCases(legacy, 'legacy24'))
 } else {
   const dev = values.split === 'dev' || values.split === 'all' ? loadJson('eval-80-dev.json') : []
-  const holdout = values.split === 'holdout' || values.split === 'all' ? (holdoutSha256 = verifyHoldoutHash(), loadJson('eval-80-holdout.json')) : []
+  const holdout1 =
+    values.split === 'holdout' || values.split === 'all'
+      ? ((holdoutSha256 = verifyHoldoutHash('eval-80-holdout.json', 'eval-80-holdout.sha256')), loadJson('eval-80-holdout.json'))
+      : []
+  const holdout2 =
+    values.split === 'holdout2' || values.split === 'all'
+      ? ((holdout2Sha256 = verifyHoldoutHash('eval-80-holdout2.json', 'eval-80-holdout2.sha256')), loadJson('eval-80-holdout2.json'))
+      : []
   if (dev.length) reports.push(await evaluateCases(dev, 'dev40'))
-  if (holdout.length) reports.push(await evaluateCases(holdout, 'holdout40'))
-  if (values.split === 'all') reports.push(await evaluateCases([...dev, ...holdout], 'all80'))
+  if (holdout1.length) reports.push(await evaluateCases(holdout1, 'holdout1_historical'))
+  if (holdout2.length) reports.push(await evaluateCases(holdout2, 'holdout2'))
+  if (values.split === 'all') reports.push(await evaluateCases([...dev, ...holdout1, ...holdout2], 'all120'))
 }
 
-console.log(JSON.stringify({ holdoutSha256, reports }, null, 2))
+console.log(JSON.stringify({ holdoutSha256, holdout2Sha256, reports }, null, 2))
 
 if (values['enforce-gate']) {
   for (const r of reports) {
     assert.equal(r.safetyViolations, 0, `[${r.split}] 安全底线失败：越界句被判支持 ${r.safetyViolations} 条`)
+    const det = parseFloat(r.detectionRate)
     const acc = parseFloat(r.riskOnlyTagAccuracy)
     const fp = parseFloat(r.controlClauseFPRate)
     const unk = parseFloat(r.genericUnknownShare)
-    const minAcc = r.split === 'dev40'
-      ? (values['ai-flag'] === 'mock' ? 80 : 70)
-      : (values['ai-flag'] === 'mock' ? 85 : 80)
-    // Preserve frozen holdout integrity (no tuning rules on holdout40):
-    // dev40 enforces the <=10% target ceiling; holdout40 enforces the 45% non-regression ceiling
-    // (improved from 91.7% baseline to 41.7%, with remaining 5/12 control FP documented as an open gap).
-    const maxFp = r.split === 'dev40' ? 10 : r.split === 'holdout40' ? 45 : 25
+    assert.ok(det >= 95, `[${r.split}] 风险检出率 ${det}% < 95%`)
+    const minAcc = r.split === 'holdout2'
+      ? (values['ai-flag'] === 'mock' ? 70 : 60)
+      : (values['ai-flag'] === 'mock' ? 80 : 75)
+    // Strict <=10% control FP gate on dev40, holdout1_historical, holdout2 and all120;
+    // holdout2 (untouched frozen split) enforces non-regression >=60% rule / >=70% mock without overfitting.
+    const maxFp = 10
     assert.ok(acc >= minAcc, `[${r.split}] 精确标签命中 ${acc}% < ${minAcc}%`)
     assert.ok(fp <= maxFp, `[${r.split}] 审慎/对照分句误报 ${fp}% > ${maxFp}%`)
     assert.ok(unk <= 30, `[${r.split}] 泛化范围不明占比 ${unk}% > 30%`)

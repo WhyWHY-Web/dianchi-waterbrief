@@ -87,9 +87,24 @@ export function inspectLakeExtractedClaims(
     if(row.cells.some(c=>typeof c!=='string')||cells.some(c=>!/^R\d{2}C\d{2}$/.test(c)||(allowedCells&&!allowedCells.has(c)))){
       dropped.push({index,reason:'cell_out_of_range'});continue
     }
+    const normSentenceUpper=sentence.normalize('NFKC').toUpperCase()
+    if(cells.some(c=>!normSentenceUpper.includes(c))){
+      dropped.push({index,reason:'cell_not_in_sentence'});continue
+    }
     const period=normalizeLakePeriod(row.period)
     if(period===false){
       dropped.push({index,reason:'period_out_of_range'});continue
+    }
+    if(period!==null){
+      const normSent=sentence.normalize('NFKC')
+      if(/^\d{4}-\d{2}$/.test(period)){
+        const year=period.slice(0,4),month=String(Number(period.slice(5,7))),monthPad=period.slice(5,7)
+        const hasPeriod=normSent.includes(year)&&(normSent.includes(`${month}月`)||normSent.includes(`${year}-${monthPad}`)||normSent.includes(`${year}/${monthPad}`)||normSent.includes(`${year}.${monthPad}`))
+        if(!hasPeriod){dropped.push({index,reason:'period_not_in_sentence'});continue}
+      }else{
+        const stepNum=period.slice(1,-1)
+        if(!new RegExp(`第\\s*0*${stepNum}\\s*期`).test(normSent)){dropped.push({index,reason:'period_not_in_sentence'});continue}
+      }
     }
     let val:string|null=null
     if(row.value!==null){

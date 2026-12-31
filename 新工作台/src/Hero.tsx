@@ -33,7 +33,7 @@ export function Hero({
           </span>
         </h1>
         <p className="dc-hero-sub">
-          粘贴脱敏初稿，系统自动对照卫星格网与生态环境部湖体月报，标出「把表层水华消退写成水质达标、把缺测当无藻、以局部代全湖、单一归因」等超出证据的说法（即「越界」）。AI 只作措辞补充，签发必须由人。
+          粘贴脱敏初稿，系统自动对照卫星格网与生态环境部湖体月报，标出「把表层水华消退写成水质达标、把缺测当无藻、以局部代全湖、单一归因」等超出证据的说法（即「越界」）。规则只认证据；可选「AI 结构化解析（实验性）」仅抽取断言要素并交由本地规则核对，签发必须由人。
         </p>
         <div className="dc-hero-actions">
           <button type="button" className="dc-hero-primary" onClick={onPasteDraft}>
@@ -68,7 +68,7 @@ export function Hero({
               {DATA_WINDOW.gapCounts.cloudShadowSnow.toLocaleString('en-US')} · 覆盖不足 {DATA_WINDOW.gapCounts.lowCoverage} · 无有效反射率{' '}
               {DATA_WINDOW.gapCounts.noValidReflectance}
             </li>
-            <li>默认本地核查；开启云端复核需先在发送清单确认后向 ai.hicedu.cn 发送脱敏句与必要证据</li>
+            <li>默认本地核查；开启「AI 结构化解析（实验性）」需先在发送清单确认后向 ai.hicedu.cn 发送脱敏原句</li>
             <li>完整离线请下载 {APP_VERSION} 网页包并启动本地服务 · 一页核查单 + 10 文件交接包</li>
           </ul>
           <details className="dc-hero-window-note">

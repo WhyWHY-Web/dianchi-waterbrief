@@ -528,6 +528,51 @@ try {
               }),
             })
           }
+          if (input.task === 'extract-lake-claims') {
+            return route.fulfill({
+              status: 200,
+              headers: {
+                'Access-Control-Allow-Origin': '*',
+                'Access-Control-Expose-Headers': 'X-Jinsha-Trace, X-Jinsha-Worker-Ms, X-Jinsha-Upstream-Ms',
+                'X-Jinsha-Trace': 'dc_demo_parse',
+                'X-Jinsha-Worker-Ms': '14',
+                'X-Jinsha-Upstream-Ms': '125',
+              },
+              contentType: 'application/json',
+              body: JSON.stringify({
+                model: input.model,
+                promptVersion: promptVersion(input),
+                result: {
+                  claims: [
+                    {
+                      quote: '阴雨遮挡没拍清的那几处水域',
+                      scope: 'unknown_scope',
+                      cells: [],
+                      period: null,
+                      metric: 'bloom',
+                      value: null,
+                      claim: 'scope_overclaim',
+                      negated: false,
+                      caution: false,
+                      needs_human: false,
+                    },
+                    {
+                      quote: '台账里可以先按无藻正常一并销号',
+                      scope: 'unknown_scope',
+                      cells: [],
+                      period: null,
+                      metric: 'bloom',
+                      value: null,
+                      claim: 'missing_as_normal',
+                      negated: false,
+                      caution: false,
+                      needs_human: false,
+                    },
+                  ],
+                },
+              }),
+            })
+          }
           return route.fulfill({
             status: 200,
             contentType: 'application/json',
@@ -541,6 +586,7 @@ try {
 
         await aiPage.goto(origin + '/')
         await aiPage.getByLabel('格网编号').waitFor()
+        assert.equal(await aiPage.getByRole('button', { name: /AI 语义复核/ }).count(), 0, 'P1-1 不得保留旧 AI 语义复核按钮')
         await aiPage.getByRole('button', { name: '从空白开始' }).click()
         await aiPage.locator('.claim-samples').getByRole('button', { name: '隐晦缺测 · 构造样例' }).click()
         await aiPage.getByRole('button', { name: '逐句核查' }).click()
@@ -548,26 +594,22 @@ try {
         const ruleCountBeforeAi = await aiPage.locator('.claim-parts button').count()
         let aiRequestCount = 0
         aiPage.on('request', r => { if (r.url().startsWith('https://ai.hicedu.cn/')) aiRequestCount++ })
-        await aiPage.getByRole('button', { name: /AI 语义复核/ }).click()
+        await aiPage.getByRole('button', { name: 'AI 结构化解析（实验性）' }).click()
         await aiPage.locator('.claim-send-confirm').waitFor()
         assert.equal(aiRequestCount, 0, '未点击确认发送前不得发出任何 AI 请求')
-        await aiPage.getByRole('button', { name: '确认发送到云端复核' }).click()
-        await aiPage.waitForFunction(() => document.querySelector('#claim-review-panel')?.innerText.includes('AI 补充 · 规则未覆盖'))
-        assert.ok(aiRequestCount >= 1, '确认发送后应向受控代理发起请求')
+        await aiPage.getByRole('button', { name: '确认执行 AI 结构化解析' }).click()
+        await aiPage.waitForFunction(() => document.querySelector('#claim-review-panel')?.innerText.includes('AI 结构化解析已完成'), undefined, { timeout: 20000 })
+        assert.equal(aiRequestCount, 1, '确认发送后应仅向受控代理发起 1 次请求')
         const afterAiText = await aiPage.locator('#claim-review-panel').innerText()
         const ruleCountAfterAi = await aiPage.locator('.claim-parts button').count()
-        assert.equal(ruleCountAfterAi, ruleCountBeforeAi, 'AI 补充不得篡改本地规则判定条数')
-        assert.ok(afterAiText.includes('已核对 1/1 句'), `AI 成功后应显示已核对 1/1 句，实际: ${afterAiText.slice(0, 200)}`)
-        assert.ok(afterAiText.includes('人工裁决 0/2 片段'), '未裁决分句应标为 人工裁决 0/2 片段')
-        assert.ok(afterAiText.includes('已核查 1 句、2 个片段') && afterAiText.includes('待裁决 2'), '语义审读应区分句数与待审片段数')
+        assert.equal(ruleCountAfterAi, ruleCountBeforeAi, 'AI 解析不得篡改本地规则判定条数')
         assert.equal(afterAiText.includes('AI 通道暂不可用'), false, 'AI 成功后不得同时显示通道不可用')
-        assert.equal(afterAiText.includes('已核对 0/2 句'), false, 'AI 成功后不得显示 0/2 句')
-        assert.equal(await aiPage.getByRole('button', { name: '重试 AI 复核' }).count(), 0, 'AI 成功后不得显示重试 AI 复核按钮')
+        assert.equal(await aiPage.getByRole('button', { name: '一键重试 AI 解析' }).count(), 0, 'AI 成功后不得显示一键重试按钮')
         assert.ok(afterAiText.includes('批次级证据 · 未绑定单格'), '未绑定单格时应显示批次级证据')
         assert.ok(afterAiText.includes('19,096'), '批次级证据应标明 19,096 缺测')
         assert.equal(afterAiText.includes('逐期证据 · 0 条'), false, '未绑定单格时不得显示 逐期证据 · 0 条')
         assert.equal(afterAiText.includes('没有可用引用'), false, '未绑定单格时不得显示 没有可用引用')
-        report.aiSupplementalVerified = afterAiText.includes('AI 补充 · 规则未覆盖')
+        report.aiSupplementalVerified = afterAiText.includes('AI 结构化解析已完成')
         assert.equal(forbiddenText.test(afterAiText), false, 'AI 响应后不得出现禁用术语')
 
         // Verify ?demo=ai deep link: loads H03, pauses before sending, shows 3-stage triage + replay card, no DemoGuide dialog
@@ -577,8 +619,8 @@ try {
         await aiPage.locator('.claim-ai-replay').waitFor()
         assert.equal(await aiPage.getByRole('dialog').count(), 0, '?demo=ai 不得弹出 DemoGuide 对话框')
         const deepLinkText = await aiPage.locator('#claim-review-panel').innerText()
-        assert.ok(deepLinkText.includes('规则风险 0 项') && deepLinkText.includes('AI 补充 2 项'), '?demo=ai 应呈现三段式')
-        assert.ok(deepLinkText.includes('非实时') && deepLinkText.includes('glm-4-flash-250414'), '?demo=ai 应标明模型与非实时')
+        assert.ok(deepLinkText.includes('规则风险 0 项'), '?demo=ai 应呈现规则风险 0 项')
+        assert.ok(deepLinkText.includes('非实时') && deepLinkText.includes('glm-4-flash-250414'), '?demo=ai 应标明历史回放模型与非实时')
         assert.equal(aiRequestCount - beforeDeepLinkRequests, 0, '?demo=ai 进入时不得自动发送 AI 请求')
         report.aiDemoDeepLinkVerified = true
 
@@ -586,13 +628,14 @@ try {
         expectMock502 = true
         await aiPage.getByRole('button', { name: '四处越界 · 构造简报' }).click()
         await aiPage.getByRole('button', { name: '逐句核查' }).click()
-        await aiPage.getByRole('button', { name: /AI 语义复核/ }).click()
-        await aiPage.getByRole('button', { name: '确认发送到云端复核' }).click()
+        await aiPage.getByRole('button', { name: 'AI 结构化解析（实验性）' }).click()
+        await aiPage.getByRole('button', { name: '确认执行 AI 结构化解析' }).click()
         await aiPage.waitForFunction(() =>
-          document.querySelector('#claim-review-panel')?.innerText.includes('云端未完成')
+          document.querySelector('#claim-review-panel')?.innerText.includes('实时解析未完成'),
+          { timeout: 20000 }
         )
         const after502Text = await aiPage.locator('#claim-review-panel').innerText()
-        report.ai502FriendlyVerified = after502Text.includes('云端未完成') && after502Text.includes('本地规则已完成')
+        report.ai502FriendlyVerified = after502Text.includes('实时解析未完成') && after502Text.includes('规则已完成') && after502Text.includes('一键重试 AI 解析')
         assert.equal(after502Text.includes('输出未通过证据校验'), false)
         expectMock502 = false
 

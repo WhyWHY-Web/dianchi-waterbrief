@@ -17,9 +17,9 @@ export function ClaimAiConfirm({
   onCancel:()=>void
 }){
   return <div className="claim-send-confirm" role="region" aria-label="AI 结构化解析发送确认">
-    <strong>AI 结构化解析 · 发送前确认（尚未发出任何网络请求）</strong>
+    <strong>AI 结构化解析（实验性）· 发送前确认（尚未发出任何网络请求）</strong>
     <ul>
-      <li>接收方：<code>https://ai.hicedu.cn/</code>（受控代理转发 {reviewModel}，超时 {timeoutSec} 秒自动回落本地规则）</li>
+      <li>接收方：<code>https://ai.hicedu.cn/</code>（受控代理转发 {reviewModel}，单次超时 {timeoutSec} 秒自动回落本地规则）</li>
       <li>发送字段：仅发送当前脱敏原句（{draft.length} 字），不传 281 格档案与用户身份</li>
       <li>约束：模型只抽 <code>quote / scope / cells / period / metric / value / claim</code>；不许造数、不许越界、不许判对错，与规则冲突时并列展示</li>
     </ul>

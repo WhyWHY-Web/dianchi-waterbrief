@@ -19,6 +19,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const { values } = parseArgs({
   options: {
     site: { type: 'string' },
+    url: { type: 'string' },
     chrome: { type: 'string' },
     'max-wire-kib': { type: 'string' },
   },
@@ -93,22 +94,30 @@ async function buildTempSite(scratch) {
 }
 
 const scratch = await mkdtemp(join(tmpdir(), 'dianchi-perf-'))
-let siteDir
+const targetUrl = values.url ? values.url.trim() : null
+let siteDir = null
+let httpServer = null
+let origin = null
 try {
-  siteDir = values.site ? resolve(values.site) : await buildTempSite(scratch)
-  const httpServer = createServer(async (req, res) => {
-    const path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname)
-    let file = resolve(siteDir, '.' + path)
-    if (!file.startsWith(siteDir + sep) && file !== siteDir) return res.writeHead(403).end()
-    if (!(await stat(file).catch(() => null))?.isFile()) {
-      if (extname(file)) return res.writeHead(404).end()
-      file = join(siteDir, 'index.html')
-    }
-    res.setHeader('Content-Type', mime[extname(file)] || 'application/octet-stream')
-    createReadStream(file).pipe(res)
-  }).listen(0, '127.0.0.1')
-  await once(httpServer, 'listening')
-  const origin = `http://127.0.0.1:${httpServer.address().port}`
+  if (targetUrl) {
+    origin = new URL(targetUrl).origin
+  } else {
+    siteDir = values.site ? resolve(values.site) : await buildTempSite(scratch)
+    httpServer = createServer(async (req, res) => {
+      const path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname)
+      let file = resolve(siteDir, '.' + path)
+      if (!file.startsWith(siteDir + sep) && file !== siteDir) return res.writeHead(403).end()
+      if (!(await stat(file).catch(() => null))?.isFile()) {
+        if (extname(file)) return res.writeHead(404).end()
+        file = join(siteDir, 'index.html')
+      }
+      res.setHeader('Content-Type', mime[extname(file)] || 'application/octet-stream')
+      createReadStream(file).pipe(res)
+    }).listen(0, '127.0.0.1')
+    await once(httpServer, 'listening')
+    origin = `http://127.0.0.1:${httpServer.address().port}`
+  }
+  const pageUrl = targetUrl || origin + '/'
 
   const chromeExe = values.chrome || process.env.JINSHA_CHROME
   const launchOpts = chromeExe
@@ -121,8 +130,20 @@ try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
     const page = await context.newPage()
     page.setDefaultTimeout(20000)
+    const responseHeaders = {}
+    page.on('response', (resp) => {
+      const u = resp.url()
+      if (u.startsWith(origin)) {
+        const p = new URL(u).pathname
+        responseHeaders[p] = {
+          status: resp.status(),
+          contentEncoding: resp.headers()['content-encoding'] || null,
+          contentType: resp.headers()['content-type'] || null,
+        }
+      }
+    })
     await page.route(/^https?:/, (r) => (new URL(r.request().url()).origin === origin ? r.continue() : r.abort()))
-    await page.goto(origin + '/')
+    await page.goto(pageUrl)
     await page.locator('#hero-title').waitFor()
     await page.getByLabel('格网编号').waitFor()
     await page.waitForLoadState('networkidle')
@@ -148,14 +169,24 @@ try {
       })
     })
     for (const r of resources) {
-      const diskPath = resolve(siteDir, '.' + r.path)
-      try {
-        const bytes = await readFile(diskPath)
-        r.diskBytes = bytes.length
-        r.gzipBytes = r.path.endsWith('.gz') || r.path.endsWith('.webp') ? bytes.length : gzipSync(bytes).length
-      } catch {
-        r.diskBytes = r.encodedBodySize
-        r.gzipBytes = r.encodedBodySize
+      const hdr = responseHeaders[r.path]
+      if (hdr) {
+        r.contentEncoding = hdr.contentEncoding
+        r.httpStatus = hdr.status
+      }
+      if (siteDir) {
+        const diskPath = resolve(siteDir, '.' + r.path)
+        try {
+          const bytes = await readFile(diskPath)
+          r.diskBytes = bytes.length
+          r.gzipBytes = r.path.endsWith('.gz') || r.path.endsWith('.webp') ? bytes.length : gzipSync(bytes).length
+        } catch {
+          r.diskBytes = r.encodedBodySize
+          r.gzipBytes = r.encodedBodySize
+        }
+      } else {
+        r.diskBytes = r.decodedBodySize || r.encodedBodySize
+        r.gzipBytes = r.transferSize > 0 ? r.transferSize : r.encodedBodySize
       }
     }
     const sum = (list, key) => list.reduce((a, b) => a + (b[key] || 0), 0)
@@ -165,9 +196,16 @@ try {
       byKind[k] = {
         count: list.length,
         encodedBytes: sum(list, 'encodedBodySize'),
+        transferBytes: sum(list, 'transferSize'),
         gzipOrWireBytes: sum(list, 'gzipBytes'),
       }
     }
+
+    const uncompressedTextAssets = targetUrl
+      ? resources
+          .filter((r) => /\.(js|mjs|css|html|svg|json)(\?|$)/i.test(r.path) && !r.path.endsWith('.json.gz') && !r.contentEncoding)
+          .map((r) => ({ path: r.path, encodedBodySize: r.encodedBodySize, decodedBodySize: r.decodedBodySize }))
+      : []
 
     // 2. Verify Hero renders cleanly even when snapshot data is blocked/slow
     const noDataCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
@@ -175,10 +213,10 @@ try {
     noDataPage.setDefaultTimeout(15000)
     await noDataPage.route(/^https?:/, (r) => {
       const u = new URL(r.request().url())
-      if (u.origin !== origin || u.pathname.startsWith('/snapshot/')) return r.abort()
+      if (u.origin !== origin || u.pathname.includes('/snapshot/')) return r.abort()
       return r.continue()
     })
-    await noDataPage.goto(origin + '/')
+    await noDataPage.goto(pageUrl)
     await noDataPage.locator('#hero-title').waitFor()
     await noDataPage.locator('.dc-hero-primary').waitFor()
     await noDataPage.locator('.hero-proof').waitFor()
@@ -191,13 +229,16 @@ try {
     console.log(
       JSON.stringify(
         {
+          target: targetUrl || 'local-site',
           totalCount: resources.length,
           totalEncodedBytes: sum(resources, 'encodedBodySize'),
+          totalTransferBytes: sum(resources, 'transferSize'),
           totalGzipOrWireBytes: totalWireBytes,
           totalWireKiB: Number((totalWireBytes / 1024).toFixed(1)),
           heroIndependentOfSnapshot: true,
+          ...(targetUrl ? { uncompressedTextAssets } : {}),
           byKind,
-          topResources: [...resources].sort((a, b) => b.encodedBodySize - a.encodedBodySize).slice(0, 12),
+          topResources: [...resources].sort((a, b) => (b.gzipBytes || b.encodedBodySize) - (a.gzipBytes || a.encodedBodySize)).slice(0, 12),
         },
         null,
         2
@@ -212,7 +253,7 @@ try {
     await context.close()
   } finally {
     await browser.close()
-    httpServer.close()
+    if (httpServer) httpServer.close()
   }
 } finally {
   await rm(scratch, { recursive: true, force: true }).catch(() => {})

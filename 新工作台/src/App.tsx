@@ -170,7 +170,7 @@ export default function App(){
           </Suspense>
           {(page===1||page===2||Boolean(lake.rows)||lake.error)&&<footer className="dc-footer">
             <span>滇池水华简报核查台 {APP_VERSION} · 281 格 × 132 月（2015-01—2025-12，首个有效月 2017-12）</span>
-            <span>规则只认证据，AI 只审措辞，签发必须由人 · <a href={RELEASE_ZIP_URL} target="_blank" rel="noreferrer">{APP_VERSION} 离线包与校验码</a> · <button type="button" className="dc-footer-link" onClick={()=>{evaluate(true);go(3)}}>数据与口径审计</button></span>
+            <span>规则只认证据，AI 仅作结构化要素解析（实验性），签发必须由人 · <a href={RELEASE_ZIP_URL} target="_blank" rel="noreferrer">{APP_VERSION} 离线包与校验码</a> · <button type="button" className="dc-footer-link" onClick={()=>{evaluate(true);go(3)}}>数据与口径审计</button></span>
           </footer>}
         </div>
       </main>

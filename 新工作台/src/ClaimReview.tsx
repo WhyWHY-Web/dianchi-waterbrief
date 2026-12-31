@@ -1,5 +1,5 @@
 import {lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
-import {AICallError,aiClaimParserDefaultFlag,claimParserTimeoutMs,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,type HttpRequestRecord,type ReviewAttemptStage} from './ai-config.ts'
+import {AICallError,aiClaimParserDefaultFlag,claimParserModel,claimParserTimeoutMs,isAiConfigured,reviewModel,reviewTimeoutMs,unavailable,type FailureKind,type HttpRequestRecord,type ReviewAttemptStage} from './ai-config.ts'
 import type {ReviewSentenceResult} from './ai-client.ts'
 import type {LakeAiRunResult} from './lake-claim-ai.ts'
 import {reviewVersion} from '../server/ai-evidence.ts'
@@ -90,11 +90,13 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [cloudPref,setCloudPref]=useState(false)
   const [aiConfirmOpen,setAiConfirmOpen]=useState(false)
   const [aiParseConfirmOpen,setAiParseConfirmOpen]=useState(false)
-  const [aiParseState,setAiParseState]=useState<{
-    status:'idle'|'pending'|'succeeded'|'failed'
-    data?:LakeAiRunResult
-    error?:string
-  }>({status:'idle'})
+  const [aiParseState,setAiParseState]=useState<
+    | {status:'idle'}
+    | {status:'pending'}
+    | {status:'succeeded';data:LakeAiRunResult}
+    | {status:'failed';failureKind:FailureKind;error:string;model:string;elapsedMs:number;traceId?:string;upstreamStatus?:number|null;upstreamCode?:string}
+  >({status:'idle'})
+  const [lastConfirmedDraft,setLastConfirmedDraft]=useState<string|null>(null)
   const [conflictChoices,setConflictChoices]=useState<Record<number,'rule'|'ai'>>({})
   const [h03ReplayAck,setH03ReplayAck]=useState(false)
   const [historyList,setHistoryList]=useState<DraftHistoryItem[]>(readHistory)
@@ -135,12 +137,12 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const message=dirty&&selected?'第 '+selected.sentence+' 句的复核意见尚未保存':''
   useEffect(()=>onPending?.(message),[message,onPending])
   useEffect(()=>{
-    setIndex(0);setPending(false);setNotice('');setLiveSentCount(0);setLangStatus({pending:false,succeeded:false,failed:false,extraCount:0,model:''});setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setH03ReplayAck(false)
+    setIndex(0);setPending(false);setNotice('');setLiveSentCount(0);setLangStatus({pending:false,succeeded:false,failed:false,extraCount:0,model:''});setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setAiParseConfirmOpen(false);setAiParseState({status:'idle'});setLastConfirmedDraft(null);setConflictChoices({});setH03ReplayAck(false)
     return ()=>{generation.current++;active.current?.abort()}
   },[cx.selection])
   useEffect(()=>{
     if(!aiConfirmTrigger)return
-    setIndex(0);setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(true);setH03ReplayAck(false)
+    setIndex(0);setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setAiParseConfirmOpen(true);setH03ReplayAck(false)
     setNotice('已载入 H03 隐晦缺测示例并完成本地规则核查；请确认下方发送清单，或查看非实时示例回放记录。')
   },[aiConfirmTrigger])
   useEffect(()=>{
@@ -175,7 +177,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     setSemanticRun('');setStudio(false);setLangStatus({pending:false,succeeded:false,failed:false,extraCount:0,model:''})
     active.current?.abort();setPending(false);setLiveSentCount(0)
     setCloudPref(false);setAiConfirmOpen(false);setAiParseConfirmOpen(false)
-    setAiParseState({status:'idle'});setConflictChoices({})
+    setAiParseState({status:'idle'});setLastConfirmedDraft(null);setConflictChoices({})
     if(!keepSegments)setSegments(prev=>prev.length>1?prev.map((s,i)=>i===segIdx?text:s):prev)
     setIndex(0);setNotice(rows.length?'原文已改，请重新核查。':'')
     onChange({...state,version:state.version+(rows.length?1:0),draft:text,checkedAt:'',rows:[],
@@ -216,7 +218,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     if(!retry)setSemanticRun('')
     if(!send){
       if(!retry)onChange(next)
-      setNotice('本地规则已完成 · 可开启 AI 语义复核')
+      setNotice('本地规则已完成 · 可开启 AI 结构化解析（实验性）')
       return
     }
     if(!cloudAvailable){
@@ -382,12 +384,17 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const aiCheckedCount=langStatus.succeeded?sentences.length:completed
   const showInlineRetry=!anyPending&&aiFailedOnly&&retryable&&cloud&&!retryOnceUsed
   const headStatus=(()=>{
-    if(anyPending)return [
-      '本地规则已完成 · 正在进行 AI 语义复核 '+liveSentCount+' 句',
-      '正在等待模型核对证据 · 可先查看下方记录',
-      '接近时限 · 单次最多 '+reviewTimeoutMs/1000+' 秒，超时保留本地结论',
-    ][progress]
-    if(!hasAnyAttempt&&!langStatus.succeeded&&!langStatus.failed)return '本地规则已完成 · 可开启 AI 语义复核'
+    if(aiParseState.status==='pending'||pending)return '本地规则已完成 · 正在执行 AI 结构化解析（'+claimParserModel+'）…'
+    if(aiParseState.status==='succeeded'){
+      const d=aiParseState.data
+      const sourceNote=d.fromCache?'会话缓存':'实时'
+      const conflictNote=d.conflictsCount?` · ${d.conflictsCount} 处冲突并列待裁决`:''
+      return `AI 结构化解析已完成（${sourceNote} · ${d.model} · ${d.elapsedMs} ms · ${d.traceId}${conflictNote}）`
+    }
+    if(aiParseState.status==='failed'){
+      const gapTip=/缺测|缺数据|云|雨|没拍清|看不清|销号/.test(draft)?'请人工复查缺测是否被当作正常':'仅展示本地规则结果（AI 补充 0 项）'
+      return `实时解析未完成（${aiParseState.error}），${gapTip}；可一键重试`
+    }
     if(aiSucceeded){
       const sourceNote=langStatus.succeeded?(langStatus.fromCache?'会话缓存':'实时'):'实时'
       const modelNote=langStatus.model?` · ${langStatus.model}`:''
@@ -395,12 +402,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
       const traceNote=langStatus.traceId?` · ${langStatus.traceId}`:''
       return '已核对 '+aiCheckedCount+'/'+sentences.length+' 句（'+sourceNote+modelNote+timeNote+traceNote+'）'+(aiExtraTotal?' · AI 补充 '+aiExtraTotal+' 项':' · 云端已完成，未发现额外风险')
     }
-    if(aiFailedOnly){
-      const gapTip=/缺测|缺数据|云|雨|没拍清|看不清|销号/.test(draft)?'请人工复查缺测是否被当作正常':'请人工复查隐晦措辞'
-      const detail=langStatus.errorDetail||'云端未完成，已回退'
-      return `AI 通道暂不可用（${detail}），本地规则已完成；${gapTip}；可重试`
-    }
-    return '本地规则已完成 · 可开启 AI 语义复核'
+    return '本地规则已完成 · 可开启 AI 结构化解析（实验性）'
   })()
   const toggleAi=()=>{
     if(pending||dirty||revising)return
@@ -446,19 +448,20 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     ? ['滇池水华简报核查对照清单（'+cx.info.name+' · '+cx.info.event.start+' 至 '+cx.info.event.end+'）',
         ...rows.map(r=>`${r.sentence}. [${r.verdict}/${r.decision}] 原句：${r.text}${r.replacement||r.suggestion?'\n   建议：'+(r.replacement||r.suggestion):''}\n   证据：${r.refs.length?r.refs.length+' 条逐期格网':'批次级 '+cx.visible.length+' 格 × '+cx.info.frames.length+' 月'}${r.reason?'\n   裁决理由：'+r.reason:''}`)].join('\n\n')
     : ''
-  async function confirmAiParse(){
+  async function confirmAiParse(confirmedText=draft){
     if(dirty||issued||revising||aiParseState.status==='pending')return
-    if(claimInputError(draft)){setNotice(claimInputError(draft));return}
-    if(piiHint(draft)){setNotice(piiHint(draft));return}
+    if(claimInputError(confirmedText)){setNotice(claimInputError(confirmedText));return}
+    if(piiHint(confirmedText)){setNotice(piiHint(confirmedText));return}
+    setLastConfirmedDraft(confirmedText)
     if(!cloudAvailable){
       setAiParseConfirmOpen(false)
-      setAiParseState({status:'failed',error:'未配置模型代理（离线）'})
+      setAiParseState({status:'failed',failureKind:'connection',error:'未配置模型代理（离线）',model:claimParserModel,elapsedMs:0})
       setNotice('实时解析未完成（未配置模型代理），规则已完成')
       return
     }
-    const currentRows=rows.length?rows:checkClaims(cx,draft)
+    const currentRows=rows.length&&confirmedText===draft?rows:checkClaims(cx,confirmedText)
     if(!rows.length){
-      onChange({...state,draft,version:state.version,checkedAt:new Date().toISOString(),rows:currentRows,meta:rulesOnly})
+      onChange({...state,draft:confirmedText,version:state.version,checkedAt:new Date().toISOString(),rows:currentRows,meta:rulesOnly})
     }
     setAiParseConfirmOpen(false)
     setConflictChoices({})
@@ -467,19 +470,33 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     active.current?.abort()
     active.current=controller
     const reqGen=++generation.current
+    const start=performance.now()
     try{
       const {extractAndMergeLakeClaims}=await import('./lake-claim-ai.ts')
-      const res=await extractAndMergeLakeClaims(cx,draft,currentRows,controller.signal)
+      const res=await extractAndMergeLakeClaims(cx,confirmedText,currentRows,controller.signal)
       if(controller.signal.aborted||generation.current!==reqGen)return
       setAiParseState({status:'succeeded',data:res})
       setNotice(`AI 结构化解析已完成（${res.model} · ${res.fromCache?'缓存':'实时'} ${res.elapsedMs} ms${res.conflictsCount?` · ${res.conflictsCount} 处解析不一致待人工确认`:''}）`)
     }catch(err){
       if(controller.signal.aborted||generation.current!==reqGen)return
-      const detail=err instanceof AICallError
-        ?(err.upstreamStatus!=null?`HTTP ${err.upstreamStatus}`:err.message)
-        :(err instanceof Error?err.message:'请求未完成')
-      setAiParseState({status:'failed',error:detail})
-      setNotice(`实时解析未完成（${detail}），规则已完成`)
+      const elapsedMs=Math.round(performance.now()-start)
+      const aiErr=err instanceof AICallError?err:null
+      const fk:FailureKind=aiErr?.failureKind??'upstream'
+      const lastReq=aiErr?.httpRequests.at(-1)
+      const traceId=aiErr?.traceId??lastReq?.traceId
+      const upstreamStatus=aiErr?.upstreamStatus??null
+      const upstreamCode=aiErr?.upstreamCode
+      const reqElapsed=lastReq?.elapsedMs&&lastReq.elapsedMs>0?lastReq.elapsedMs:elapsedMs
+      let kindLabel=err instanceof Error?err.message:'请求未完成'
+      if(fk==='rate_limit'||upstreamStatus===429||upstreamCode==='1305'){
+        kindLabel=`上游限频 HTTP 429${upstreamCode?` · 错误码 ${upstreamCode}`:''}`
+      }else if(fk==='timeout'){
+        kindLabel=`请求超时（超过 ${claimParserTimeoutMs/1000} 秒）`
+      }else if(upstreamStatus!=null){
+        kindLabel=`HTTP ${upstreamStatus}${upstreamCode?` · ${upstreamCode}`:''}`
+      }
+      setAiParseState({status:'failed',failureKind:fk,error:kindLabel,model:claimParserModel,elapsedMs:reqElapsed,traceId,upstreamStatus,upstreamCode})
+      setNotice(`实时解析未完成（${kindLabel} · ${claimParserModel} · ${reqElapsed} ms${traceId?` · ${traceId}`:''}），规则已完成`)
     }
   }
   const aiBlockedByParse=aiParseState.status==='succeeded'&&Boolean(
@@ -537,6 +554,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const isH03Demo=draft.trim()===H03_DEMO_SENTENCE&&rows.length>0
   const isH03DeepLink=typeof location!=='undefined'&&new URLSearchParams(location.search).get('demo')==='ai'
   const h03LiveState=anyPending?'pending':(aiSucceeded||aiParseState.status==='succeeded')?'succeeded':(aiFailedOnly||aiParseState.status==='failed')?'failed':'idle'
+  const liveAiCount=aiParseState.status==='succeeded'?(Object.values(aiParseState.data.overlays).filter(o=>o.aiVerdict!=='支持').length+aiParseState.data.extras.length):aiExtraTotal
   const humanAckDone=rows.some(r=>r.ai?.accepted)||reviewedDone>0||h03ReplayAck
   return <section id="claim-review-panel" className="claim-review" data-pending={anyPending||undefined} aria-label="简报核查">
     <div className="claim-head">
@@ -545,15 +563,15 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
       {!!rows.length&&<span className="claim-demo-tag">{isDemo?'示例 · 已复核 ':'人工裁决 '}{reviewedDone}/{rows.length} 片段（{sentences.length} 句）</span>}
       {!!rows.length&&lock&&<button type="button" className="claim-editions" onClick={()=>setStudio(true)}>一数三稿</button>}
       {isPublicMode&&<div className="claim-demo-actions">
-        {onResetDemo&&<button type="button" onClick={()=>{setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setSemanticRun('');onResetDemo()}}>重置示例</button>}
-        {onStartBlank&&!!rows.length&&<button type="button" onClick={()=>{setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setSemanticRun('');onStartBlank()}}>从空白开始</button>}
+        {onResetDemo&&<button type="button" onClick={()=>{setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setAiParseConfirmOpen(false);setAiParseState({status:'idle'});setLastConfirmedDraft(null);setConflictChoices({});setSemanticRun('');onResetDemo()}}>重置示例</button>}
+        {onStartBlank&&!!rows.length&&<button type="button" onClick={()=>{setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setAiParseConfirmOpen(false);setAiParseState({status:'idle'});setLastConfirmedDraft(null);setConflictChoices({});onStartBlank()}}>从空白开始</button>}
       </div>}
       {showInlineRetry&&<button type="button" className="claim-inline-retry" onClick={()=>{setRetryOnceUsed(true);if(lock)setLangRetryTick(n=>n+1);else void run(true)}} disabled={anyPending||dirty||revising}>重试</button>}
       <small>第 {state.version} 版 · 锁定 {state.cells.length} 格 · {cx.info.name} · <span className="dc-period">{cx.info.event.start} 至 {cx.info.event.end}</span></small>
     </div>
     {lock&&studio&&<Suspense fallback={null}><BriefStudio key={JSON.stringify(lock.snapshot)} lock={lock} cloud={cloud} onClose={()=>setStudio(false)} locate={locate}/></Suspense>}
-    {lock&&rows.length>0&&(prosePattern.test(draft)||allowSemantic)&&<Suspense fallback={null}><LanguageInsights key={JSON.stringify(lock.sources)+'-'+state.version+'-'+state.checkedAt}
-      lock={lock} draft={draft} rows={rows} requested={Boolean(semanticRun)} allow={allowSemantic} retryTick={langRetryTick}
+    {lock&&rows.length>0&&prosePattern.test(draft)&&<Suspense fallback={null}><LanguageInsights key={JSON.stringify(lock.sources)+'-'+state.version+'-'+state.checkedAt}
+      lock={lock} draft={draft} rows={rows} requested={false} allow={false} retryTick={langRetryTick}
       review={()=>setStudio(true)} locate={locate} onStatusChange={setLangStatus}/></Suspense>}
     <div className="claim-grid">
       <section>
@@ -587,22 +605,22 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
         <div className="claim-ai-panel">
           <div className="claim-ai-controls">
             <button type="button" className="claim-action" onClick={()=>void run()} disabled={anyPending||dirty||hasRuling||revising}>逐句核查</button>
-            <button type="button" className="claim-ai-switch" aria-pressed={cloudPref||aiConfirmOpen} disabled={anyPending||dirty||revising} onClick={toggleAi}>
-              {cloudPref?'关闭 AI 语义复核':'AI 语义复核（智谱 GLM）'}
+            <button type="button" className="claim-ai-switch" aria-pressed={aiParseConfirmOpen||aiParseState.status==='succeeded'} disabled={anyPending||dirty||revising} onClick={()=>setAiParseConfirmOpen(v=>!v)}>
+              AI 结构化解析（实验性）
             </button>
-            {cx.info.spec.area==='dianchi'&&<button type="button" className="claim-ai-switch" aria-pressed={aiParseConfirmOpen||aiParseState.status==='succeeded'} disabled={anyPending||dirty||revising} onClick={()=>setAiParseConfirmOpen(v=>!v)}>
-              AI 结构化解析（发送脱敏原句）
+            {aiParseState.status==='failed'&&lastConfirmedDraft===draft&&!hasRuling&&<button type="button" className="claim-ai-switch" disabled={anyPending||dirty||revising} onClick={()=>void confirmAiParse(lastConfirmedDraft)}>
+              一键重试 AI 解析
             </button>}
             {onInspectAiDemo&&<button type="button" className="claim-ai-demo-btn" disabled={anyPending||dirty||revising||issued} onClick={onInspectAiDemo}>看一个 AI 补充示例 →</button>}
           </div>
           <p className="claim-ai-division">
-            默认本地规则先完成（{aiParseState.status==='idle'?(aiClaimParserDefaultFlag?'解析开关已预置，未启用前不发网':'未启用 AI 解析 · 离线规则路径'):aiParseState.status==='pending'?'正在执行 AI 结构化解析…':aiParseState.status==='succeeded'?`AI 结构化解析已完成（${aiParseState.data?.model} · ${aiParseState.data?.elapsedMs} ms · ${aiParseState.data?.traceId} · 丢弃违规 ${aiParseState.data?.dropped.length??0}）`:`实时解析未完成（${aiParseState.error}），规则已完成`}）。开启 AI 需两步确认，模型只抽要素不替代数值校验与人工签发。
+            默认本地规则先完成（{aiParseState.status==='idle'?(aiClaimParserDefaultFlag?'解析开关已预置，未启用前不发网':'未启用 AI 解析 · 离线规则路径'):aiParseState.status==='pending'?`正在执行 AI 结构化解析（${claimParserModel}）…`:aiParseState.status==='succeeded'?`AI 结构化解析已完成（${aiParseState.data.model} · ${aiParseState.data.elapsedMs} ms · ${aiParseState.data.traceId} · 丢弃违规 ${aiParseState.data.dropped.length}）`:`实时解析未完成（${aiParseState.error} · ${aiParseState.model} · ${aiParseState.elapsedMs} ms${aiParseState.traceId?` · ${aiParseState.traceId}`:''}），规则已完成`}）。开启 AI 需两步确认，模型只抽要素不替代数值校验与人工签发。
           </p>
         </div>
         {aiParseConfirmOpen&&<Suspense fallback={null}>
-          <ClaimAiConfirm reviewModel={reviewModel} timeoutSec={claimParserTimeoutMs/1000} draft={draft}
+          <ClaimAiConfirm reviewModel={claimParserModel} timeoutSec={claimParserTimeoutMs/1000} draft={draft}
             canSubmit={Boolean(draft.trim())&&!piiHint(draft)&&!anyPending&&!hasRuling&&!revising}
-            onConfirm={()=>void confirmAiParse()} onCancel={()=>setAiParseConfirmOpen(false)}/>
+            onConfirm={()=>void confirmAiParse(draft)} onCancel={()=>setAiParseConfirmOpen(false)}/>
         </Suspense>}
         {hasRuling?<><small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
           <button type="button" onClick={()=>void revise()} disabled={revisionLocked||anyPending||dirty||revising}>归档并另起审稿修订</button></>:
@@ -637,36 +655,16 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           </div>
         </details>}
         {isH03DeepLink&&isH03Demo&&<Suspense fallback={null}><H03ReplayPanel rows={rows} hasGaps={Boolean(lock?.checklist.length)}
-          liveState={h03LiveState} liveCount={aiExtraTotal} liveMeta={langStatus.fromCache?'会话缓存':'实时'}
-          humanAckDone={humanAckDone} showReplayBox={!aiSucceeded&&!aiFailedOnly&&!anyPending} h03ReplayAck={h03ReplayAck}
+          liveState={h03LiveState} liveCount={liveAiCount} liveMeta={aiParseState.status==='succeeded'?(aiParseState.data.fromCache?'会话缓存':'实时'):(langStatus.fromCache?'会话缓存':'实时')}
+          humanAckDone={humanAckDone} showReplayBox={aiParseState.status==='idle'&&!aiSucceeded&&!aiFailedOnly&&!anyPending} h03ReplayAck={h03ReplayAck}
           onToggleAck={()=>setH03ReplayAck(v=>!v)}/></Suspense>}
         {!isH03DeepLink&&isH03Demo&&<details className="claim-replay-note">
           <summary>离线示例与回放说明（非实时留档，不计入当前核查）</summary>
           <Suspense fallback={null}><H03ReplayPanel rows={rows} hasGaps={Boolean(lock?.checklist.length)}
-            liveState={h03LiveState} liveCount={aiExtraTotal} liveMeta={langStatus.fromCache?'会话缓存':'实时'}
-            humanAckDone={humanAckDone} showReplayBox={!aiSucceeded&&!aiFailedOnly&&!anyPending} h03ReplayAck={h03ReplayAck}
+            liveState={h03LiveState} liveCount={liveAiCount} liveMeta={aiParseState.status==='succeeded'?(aiParseState.data.fromCache?'会话缓存':'实时'):(langStatus.fromCache?'会话缓存':'实时')}
+            humanAckDone={humanAckDone} showReplayBox={aiParseState.status==='idle'&&!aiSucceeded&&!aiFailedOnly&&!anyPending} h03ReplayAck={h03ReplayAck}
             onToggleAck={()=>setH03ReplayAck(v=>!v)}/></Suspense>
         </details>}
-        {aiConfirmOpen&&!cloudPref&&<div className="claim-send-confirm" role="region" aria-label="发送前确认清单">
-          <strong>发送前确认（尚未发出任何网络请求）</strong>
-          <ul>
-            <li>接收方：<code>https://ai.hicedu.cn/</code>（受控代理转发智谱 {reviewModel}，不传密钥与全量格网）</li>
-            <li>发送字段：脱敏原句（{previewRows.length?new Set(previewRows.map(r=>r.sentence)).size:0} 句）与必要证据摘要</li>
-            <li>用途：仅识别规则漏掉的隐晦措辞风险；取消或断网时保留本地规则与草稿</li>
-          </ul>
-          <div className="claim-send">
-            {([...new Set(previewRows.map(r=>r.sentence))]).map(s=>{
-              const parts=previewRows.filter(r=>r.sentence===s)
-              return <div key={s}><b>第 {s} 句</b><p>{draft.slice(parts[0].start,parts.at(-1)!.end)}</p>
-                {sentenceEvidence(cx,parts).map(e=><p key={e.id}><small>{formatEvidenceLabel(e.id)}</small> {e.text}</p>)}</div>
-            })}
-            {!previewRows.length&&<p>请先输入脱敏简报文本再确认发送。</p>}
-          </div>
-          <div className="claim-ai-controls">
-            <button type="button" className="claim-action" disabled={!draft.trim()||!!piiHint(draft)||anyPending||hasRuling} onClick={confirmSendAi}>确认发送到云端复核</button>
-            <button type="button" onClick={()=>{setAiConfirmOpen(false);setCloudPref(false)}}>取消（仅用本地规则）</button>
-          </div>
-        </div>}
         {cloud&&!showInlineRetry&&!anyPending&&aiFailedOnly&&retryable&&!retryOnceUsed&&<button type="button" onClick={()=>{setRetryOnceUsed(true);if(lock)setLangRetryTick(n=>n+1);else void run(true)}} disabled={anyPending||dirty||revising}>重试未完成句子</button>}
         <p role="status">{statusLine}</p>
         {latestAttempts.some(a=>a.traceId)&&<small className="brief-trace">云端追踪：{latestAttempts.filter(a=>a.traceId).map(a=>`第${a.sentence}句 ${a.traceId} (${a.status}${a.elapsedMs?` ${a.elapsedMs}ms`:''}${a.failureKind?` · ${a.failureKind}`:''})`).join('；')}</small>}

@@ -9,7 +9,7 @@ export const draftVersion='brief-1'
 export const extractVersion='extract-1'
 export const extractLakeVersion='lake-claims-1'
 export const timeoutMs=20_000
-export const claimParserTimeoutMs=12_000
+export const claimParserTimeoutMs=18_000
 export const workerTimeoutMs=timeoutMs-1000
 export const desktopEvidenceEndpoint='https://ai.hicedu.cn/'
 export function desktopEvidenceOrigin(origin:string|null){

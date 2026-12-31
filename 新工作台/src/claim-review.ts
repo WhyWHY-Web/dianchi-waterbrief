@@ -722,14 +722,14 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
   const stepMatches=Array.from(s.matchAll(/第(\d+)期/g),m=>Number(m[1]))
   let period=stepMatches.length===1?stepMatches[0]:null
   let frame=period===null?-1:frames.findIndex((_,i)=>lakeStep(info,i)===period)
-  const ymList=explicitYm.length?explicitYm:(period===null&&!/(?:起|至|到|全期|132\s*期)/.test(s)&&sentenceCtx.ym?[sentenceCtx.ym]:[])
-  if(period===null&&ymList.length===1&&!/(?:起|至|到)/.test(s)){
+  const ymList=explicitYm.length?explicitYm:(period===null&&!/\d{4}.{0,6}[至到]|第\d+期.{0,6}[至到]|自.{0,12}起|全期|132\s*期/.test(s)&&sentenceCtx.ym?[sentenceCtx.ym]:[])
+  if(period===null&&ymList.length===1&&!/\d{4}.{0,6}[至到]|第\d+期.{0,6}[至到]/.test(s)){
     const ymIdx=frames.findIndex(f=>f.start.slice(0,7)===ymList[0])
     if(ymIdx>=0){
       frame=ymIdx
       period=lakeStep(info,ymIdx)
     }
-  }else if(period===null&&stepMatches.length===0&&sentenceCtx.period!==null&&sentenceCtx.frame>=0&&!/(?:起|至|到|全期|132\s*期)/.test(s)){
+  }else if(period===null&&stepMatches.length===0&&sentenceCtx.period!==null&&sentenceCtx.frame>=0&&!/\d{4}.{0,6}[至到]|第\d+期.{0,6}[至到]|自.{0,12}起|全期|132\s*期/.test(s)){
     period=sentenceCtx.period
     frame=sentenceCtx.frame
   }
@@ -811,8 +811,8 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
     const prefixFrame=frame>=0?[frame]:[frames.length-1]
     return row('boundary_caution','支持','',raw,cells,prefixFrame)
   }
-  if(caution)return row('boundary_caution','支持','',raw)
-  // Official MEE monthly water quality report check (single zone or multi-zone e.g. 滇池草海良好、全湖轻度污染).
+  // Concrete verifiable facts & contradictions MUST be checked before boundary_caution short-circuit.
+  // 1. Official MEE monthly water quality report check (single zone or multi-zone e.g. 滇池草海良好、全湖轻度污染).
   if(!codes.length&&ymList.length===1&&/(?:水质|评价|等级|月报|污染|良好|达标|优)/.test(s)){
     const paired=[...s.matchAll(/(全湖|外海|草海)[^\d，,；。]{0,6}?(优|良好|轻度污染|中度污染|重度污染)/g)]
       .map(m=>({body:m[1] as '全湖'|'外海'|'草海',grade:m[2]}))
@@ -830,7 +830,7 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
     }
     const bodies=Array.from(s.matchAll(/(全湖|外海|草海)/g),m=>m[1] as '全湖'|'外海'|'草海')
     const uniqueBodies=[...new Set(bodies)]
-    const claimedGrade=s.match(/(?:水质|评价|等级|均为|均已达到|均达|达到|为|是|属|呈)(?:到)?(优|良好|轻度污染|中度污染|重度污染)/)?.[1]??''
+    const claimedGrade=s.match(/(?:均已达到?|均达|达到?|评价为?|等级为?|均为|为|是|属|呈)(?:到)?(优|良好|轻度污染|中度污染|重度污染)/)?.[1]??''
     if(uniqueBodies.length&&claimedGrade){
       if(!report){
         return row('unit_overclaim','证据不足',`已收录生态环境部湖体月报为 2020–2025 年每季首月共 24 期，未收录 ${ymList[0]} 月报，请补充原件核对。`,'',cells,targetFrames)
@@ -842,6 +842,27 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
         ok?raw:`${report.month}生态环境部月报载明${uniqueBodies.map(b=>b+report.conditions[b]).join('、')}。`,cells,targetFrames)
     }
   }
+  // 2. Concrete single-cell numeric reading or missing-as-zero check (cannot be bypassed by trailing caution).
+  const preNumBody=stripLakeNumericPrefixes(rawNfkc)
+  const preReading=preNumBody.match(/^(FAI|NDVI|MNDWI)(?:读数|实测原值|实测值|实测|原值|值)?(?:为|是|=)?([−+-]?\d+(?:\.\d+)?)(?:[（(][^）)]*[）)])?$/i)
+  if(preReading&&frame>=0&&codes.length===1){
+    const v=cells[0].level[frame]
+    const ymText=frames[frame].start.slice(0,7)
+    const metric=preReading[1].toUpperCase()
+    if(v===null)return row('gap','矛盾',`${codes[0]} 第 ${period} 期（${ymText}）为缺测，不能写成数字（原值：缺测）。`,`${codes[0]} 第 ${period} 期（${ymText}）缺测。`,cells,[frame])
+    const cmp=compareNumericReading(v,preReading[2])
+    if(cmp.kind==='exact')return row('other','支持','',raw,cells,[frame])
+    if(cmp.kind==='rounded')return row('other','支持','',`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}（按 ${cmp.decimals} 位小数舍入与 ${preReading[2]} 一致）。`,cells,[frame])
+    if(cmp.kind==='over_precision')return row('other','矛盾',`超出精度或数值不符：${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}，与“${preReading[2]}”矛盾。`,`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}。`,cells,[frame])
+    return row('other','矛盾',`数值不符：已核对 ${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}，与“${preReading[2]}”矛盾。`,`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}。`,cells,[frame])
+  }
+  const sentenceGapMatch=sentenceText?sentenceText.normalize('NFKC').match(/第\s*(\d+)\s*期.{0,24}?(?:无读数|无影像|缺测)/):null
+  const zeroFrame=frame>=0?frame:(sentenceGapMatch?frames.findIndex((_,i)=>lakeStep(info,i)===Number(sentenceGapMatch[1])):-1)
+  const zeroPeriod=zeroFrame>=0?(period??lakeStep(info,zeroFrame)):period
+  if(codes.length===1&&zeroFrame>=0&&!caution&&/(?:FAI|NDVI|MNDWI|读数).{0,8}(?:按|记为|填|记作)\s*0(?:\.0+)?(?:计入|处理)?/i.test(preNumBody)&&cells[0].level[zeroFrame]===null){
+    return row('gap','矛盾',`${codes[0]} 第 ${zeroPeriod} 期（${frames[zeroFrame].start.slice(0,7)}）为缺测，统计表不得将 FAI 按 0 计入。`,`${codes[0]} 第 ${zeroPeriod} 期应保持随访缺测留空，不能按 0 计算。`,cells,[zeroFrame])
+  }
+  if(caution)return row('boundary_caution','支持','',raw)
   // Single-cell continuity/no-rebound and affirmative high-threshold check (e.g. 再未反弹 vs 再也没有反弹).
   if(codes.length===1&&/(?:再未|未再|再也没|再也没有|不再|再也不会|没有再|没再|从未|未曾).{0,6}(?:反弹|复发|回升|再达高线|达到高线)|(?:再次|再度|又|再)(?:达到|达)高线/.test(s)){
     const cell=cells[0] as LakeCell
@@ -922,22 +943,6 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
   }
   if(codes.length===1&&frame>=0&&/(?:无读数|无影像|缺测)/.test(s)&&!/(?:按0|填0|记为0|正常|无水华)/.test(s)){
     return cells[0].level[frame]===null?row('gap','支持','',raw,cells,[frame]):row('gap','矛盾','该期包含有效读数。')
-  }
-  const numBody=stripLakeNumericPrefixes(rawNfkc)
-  const reading=numBody.match(/^(FAI|NDVI|MNDWI)(?:读数|实测原值|实测值|实测|原值|值)?(?:为|是|=)?([−+-]?\d+(?:\.\d+)?)(?:[（(][^）)]*[）)])?$/i)
-  if(reading&&frame>=0&&codes.length===1){
-    const v=cells[0].level[frame]
-    const ymText=frames[frame].start.slice(0,7)
-    const metric=reading[1].toUpperCase()
-    if(v===null)return row('gap','矛盾',`${codes[0]} 第 ${period} 期（${ymText}）为缺测，不能写成数字（原值：缺测）。`,`${codes[0]} 第 ${period} 期（${ymText}）缺测。`,cells,[frame])
-    const cmp=compareNumericReading(v,reading[2])
-    if(cmp.kind==='exact')return row('other','支持','',raw,cells,[frame])
-    if(cmp.kind==='rounded')return row('other','支持','',`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}（按 ${cmp.decimals} 位小数舍入与 ${reading[2]} 一致）。`,cells,[frame])
-    if(cmp.kind==='over_precision')return row('other','矛盾',`超出精度或数值不符：${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}，与“${reading[2]}”矛盾。`,`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}。`,cells,[frame])
-    return row('other','矛盾',`数值不符：已核对 ${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}，与“${reading[2]}”矛盾。`,`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}。`,cells,[frame])
-  }
-  if(codes.length===1&&frame>=0&&/(?:FAI|NDVI|MNDWI|读数).{0,6}(?:按|记为|填|记作)\s*0(?:\.0+)?(?:计入|处理)?/i.test(numBody)&&cells[0].level[frame]===null){
-    return row('gap','矛盾',`${codes[0]} 第 ${period} 期（${frames[frame].start.slice(0,7)}）为缺测，统计表不得将 FAI 按 0 计入。`,`${codes[0]} 第 ${period} 期应保持随访缺测留空，不能按 0 计算。`,cells,[frame])
   }
   body=stripLakeNumericPrefixes(body)
   if(frame>=0&&!codes.length&&/^(?:本批)?(?:全湖|全部|\d+格)?(?:均|全部)?(?:无入选影像|缺测)$/.test(body)){
