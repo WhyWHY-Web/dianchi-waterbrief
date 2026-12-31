@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {ArrowUpRight,Check,Copy} from 'lucide-react'
 import {riskLabels,type LanguageReview} from '../server/editorial.ts'
-import {AICallError,reviewLanguage,type FailureKind,type HttpRequestRecord} from './ai-client.ts'
+import {AICallError,type FailureKind,type HttpRequestRecord} from './ai-config.ts'
 import {missingSummary,type BriefLock} from './brief-editions.ts'
 import {boundedCorrection,combineSpans,languageEvidence,riskDetails} from './brief-language.ts'
 import type {ClaimRow} from './claim-review.ts'
@@ -59,7 +59,7 @@ export function LanguageInsights({lock,draft,rows,requested,allow,retryTick=0,re
     if(!allow||!requested&&!retry&&!retryTick){setPending(false);return}
     const controller=new AbortController()
     setPending(true);setFailed(false);setNotice('');setTraceDiag({});setFromCache(false)
-    reviewLanguage(draft,facts,controller.signal).then(({result,used,httpRequests,traceId,elapsedMs,fromCache:hit})=>{
+    import('./ai-client.ts').then(({reviewLanguage})=>reviewLanguage(draft,facts,controller.signal)).then(({result,used,httpRequests,traceId,elapsedMs,fromCache:hit})=>{
       if(controller.signal.aborted)return
       const rec:HttpRequestRecord|undefined=httpRequests.at(-1)
       setFailed(false);setAdvice(result);setUsedModel(used);setFromCache(hit)
