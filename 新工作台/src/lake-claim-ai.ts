@@ -261,6 +261,11 @@ export function evaluateLakeExtractedClaim(
   }
 }
 
+function isPureDateFragment(q:string):boolean{
+  const compact=q.trim().replace(/[，,；;。:\s]/g,'')
+  return /^(?:截至|截止至?|至|自|到|在)?(?:\d{4}年(?:\d{1,2}月?)?|第?\d{1,3}期)(?:以?来|底|末|初)?$/.test(compact)
+}
+
 export function mergeRuleAndAiClaims(
   cx:Context,
   ruleRows:ClaimRow[],
@@ -274,16 +279,25 @@ export function mergeRuleAndAiClaims(
   let inheritedPeriod:string|null=null
   const usedIndexes=new Set<number>()
 
-  for(const claim of extracted){
+  // Pre-evaluate every extracted claim in original order so inherited cells/period propagate sequentially,
+  // then prioritize concrete claims over bare date fragments so prefixes don't steal merged ruleRows.
+  const evaluatedList=extracted.map((claim,order)=>{
     if(claim.cells.length)inheritedCells=claim.cells
     if(claim.period)inheritedPeriod=claim.period
-    const evaluated=evaluateLakeExtractedClaim(cx,claim,inheritedCells,inheritedPeriod)
+    return {order,claim,evaluated:evaluateLakeExtractedClaim(cx,claim,inheritedCells,inheritedPeriod),isDateOnly:isPureDateFragment(claim.quote)}
+  }).sort((a,b)=>{
+    if(a.isDateOnly!==b.isDateOnly)return a.isDateOnly?1:-1
+    if(a.claim.needs_human!==b.claim.needs_human)return a.claim.needs_human?1:-1
+    return b.claim.quote.length-a.claim.quote.length||a.order-b.order
+  })
 
+  for(const {claim,evaluated,isDateOnly} of evaluatedList){
     const matchIdx=ruleRows.findIndex((r,idx)=>!usedIndexes.has(idx)&&(
-      r.text===claim.quote||r.text.includes(claim.quote)||claim.quote.includes(r.text)
+      r.text===claim.quote||(!isDateOnly&&(r.text.includes(claim.quote)||claim.quote.includes(r.text)))
     ))
 
     if(matchIdx<0){
+      if(isDateOnly)continue
       extras.push({
         quote:claim.quote,
         extracted:claim,

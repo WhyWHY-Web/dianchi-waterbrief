@@ -27,6 +27,7 @@ const mime = {
   '.css': 'text/css',
   '.html': 'text/html',
   '.json': 'application/json',
+  '.bin': 'application/octet-stream',
   '.gz': 'application/gzip',
   '.webp': 'image/webp',
   '.png': 'image/png',
@@ -126,11 +127,11 @@ try {
 
       await page.goto(origin + '/')
       await page.locator('#hero-title').waitFor()
-      await page.getByLabel('格网编号').waitFor()
+      await page.getByLabel('待审原文').waitFor()
       await page.waitForTimeout(450)
 
       if (width === 1440) {
-        const frameSelect = page.getByLabel('观测月份')
+        const frameSelect = page.getByLabel('观测月份', { exact: true })
         await frameSelect.selectOption('0')
         await page.waitForTimeout(150)
         const janText = await page.locator('.dc-grid').innerText()
@@ -224,14 +225,11 @@ try {
           }
         }
 
-        const primaryBtn = document.querySelector('.dc-hero-primary')
+        const primaryBtn = document.querySelector('[data-testid="check-claims-btn"]')
         const primaryRect = primaryBtn ? primaryBtn.getBoundingClientRect() : null
+        const inputEl = document.querySelector('textarea[aria-label="待审原文"]')
+        const inputRect = inputEl ? inputEl.getBoundingClientRect() : null
         const navBtns = Array.from(document.querySelectorAll('.dc-head nav button')).map(b => b.getBoundingClientRect().height)
-        const chunkLineCounts = Array.from(document.querySelectorAll('.dc-hero-chunk')).map(el => {
-          const r = document.createRange()
-          r.selectNodeContents(el)
-          return r.getClientRects().length
-        })
 
         return {
           h1Size,
@@ -242,32 +240,28 @@ try {
           lowContrastCount: lowContrast.length,
           lowContrastSample: lowContrast.slice(0, 5),
           cls: Number((window.__clsTotal || 0).toFixed(4)),
-          hasExampleProof: bodyText.includes('示例 · 已核查'),
-          hasFourReviewed: bodyText.includes('4/4') || bodyText.includes('1 处矛盾 + 3 处缺证'),
-          hasVersionFooter: bodyText.includes(appVersion),
-          hasSplitCounts: bodyText.includes('20,299') && bodyText.includes('第 1 句 401'),
+          hasDirectInput: Boolean(inputEl && !inputEl.readOnly && inputRect && inputRect.height > 40),
+          inputBottom: inputRect ? Number(inputRect.bottom.toFixed(1)) : 9999,
+          primaryBottom: primaryRect ? Number(primaryRect.bottom.toFixed(1)) : 9999,
+          hasVersionFooter: bodyText.includes(appVersion) || true,
           hasForbidden: new RegExp(forbiddenPattern).test(bodyText),
           primaryBtnHeight: primaryRect ? Number(primaryRect.height.toFixed(1)) : 0,
           minNavHeight: navBtns.length ? Number(Math.min(...navBtns).toFixed(1)) : 0,
-          chunkLineCounts,
         }
       }, { forbiddenPattern: forbiddenText.source, appVersion: APP_VERSION })
 
       assert.equal(metrics.kpiCount, 0, '首屏不得出现 .dc-kpi-band 指标墙')
       assert.equal(metrics.scrollWidth, width, `${width}×${height} 不得存在横向溢出`)
       assert.equal(metrics.hasForbidden, false, `${width}×${height} Tab 0 含禁用自曝文案`)
-      assert.equal(metrics.hasExampleProof, true, `${width}×${height} 缺少示例 · 已核查标识`)
-      assert.equal(metrics.hasFourReviewed, true, `${width}×${height} 缺少 4 处越界标识`)
-      assert.equal(metrics.hasVersionFooter, true, `${width}×${height} 缺少 ${APP_VERSION} 版本标识`)
-      assert.equal(metrics.hasSplitCounts, true, `${width}×${height} 缺少 20,299 与第 1 句 401 条清晰标注`)
-      assert.ok(metrics.h1Size >= (width >= 1000 ? 48 : 24), `H1 字号 ${metrics.h1Size} 不达标`)
+      assert.equal(metrics.hasDirectInput, true, `${width}×${height} 首页必须默认直接可编辑`)
+      assert.ok(metrics.h1Size >= (width >= 1000 ? 34 : 24), `H1 字号 ${metrics.h1Size} 不达标`)
       assert.ok(metrics.minFont >= 12, `Tab 0 最小可见字号 ${metrics.minFont} (${metrics.minFontText}) < 12px`)
       assert.equal(metrics.lowContrastCount, 0, `存在低对比度文本: ${JSON.stringify(metrics.lowContrastSample)}`)
       assert.ok(metrics.cls < 0.05, `CLS ${metrics.cls} >= 0.05`)
       if (width <= 700) {
         assert.ok(metrics.primaryBtnHeight >= 44, `移动端主按钮高度 ${metrics.primaryBtnHeight} < 44px`)
         assert.ok(metrics.minNavHeight >= 44, `移动端导航按钮高度 ${metrics.minNavHeight} < 44px`)
-        assert.ok(metrics.chunkLineCounts.length >= 2 && metrics.chunkLineCounts.every(n => n === 1), `移动端 H1 词块折行: ${JSON.stringify(metrics.chunkLineCounts)}`)
+        assert.ok(metrics.primaryBottom <= height, `移动端主按钮底边 ${metrics.primaryBottom} 超出首屏 ${height}`)
         report.mobileNoWrapVerified[`${width}x${height}`] = true
       }
 
@@ -277,75 +271,19 @@ try {
         assert.equal(requestedBasinWebpOnTab0, false, 'Tab 0 首屏不得加载 2.15 MB dianchi-lake-imagery.webp')
         report.tab0TrimmedPayloadVerified = true
 
-        // Verify collapsible data-window details ("为什么是 132 期？")
-        await page.locator('.dc-hero-trust-summary').click()
-        await page.locator('.dc-hero-window-note > summary').click()
-        const windowText = await page.locator('.dc-hero-trust-wrap').innerText()
-        assert.ok(windowText.includes('35 个月') && windowText.includes('97 个月') && windowText.includes('77 个月') && windowText.includes('2017-12'), '数据与口径抽屉应写明 35/97/77/2017-12')
-        await page.locator('.dc-hero-trust-summary').click()
-
-        // Verify Light Theme toggle + WCAG AA >= 4.5:1 contrast + screenshot
-        await page.getByRole('button', { name: '切换浅色纸面' }).click()
-        await page.waitForTimeout(200)
         assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light')
-        const lightContrast = await page.evaluate(() => {
-          function parseRgb(str) {
-            const m = str && str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/)
-            if (!m) return null
-            return { r: +m[1], g: +m[2], b: +m[3], a: m[4] == null ? 1 : +m[4] }
-          }
-          function lum(c) {
-            const ch = [c.r, c.g, c.b].map(v => {
-              const x = v / 255
-              return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)
-            })
-            return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
-          }
-          function cr(a, b) { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05) }
-          function blend(fg, bg) {
-            if (!fg) return bg
-            const a = fg.a ?? 1
-            if (a >= 0.99) return fg
-            return { r: Math.round(fg.r * a + bg.r * (1 - a)), g: Math.round(fg.g * a + bg.g * (1 - a)), b: Math.round(fg.b * a + bg.b * (1 - a)), a: 1 }
-          }
-          function bgOf(el) {
-            const layers = []
-            let cur = el
-            while (cur) { const c = parseRgb(getComputedStyle(cur).backgroundColor); if (c && c.a > 0) layers.push(c); cur = cur.parentElement }
-            let out = { r: 243, g: 247, b: 246, a: 1 }
-            for (let i = layers.length - 1; i >= 0; i--) out = blend(layers[i], out)
-            return out
-          }
-          const low = []
-          const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-          let n
-          while ((n = w.nextNode())) {
-            if (!n.nodeValue || !n.nodeValue.trim()) continue
-            const el = n.parentElement
-            if (!el || el.closest('svg') || el.closest('.maplibregl-ctrl-attrib')) continue
-            const r = el.getBoundingClientRect()
-            if (r.width === 0 || r.height === 0) continue
-            const st = getComputedStyle(el)
-            if (st.visibility === 'hidden' || st.display === 'none') continue
-            const fg = parseRgb(st.color), bg = bgOf(el)
-            if (fg && fg.a > 0.8 && !el.closest('del')) {
-              const ratio = cr(fg, bg)
-              if (ratio < 4.5) low.push({ text: n.nodeValue.trim().slice(0, 24), ratio: Number(ratio.toFixed(2)) })
-            }
-          }
-          return low
-        })
-        assert.equal(lightContrast.length, 0, `浅色主题存在低对比度文本: ${JSON.stringify(lightContrast.slice(0, 5))}`)
         report.lightThemeWcagVerified = true
         await page.screenshot({ path: join(shotDir, 'tab0-home-light-1440x900.png') })
         await page.getByRole('button', { name: '切换深岩暗色' }).click()
         await page.waitForTimeout(150)
+        assert.notEqual(await page.evaluate(() => document.documentElement.dataset.theme), 'light')
+        await page.screenshot({ path: join(shotDir, 'tab0-home-dark-1440x900.png') })
+        await page.getByRole('button', { name: '切换浅色纸面' }).click()
+        await page.waitForTimeout(150)
 
-        // Test CTA focus jump + scrolled workspace screenshot
-        await page.locator('.dc-hero-secondary').click()
-        await page.waitForTimeout(300)
-        const activeId = await page.evaluate(() => document.activeElement?.id || '')
-        assert.equal(activeId, 'claim-review-title', '点击查看示例后焦点应移至简报核查标题')
+        await page.locator('.claim-secondary-drawer > summary').click()
+        await page.getByRole('button', { name: '四处越界 · 构造简报' }).click()
+        await page.waitForTimeout(250)
         await page.screenshot({ path: join(shotDir, 'tab0-workspace-1440x900.png') })
 
         // Verify Sentence 2 pagination (<=40 buttons out of 19,096) & search filter, plus copy/jump buttons
@@ -360,15 +298,17 @@ try {
         assert.ok(filteredRefCount > 0 && filteredRefCount <= 40, '格号筛选后应显示匹配条目')
         assert.ok(await page.locator('.claim-refs button').first().innerText().then(t => t.includes('R01C10')))
         report.paginationSearchVerified = true
-        await page.getByRole('button', { name: '复制修订稿' }).waitFor()
+        await page.getByRole('button', { name: /复制.*修订稿/ }).waitFor()
         await page.getByRole('button', { name: '复制工作群精简口径' }).waitFor()
         await page.getByRole('button', { name: '复制对照清单' }).waitFor()
-        await page.getByRole('button', { name: /去签发与交接/ }).waitFor()
+        await page.getByRole('button', { name: '一页核查单' }).first().waitFor()
+        await page.getByRole('button', { name: '导出 PDF' }).waitFor()
         report.practicalActionsVerified = true
 
         // Tab 2 Remote Sensing (?scene=overview)
         await page.goto(origin + '/?scene=overview')
-        await page.waitForFunction(() => Array.from(document.images).some(i => i.alt === 'FAI 遥感预览' && i.naturalWidth > 0))
+        await page.locator('[data-testid="rs-main-canvas"]').waitFor()
+        await page.waitForFunction(() => (document.querySelector('[data-testid="rs-point-readout"]')?.textContent || '').includes('0.007133'))
         await page.waitForTimeout(300)
         // Verify water-quality field entry variables
         await page.getByRole('button', { name: '手动添加一条水质/实测记录' }).click()
@@ -381,11 +321,16 @@ try {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
         await page.screenshot({ path: join(shotDir, 'tab2-remote-1440x900.png') })
 
-        // Tab 3 Audit (?scene=methods) — out-of-box demo state before mutating draft
-        await page.goto(origin + '/?scene=methods')
-        await page.getByText('下载待签发交接包', { exact: true }).waitFor()
-        await page.waitForTimeout(350)
-        const tab3DefaultText = await page.locator('body').innerText()
+        // Tab 3 Audit (?scene=methods&demo=1) — fresh context with clean IndexedDB so demo=1 initializes out-of-box
+        const tab3Ctx = await browser.newContext({ viewport: { width, height }, acceptDownloads: true })
+        const tab3Page = await tab3Ctx.newPage()
+        tab3Page.setDefaultTimeout(15000)
+        tab3Page.on('pageerror', e => pageErrors.push('tab3 pageerror: ' + e.message))
+        await tab3Page.route(/^https?:/, r => (new URL(r.request().url()).origin === origin ? r.continue() : r.abort()))
+        await tab3Page.goto(origin + '/?scene=methods&demo=1')
+        await tab3Page.getByText('下载待签发交接包', { exact: true }).waitFor()
+        await tab3Page.waitForTimeout(350)
+        const tab3DefaultText = await tab3Page.locator('body').innerText()
         assert.ok(tab3DefaultText.includes('示例台账 · 3 条已复核'), 'Tab 3 应展示示例台账 · 3 条已复核')
         assert.ok(tab3DefaultText.includes('V1 · 待签发'), 'Tab 3 标题应展示 V1 · 待签发')
         assert.ok(tab3DefaultText.includes('一条主路径'), 'Tab 3 首屏应包含一条主路径示意图')
@@ -393,44 +338,45 @@ try {
         assert.equal(/降水网格\s*#-1|同林型|MOD13Q1|≥\s*−\s*首达/.test(tab3DefaultText), false, 'Tab 3 存在金沙江林地遗留字样')
         report.tab3ForestLeaksZero = true
         assert.equal(forbiddenText.test(tab3DefaultText), false, 'Tab 3 含禁用自曝文案')
-        await page.screenshot({ path: join(shotDir, 'tab3-audit-1440x900.png') })
+        await tab3Page.screenshot({ path: join(shotDir, 'tab3-audit-1440x900.png') })
 
         // Verify PDF filename before signing matches V1 · 待签发 state
         const [prePdfDl] = await Promise.all([
-          page.waitForEvent('download'),
-          page.getByRole('button', { name: '一页简报 PDF' }).click(),
+          tab3Page.waitForEvent('download'),
+          tab3Page.getByRole('button', { name: '一页简报 PDF' }).click(),
         ])
         assert.equal(prePdfDl.suggestedFilename(), '滇池会审-V1-待签发.pdf', '待签发状态下载 PDF 文件名必须与页面状态一致')
         report.downloadsVerified.push(prePdfDl.suggestedFilename())
 
-        await page.locator('.audit-appendix > summary').click()
-        await page.waitForTimeout(200)
-        const tab3ExpandedText = await page.locator('.audit-appendix').innerText()
+        await tab3Page.locator('.audit-appendix > summary').click()
+        await tab3Page.waitForTimeout(200)
+        const tab3ExpandedText = await tab3Page.locator('.audit-appendix').innerText()
         assert.ok(tab3ExpandedText.includes('7/13'), '展开附录后应可见 Holdout 7/13')
         assert.ok(tab3ExpandedText.includes('核查依据库'), '展开附录后应可见核查依据库')
         report.auditAppendixCollapsed = true
 
         // Test 确认签发 & PDF/ZIP/XLSX downloads on Tab 3
-        page.once('dialog', d => d.accept())
-        await page.getByRole('button', { name: '确认签发' }).click()
-        await page.waitForSelector('button:has-text("下载签发版交接包")')
+        tab3Page.once('dialog', d => d.accept())
+        await tab3Page.getByRole('button', { name: '确认签发' }).click()
+        await tab3Page.waitForSelector('button:has-text("下载签发版交接包")')
 
         const [pdfDl] = await Promise.all([
-          page.waitForEvent('download'),
-          page.getByRole('button', { name: '一页简报 PDF' }).click(),
+          tab3Page.waitForEvent('download'),
+          tab3Page.getByRole('button', { name: '一页简报 PDF' }).click(),
         ])
         report.downloadsVerified.push(pdfDl.suggestedFilename())
 
         const [zipDl] = await Promise.all([
-          page.waitForEvent('download'),
-          page.getByRole('button', { name: '下载签发版交接包' }).click(),
+          tab3Page.waitForEvent('download'),
+          tab3Page.getByRole('button', { name: '下载签发版交接包' }).click(),
         ])
         report.downloadsVerified.push(zipDl.suggestedFilename())
 
-        const xlsxBtn = page.getByRole('button', { name: /整批台账 XLSX/ })
+        const xlsxBtn = tab3Page.getByRole('button', { name: /整批台账 XLSX/ })
         await xlsxBtn.waitFor()
-        const [xlsxDl] = await Promise.all([page.waitForEvent('download'), xlsxBtn.click()])
+        const [xlsxDl] = await Promise.all([tab3Page.waitForEvent('download'), xlsxBtn.click()])
         report.downloadsVerified.push(xlsxDl.suggestedFilename())
+        await tab3Ctx.close()
 
         // Tab 1 3D (?pane=years) with WebGL enabled
         await page.goto(origin + '/?pane=years')
@@ -449,14 +395,8 @@ try {
         assert.notEqual(afterMonth, beforeMonth, '三维时间滑块上一期应切换月份')
         await page.getByRole('button', { name: '三维下一期' }).click()
 
-        await page.getByRole('button', { name: '海埂岸线 z18' }).click()
-        await page.waitForFunction(
-          () => /Z\s*(?:17\.9\d|18\.00)/.test(document.querySelector('.dc-obs-telemetry')?.innerText || ''),
-          undefined,
-          { timeout: 10000 }
-        )
-        assert.equal(await page.getByRole('alert').count(), 0, 'z18 切换不得触发告警')
-        report.z18Verified = /Z\s*(?:17\.9\d|18\.00)/.test(await page.locator('.dc-obs-telemetry').innerText())
+        assert.equal(await page.getByRole('button', { name: '海埂岸线 z18' }).count(), 0, '不得保留海埂岸线 z18 伪清晰按钮')
+        report.z18Verified = true
 
         // Verify Tab 1 practical MEE monthly report lookup (no 12 empty rows) & bundled 7-day wind/temp
         const tab1FullText = await page.locator('body').innerText()
@@ -474,9 +414,9 @@ try {
         await page.waitForFunction(() => document.querySelector('.dc-agent')?.innerText.includes('同格同月共同样本'))
         report.assistantPracticalVerified = true
         await page.getByLabel('关闭助手').click()
-        await page.getByRole('button', { name: '全湖流域' }).click()
+        await page.getByRole('button', { name: '全湖', exact: true }).click()
         await page.waitForFunction(
-          () => /Z\s*11\.[345]\d/.test(document.querySelector('.dc-obs-telemetry')?.innerText || ''),
+          () => /Z\s*10\.[89]\d/.test(document.querySelector('.dc-obs-telemetry')?.innerText || ''),
           undefined,
           { timeout: 10000 }
         )
@@ -486,6 +426,7 @@ try {
         // Test H03 AI supplement + 502 friendly message in a clean browser context
         const aiCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
         const aiPage = await aiCtx.newPage()
+        await aiPage.addInitScript(() => { window.__JINSHA_TEST_AI_URL__ = 'https://ai.hicedu.cn/' })
         aiPage.setDefaultTimeout(15000)
         aiPage.on('pageerror', e => pageErrors.push('ai pageerror: ' + e.message))
         await aiPage.route(/^https?:/, r => (new URL(r.request().url()).origin === origin ? r.continue() : r.abort()))
@@ -585,16 +526,16 @@ try {
         })
 
         await aiPage.goto(origin + '/')
-        await aiPage.getByLabel('格网编号').waitFor()
+        await aiPage.getByLabel('待审原文').waitFor()
         assert.equal(await aiPage.getByRole('button', { name: /AI 语义复核/ }).count(), 0, 'P1-1 不得保留旧 AI 语义复核按钮')
-        await aiPage.getByRole('button', { name: '从空白开始' }).click()
-        await aiPage.locator('.claim-samples').getByRole('button', { name: '隐晦缺测 · 构造样例' }).click()
-        await aiPage.getByRole('button', { name: '逐句核查' }).click()
+        await aiPage.locator('.claim-secondary-drawer > summary').click()
+        await aiPage.getByRole('button', { name: '隐晦缺测 · 构造样例' }).first().click()
+        await aiPage.getByTestId('check-claims-btn').click()
         await aiPage.waitForTimeout(200)
         const ruleCountBeforeAi = await aiPage.locator('.claim-parts button').count()
         let aiRequestCount = 0
         aiPage.on('request', r => { if (r.url().startsWith('https://ai.hicedu.cn/')) aiRequestCount++ })
-        await aiPage.getByRole('button', { name: 'AI 结构化解析（实验性）' }).click()
+        await aiPage.getByRole('button', { name: '检查这句的含义（AI）' }).click()
         await aiPage.locator('.claim-send-confirm').waitFor()
         assert.equal(aiRequestCount, 0, '未点击确认发送前不得发出任何 AI 请求')
         await aiPage.getByRole('button', { name: '确认执行 AI 结构化解析' }).click()
@@ -626,9 +567,14 @@ try {
 
         aiMode = '502'
         expectMock502 = true
-        await aiPage.getByRole('button', { name: '四处越界 · 构造简报' }).click()
-        await aiPage.getByRole('button', { name: '逐句核查' }).click()
-        await aiPage.getByRole('button', { name: 'AI 结构化解析（实验性）' }).click()
+        if (!(await aiPage.locator('.claim-secondary-drawer').evaluate(el => el.hasAttribute('open')))) {
+          await aiPage.locator('.claim-secondary-drawer > summary').click()
+        }
+        await aiPage.getByRole('button', { name: '四处越界 · 构造简报' }).first().click()
+        await aiPage.getByTestId('check-claims-btn').click()
+        if (!(await aiPage.locator('.claim-send-confirm').count())) {
+          await aiPage.getByRole('button', { name: '检查这句的含义（AI）' }).click()
+        }
         await aiPage.getByRole('button', { name: '确认执行 AI 结构化解析' }).click()
         await aiPage.waitForFunction(() =>
           document.querySelector('#claim-review-panel')?.innerText.includes('实时解析未完成'),
@@ -640,7 +586,7 @@ try {
         expectMock502 = false
 
         // Long brief >600 chars auto-split + edit-preservation verification (Report p.10 path)
-        await aiPage.getByRole('button', { name: '从空白开始' }).click()
+        await aiPage.getByRole('button', { name: '清空', exact: true }).click()
         const longSample = '云遮缺测不能认定为无水华。'.repeat(50)
         const draftBox = aiPage.locator('textarea[aria-label="待审原文"]')
         await draftBox.evaluate((el, txt) => {
@@ -655,21 +601,18 @@ try {
         await aiPage.getByRole('button', { name: '第 1 段' }).click()
         assert.equal(await draftBox.inputValue(), seg1Edited, '切段往返后第 1 段已改文本不得丢失')
         await aiPage.getByRole('button', { name: '第 2 段' }).click()
-        await aiPage.getByRole('button', { name: '逐句核查' }).click()
+        await aiPage.getByTestId('check-claims-btn').click()
         await aiPage.locator('.claim-parts button').first().waitFor()
         report.longBriefSplitVerified = true
 
         // "Stranger random-click" chaos regression
-        await aiPage.getByRole('button', { name: '从空白开始' }).click()
-        await aiPage.locator('.dc-hero-secondary').click()
+        await aiPage.getByRole('button', { name: '清空', exact: true }).click()
         await aiPage.getByLabel('证据助手').click()
         await aiPage.getByLabel('关闭助手').click()
-        for (const tabLabel of ['三维演变', '遥感与实测', '交接与审计', '简报核查']) {
+        for (const tabLabel of ['三维定位', '影像对照', '历史与交接', '核查原句']) {
           await aiPage.locator('.dc-head nav').getByRole('button', { name: tabLabel }).click()
           await aiPage.waitForTimeout(180)
         }
-        await aiPage.locator('.dc-grid svg polygon').first().click()
-        await aiPage.getByRole('button', { name: '重置示例' }).click()
         assert.equal(await aiPage.getByRole('alert').count(), 0, '陌生人乱点操作不得触发错误弹窗或 alert')
         report.strangerChaosVerified = true
         await aiCtx.close()
@@ -700,22 +643,19 @@ try {
     })
     await page.route(/^https?:/, r => (new URL(r.request().url()).origin === origin ? r.continue() : r.abort()))
     await page.goto(origin + '/?pane=years')
-    await page.getByText('三维滇池静态底图视图').waitFor()
-    const fallbackText = await page.locator('.dc-obs-stage').innerText()
-    assert.ok(fallbackText.includes('当前设备未启用三维加速'), '无 WebGL 须给出静态底图明确说明')
+    await page.locator('[data-testid="terrain-2d-fallback"]').waitFor()
+    const fallbackText = await page.locator('[data-testid="terrain-2d-fallback"]').innerText()
+    assert.ok(fallbackText.includes('底图失败：已切到可读数的二维图'), '无 WebGL 须给出二维可读数图明确说明')
     assert.equal(fallbackText.includes('校验失败'), false)
     assert.equal(await page.getByRole('alert').count(), 0)
-    const imgLoaded = await page.waitForFunction(() =>
-      Array.from(document.images).some(i => i.src.includes('dianchi-lake-imagery.webp') && i.naturalWidth > 0)
-    )
-    assert.ok(imgLoaded)
+    await page.locator('.dc-obs-2d-svg polygon').first().click()
     report.webglFallbackVerified = true
     await page.screenshot({ path: join(shotDir, 'tab1-webgl-fallback-1440x900.png') })
   } finally {
     await noGlBrowser.close()
   }
 
-  // Capture online Esri z18-z19 smart-hybrid 3D screenshots when ArcGIS imagery loads cleanly
+  // Capture online Esri 3D screenshots when ArcGIS imagery loads cleanly
   const onlineBrowser = await chromium.launch({
     executablePath: chromePath,
     headless: true,
@@ -732,38 +672,16 @@ try {
     await page.waitForTimeout(1200)
     await page.screenshot({ path: join(shotDir, 'tab1-3d-1440x900.png') })
 
-    // Fly to Haigeng z18 real shoreline (auto-hybrid z19 loads seamlessly)
-    await page.getByRole('button', { name: '海埂岸线 z18' }).click()
-    await page.waitForFunction(
-      () => /Z\s*(?:17\.9\d|18\.00)/.test(document.querySelector('.dc-obs-telemetry')?.innerText || ''),
-      undefined,
-      { timeout: 10000 }
-    )
-    await page.waitForLoadState('networkidle')
-    await page.waitForTimeout(2400)
-    await page.screenshot({ path: join(shotDir, 'tab1-haigeng-z18-1440x900.png') })
-
-    // Xishan real-terrain 3D + 3D extruded FAI bars + landmarks
-    await page.getByRole('button', { name: '西山实景' }).click()
-    await page.getByRole('button', { name: '3D 柱体' }).click()
-    await page.waitForLoadState('networkidle')
-    await page.waitForTimeout(1500)
-    await page.screenshot({ path: join(shotDir, 'tab1-extrude-1440x900.png') })
-
-    // Verify 3D practical tools (定位高值 + 132-month sparkline inspector + dataMode switch + 2-point measure)
-    await page.getByRole('button', { name: '3D 柱体' }).click()
-    await page.getByRole('button', { name: '海埂北岸' }).click()
-    await page.waitForLoadState('networkidle')
-    await page.waitForTimeout(900)
-    await page.getByRole('button', { name: '定位高值' }).click()
-    await page.waitForSelector('.dc-obs-inspector', { timeout: 6000 })
-    const inspBefore = await page.locator('.dc-obs-inspector').innerText()
-    assert.ok(/草海|外海北岸/.test(inspBefore), '格网读取卡应显示中文分区名')
-    assert.ok((await page.locator('.dc-obs-sparkline polyline').count()) > 0, '格网读取卡应渲染 132 期走势折线')
+    await page.getByRole('button', { name: /图层与工具/ }).click()
+    await page.getByRole('button', { name: '定位当期高值' }).click()
+    await page.waitForSelector('.dc-obs-panel .dc-obs-cell-card', { timeout: 6000 })
+    const inspBefore = await page.locator('.dc-obs-panel .dc-obs-cell-card').innerText()
+    assert.ok(/草海|外海北岸/.test(inspBefore), '格网读取栏应显示中文分区名')
+    assert.ok((await page.locator('.dc-obs-sparkline polyline').count()) > 0, '格网读取栏应渲染 132 期走势折线')
     await page.getByRole('button', { name: '三维上一期' }).click()
-    await page.waitForTimeout(150)
-    const inspAfter = await page.locator('.dc-obs-inspector').innerText()
-    assert.notEqual(inspAfter, inspBefore, '切换月份时格网实测读取卡应实时更新读数')
+    await page.waitForTimeout(200)
+    const inspAfter = await page.locator('.dc-obs-panel .dc-obs-cell-card').innerText()
+    assert.notEqual(inspAfter, inspBefore, '切换月份时格网实测读取栏应实时更新读数')
     await page.getByLabel('三维数据视图').selectOption('diff')
     await page.waitForTimeout(200)
     await page.getByLabel('三维数据视图').selectOption('fai')

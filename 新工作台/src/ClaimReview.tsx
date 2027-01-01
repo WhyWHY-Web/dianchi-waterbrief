@@ -7,36 +7,70 @@ import {claimPromptVersion,type StructuredClaim} from '../server/claim-analysis.
 import {localOnly,privatePattern} from '../server/agent-analysis.ts'
 import {formatEvidenceLabel} from './evidence-label.ts'
 import {piiHint,piiPattern} from './pii.ts'
-import {briefExamples,type PendingDraft} from './brief-examples.ts'
+import type {PendingDraft} from './brief-examples.ts'
 import {isCompleteBatch,lockBrief} from './brief-editions.ts'
 const prosePattern=/处处|各处|每个湖湾|各湖湾|变好|高枕无忧|一劳永逸|报平安|没拍清|过关|考核|缺测|水华|蓝藻|云遮|反弹|国考|达标|根治|全湖|整体|全面|局部|态势|走出|阴霾|成效|焕发|努力|得益|治理|好转|向好|大部分|稳固|加速|不可逆|缓过来|差不多|放心|改善|显效|功劳|基本|稳中|回暖|见效|明显/
 import type {LanguageStatus} from './LanguageInsights.tsx'
 import type {Context} from './recovery-data.ts'
-import {buildSafeRevisedDraft,checkClaims,canIssue,claimInputError,demoDraft,initialClaims,reviewedText,rulesOnly,sentenceEvidence,validClaims,
-  type ClaimRow,type ClaimState,type Decision,type ReviewAttempt} from './claim-review.ts'
-import {WALKTHROUGH_STEPS} from './handbook-rules.ts'
+import {checkClaims,canIssue,claimInputError,demoDraft,initialClaims,reviewedText,rulesOnly,sentenceEvidence,validClaims,
+  type ClaimRow,type ClaimState,type ReviewAttempt} from './claim-review.ts'
+import type {DraftHistoryItem} from './ClaimSecondaryDrawer.tsx'
 import {PUBLIC_DEMO_DRAFT} from './claim-state.ts'
 import {H03_DEMO_SENTENCE} from './ai-demo-replay.ts'
 import './claim-review.css'
 
 const H03ReplayPanel=lazy(()=>import('./H03ReplayPanel.tsx'))
-const ReviewSheetModal=lazy(()=>import('./ReviewSheetModal.tsx'))
+const ClaimResultBar=lazy(()=>import('./ClaimResultBar.tsx'))
 const BriefStudio=lazy(()=>import('./BriefStudioDialog.tsx'))
 const LanguageInsights=lazy(()=>import('./LanguageInsights.tsx').then(m=>({default:m.LanguageInsights})))
 const EvidenceList=lazy(()=>import('./ClaimEvidenceList.tsx'))
 const RulingForm=lazy(()=>import('./ClaimRulingForm.tsx'))
 const ClaimAiConfirm=lazy(()=>import('./ClaimAiParseBox.tsx').then(m=>({default:m.ClaimAiConfirm})))
 const ClaimAiExtras=lazy(()=>import('./ClaimAiParseBox.tsx').then(m=>({default:m.ClaimAiExtras})))
+const ClaimSecondaryDrawer=lazy(()=>import('./ClaimSecondaryDrawer.tsx'))
+
+function uiRiskCategory(r:ClaimRow){
+  if(r.uiCategory)return r.uiCategory
+  if(r.verdict==='待核源')return '待核源'
+  if(r.verdict==='矛盾')return '事实冲突'
+  if(r.verdict==='支持')return r.understanding.claim==='boundary_caution'?'范围说明':'相符'
+  if(r.lakeRisks?.some(k=>k==='cause'||k==='quality'||k==='scope'||k==='continuity')||['causal','extent_overclaim','unit_overclaim','stable_after_reach','complete_recovery'].includes(r.understanding.claim))return '推理越界'
+  return '待补证'
+}
 
 export type ClaimReviewProps={cx:Context;state:ClaimState;onChange:(state:ClaimState)=>void;onPending?:(message:string)=>void
   revisionLocked:boolean;onRevise:(state:ClaimState)=>Promise<boolean>
   pendingDraft?:PendingDraft|null;onConsumeDraft?:(accepted:boolean)=>void;issued?:boolean;onChecking?:(checking:boolean)=>void
-  aiConfirmTrigger?:number;onInspectAiDemo?:()=>void
+  aiConfirmTrigger?:number;onInspectAiDemo?:()=>void;onOpen3DCell?:(cell:string,frame:number)=>void
   onExportPdf?:()=>void;pdfPending?:boolean;isPublicMode?:boolean;isDemo?:boolean;onResetDemo?:()=>void;onStartBlank?:()=>void;onOpenDelivery?:()=>void}
+
+const PERSONAL_DRAFT_KEY='dianchi-personal-draft-v1'
+const FOUR_CASES=[
+  {id:'scope',label:'把草海写成全湖',text:'2025年10月，滇池全湖水质为良好。'},
+  {id:'decimal',label:'抄错小数',text:'2025年10月R01C10的FAI为0.11862，不能据此判断全湖水质。'},
+  {id:'missing',label:'当月缺证',text:'2025年11月滇池全湖水质为良好。'},
+  {id:'zero',label:'缺测填零',text:'2025年10月R02C02的FAI为0。'},
+] as const
+function readPersonalDraft(){
+  try{return typeof localStorage!=='undefined'?(localStorage.getItem(PERSONAL_DRAFT_KEY)??''):''}catch{return ''}
+}
+function writePersonalDraft(text:string){
+  try{if(typeof localStorage!=='undefined')localStorage.setItem(PERSONAL_DRAFT_KEY,text)}catch{}
+}
+function pickHighestRiskIndex(rows:ClaimRow[]):number{
+  if(!rows.length)return 0
+  const rank=(r:ClaimRow)=>r.verdict==='矛盾'?0:r.verdict==='待核源'?1:r.verdict==='证据不足'||r.verdict==='范围不明'?2:3
+  let best=0
+  for(let i=1;i<rows.length;i++){
+    const ri=rows[i],rb=rows[best]
+    const ui=ri.decidedAt?10:0,ub=rb.decidedAt?10:0
+    if(rank(ri)+ui<rank(rb)+ub)best=i
+  }
+  return best
+}
 
 const REVIEWER_KEY='dianchi-reviewer-name'
 const HISTORY_KEY='dianchi-brief-history-v1'
-type DraftHistoryItem={id:string;at:string;draft:string;summary:string}
 function readHistory():DraftHistoryItem[]{
   try{
     if(typeof localStorage==='undefined')return []
@@ -76,7 +110,7 @@ function splitLongBrief(raw:string,maxLen=600){
   return out.length?out:[text.slice(0,maxLen)]
 }
 
-export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,onRevise,pendingDraft,onConsumeDraft,aiConfirmTrigger,onInspectAiDemo,onExportPdf,pdfPending,issued,onChecking,isPublicMode,isDemo,onResetDemo,onStartBlank,onOpenDelivery}:ClaimReviewProps){
+export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,onRevise,pendingDraft,onConsumeDraft,aiConfirmTrigger,onInspectAiDemo,onOpen3DCell,onExportPdf,pdfPending,issued,onChecking,isPublicMode,isDemo,onResetDemo,onStartBlank,onOpenDelivery}:ClaimReviewProps){
   const [dirty,setDirty]=useState(false)
   const [revision,reset]=useState(0)
   const [index,setIndex]=useState(0)
@@ -85,6 +119,11 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [copiedKey,setCopiedKey]=useState('')
   const [segments,setSegments]=useState<string[]>([])
   const [segIdx,setSegIdx]=useState(0)
+  const [personalDraft,setPersonalDraft]=useState<string>(()=>readPersonalDraft())
+  const [activeExampleId,setActiveExampleId]=useState<string|null>(null)
+  const [undoCleared,setUndoCleared]=useState<string|null>(null)
+  const [undoAdopt,setUndoAdopt]=useState<{draft:string;index:number}|null>(null)
+  const [recheckVerified,setRecheckVerified]=useState(false)
   useEffect(()=>{onChecking?.(pending);return ()=>onChecking?.(false)},[pending,onChecking])
   const cloudAvailable=isAiConfigured()
   const [cloudPref,setCloudPref]=useState(false)
@@ -100,10 +139,9 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [conflictChoices,setConflictChoices]=useState<Record<number,'rule'|'ai'>>({})
   const [h03ReplayAck,setH03ReplayAck]=useState(false)
   const [historyList,setHistoryList]=useState<DraftHistoryItem[]>(readHistory)
-  const [batchReviewer,setBatchReviewer]=useState(()=>state.reviewer||storedReviewer())
   const [studio,setStudio]=useState(false)
-  const [sheetOpen,setSheetOpen]=useState(false)
-  const [walkIdx,setWalkIdx]=useState<number|null>(null)
+  const [secondaryOpen,setSecondaryOpen]=useState(false)
+  const [sheetTrigger,setSheetTrigger]=useState(0)
   const [semanticRun,setSemanticRun]=useState('')
   const [langRetryTick,setLangRetryTick]=useState(0)
   const [progress,setProgress]=useState(0)
@@ -111,7 +149,6 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     if(!isCompleteBatch(cx))return null
     return lockBrief(cx)
   },[cx.info,cx.rows,cx.selection])
-  const examples=briefExamples(cx)
   useEffect(()=>{
     setProgress(0)
     if(!pending)return
@@ -171,17 +208,60 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     {!issued&&<button type="button" disabled={revisionLocked||revising} onClick={()=>void revise()}>归档原版并按新规则核查</button>}
     <p>{reviewedText(state)||state.draft}</p>
   </section>
-  function edit(text:string,keepSegments=false){
+  function edit(text:string,keepSegments=false,fromExampleId:string|null=null){
     if(hasRuling||dirty||revising||issued)return
+    const cleaned=text.replace(/\r?\n+/g,' ')
     generation.current++
     setSemanticRun('');setStudio(false);setLangStatus({pending:false,succeeded:false,failed:false,extraCount:0,model:''})
     active.current?.abort();setPending(false);setLiveSentCount(0)
     setCloudPref(false);setAiConfirmOpen(false);setAiParseConfirmOpen(false)
     setAiParseState({status:'idle'});setLastConfirmedDraft(null);setConflictChoices({})
-    if(!keepSegments)setSegments(prev=>prev.length>1?prev.map((s,i)=>i===segIdx?text:s):prev)
+    setUndoCleared(null);setUndoAdopt(null);setRecheckVerified(false)
+    setActiveExampleId(fromExampleId)
+    if(!fromExampleId){
+      setPersonalDraft(cleaned)
+      writePersonalDraft(cleaned)
+    }
+    if(!keepSegments)setSegments(prev=>prev.length>1?prev.map((s,i)=>i===segIdx?cleaned:s):prev)
     setIndex(0);setNotice(rows.length?'原文已改，请重新核查。':'')
-    onChange({...state,version:state.version+(rows.length?1:0),draft:text,checkedAt:'',rows:[],
+    onChange({...state,version:state.version+(rows.length?1:0),draft:cleaned,checkedAt:'',rows:[],
       attempts:state.attempts?.map(a=>a.status==='未完成'?{...a,status:'取消',elapsedMs:Date.now()-Date.parse(a.at),error:'更改原文已中止请求'}:a),meta:rulesOnly})
+  }
+  function loadIsolatedExample(exampleId:string,exampleText:string){
+    if(hasRuling||dirty||revising||issued||anyPending)return
+    if(!activeExampleId&&draft.trim()){
+      setPersonalDraft(draft)
+      writePersonalDraft(draft)
+    }
+    setSegments([]);setSegIdx(0)
+    setActiveExampleId(exampleId)
+    setUndoAdopt(null);setRecheckVerified(false)
+    void run(false,exampleText,false)
+  }
+  function restorePersonalDraft(){
+    if(hasRuling||dirty||revising||issued||anyPending)return
+    const target=personalDraft
+    setActiveExampleId(null)
+    setSegments([]);setSegIdx(0)
+    setUndoAdopt(null);setRecheckVerified(false)
+    onChange({...state,version:state.version+(rows.length?1:0),draft:target,checkedAt:'',rows:[],attempts:[],meta:rulesOnly})
+    setNotice(target.trim()?'已恢复你刚才编写的原稿。':'已切回空白输入。')
+  }
+  function adoptSelectedAndRecheck(){
+    if(!selected||!selected.suggestion||hasRuling||dirty||revising||issued||anyPending)return
+    const rep=selected.suggestion.trim().replace(/[。！？.!?]+$/,'')
+    const nextDraft=(draft.slice(0,selected.start)+rep+draft.slice(selected.end)).trim()
+    if(!nextDraft||claimInputError(nextDraft))return
+    setUndoAdopt({draft,index})
+    const checkedRows=checkClaims(cx,nextDraft)
+    setRecheckVerified(checkedRows.every(r=>r.verdict==='支持'))
+    setIndex(pickHighestRiskIndex(checkedRows))
+    if(!activeExampleId){
+      setPersonalDraft(nextDraft)
+      writePersonalDraft(nextDraft)
+    }
+    onChange({...state,version:state.version+1,draft:nextDraft,checkedAt:new Date().toISOString(),rows:checkedRows,meta:rulesOnly})
+    setNotice(checkedRows.every(r=>r.verdict==='支持')?'已按最小改法修正并完成本地规则复查（通过）。':'已应用本句建议并重新核查，请继续处理剩余风险项。')
   }
   function switchSegment(nextIdx:number){
     if(anyPending||dirty||revising||hasRuling||nextIdx===segIdx||nextIdx<0||nextIdx>=segments.length)return
@@ -203,14 +283,14 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   }
   async function run(retry=false,text=draft,send=cloud){
     if(dirty||issued||pending)return
-    const draft=text
+    const draft=text.replace(/\r?\n+/g,' ')
     const error=claimInputError(draft)
     if(error){setNotice(error);return}
-    if(revising){setNotice('正在归档上一版本，请稍候再点「逐句核查」。');return}
+    if(revising){setNotice('正在归档上一版本，请稍候再点「核对这句话」。');return}
     if(!retry&&hasRuling){setNotice('本版已有人工裁决，请先点击「归档并另起审稿修订」后再核查。');return}
     if((state.attempts?.length??0)>176){setNotice('本版请求记录已满，请先下载交接包，再另起修订。');return}
-    setIndex(0)
     const next=retry?state:{...state,draft,version:state.version+(rows.length?1:0),checkedAt:new Date().toISOString(),rows:checkClaims(cx,draft),meta:rulesOnly}
+    setIndex(pickHighestRiskIndex(next.rows))
     if(!retry&&next.rows.length){
       const risks=next.rows.filter(r=>r.verdict!=='支持').length
       setHistoryList(saveHistoryItem({id:next.checkedAt,at:next.checkedAt,draft,summary:`${next.rows.length} 片段 · ${risks} 处需改写/补证`}))
@@ -444,10 +524,6 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
       setNotice('当前环境不支持自动复制，请选中下方文本手动复制。')
     }
   }
-  const auditChecklistText=rows.length
-    ? ['滇池水华简报核查对照清单（'+cx.info.name+' · '+cx.info.event.start+' 至 '+cx.info.event.end+'）',
-        ...rows.map(r=>`${r.sentence}. [${r.verdict}/${r.decision}] 原句：${r.text}${r.replacement||r.suggestion?'\n   建议：'+(r.replacement||r.suggestion):''}\n   证据：${r.refs.length?r.refs.length+' 条逐期格网':'批次级 '+cx.visible.length+' 格 × '+cx.info.frames.length+' 月'}${r.reason?'\n   裁决理由：'+r.reason:''}`)].join('\n\n')
-    : ''
   async function confirmAiParse(confirmedText=draft){
     if(dirty||issued||revising||aiParseState.status==='pending')return
     if(claimInputError(confirmedText)){setNotice(claimInputError(confirmedText));return}
@@ -507,35 +583,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
       return ov.aiVerdict!=='支持'
     })
   )
-  const safeDraft=useMemo(()=>buildSafeRevisedDraft(cx,rows),[cx,rows])
   const issuedReady=canIssue(cx,state)&&!aiBlockedByParse
-  const copyableRevisedText=aiBlockedByParse?'':(issuedReady&&finalText?finalText:(safeDraft.ready?safeDraft.text:''))
-  const workgroupBriefText=copyableRevisedText
-    ? `【滇池水华简报核查口径】${copyableRevisedText}（注：依据 281 格 × 132 期 Sentinel-2 FAI 档案与生态环境部 2025-10 湖体月报核对，缺测不插值，表层水华消退不直接等同断面水质达标。）`
-    : ''
-  function batchAdoptAll(){
-    if(issued||dirty||anyPending||!rows.some(r=>!r.decidedAt))return
-    const signer=batchReviewer.trim()
-    if(!signer){setNotice('批量裁决前请先填写复核人姓名或代号。');return}
-    if(piiHint(signer)){setNotice(piiHint(signer));return}
-    if(!window.confirm(`确认由「${signer}」按全部规则建议批量记录人工意见？（不替代人工核对，保存后仍可另起修订修改）`))return
-    rememberReviewer(signer)
-    const now=new Date().toISOString()
-    const updated=rows.map(r=>{
-      if(r.decidedAt)return r
-      if(r.verdict==='支持'){
-        return {...r,decision:'保留原句' as Decision,replacement:'',reason:'已核对原句与实测范围，无新增越界。',reviewer:signer,decidedAt:now}
-      }
-      if(r.suggestion&&checkClaims(cx,r.suggestion,rulesOnly).every(p=>p.verdict==='支持')){
-        return {...r,decision:'接受建议' as Decision,replacement:'',reason:'已对照 281 格 × 132 期及月报采纳规则修订建议。',reviewer:signer,decidedAt:now}
-      }
-      return {...r,decision:'要求补证' as Decision,replacement:'',reason:r.gaps[0]||'尚缺可靠改写依据，挂起要求人工补证或改写。',reviewer:signer,decidedAt:now}
-    })
-    onChange({...state,rows:updated,reviewer:signer})
-    setNotice(updated.some(r=>r.decision==='要求补证')
-      ?'已批量记录意见；存在需补证或人工改写片段，签发前请补充修订。'
-      :'已全部按规则建议完成人工裁决留痕，可前往「成果交接与质量审计」签发。')
-  }
   function loadIncomingText(raw:string,sourceLabel:string){
     const trimmed=raw.replace(/\r\n/g,'\n').trim()
     if(!trimmed){setNotice(sourceLabel+'为空，未导入。');return}
@@ -558,16 +606,18 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const humanAckDone=rows.some(r=>r.ai?.accepted)||reviewedDone>0||h03ReplayAck
   return <section id="claim-review-panel" className="claim-review" data-pending={anyPending||undefined} aria-label="简报核查">
     <div className="claim-head">
-      <h3 id="claim-review-title" tabIndex={-1}>简报核查</h3>
+      <h3 id="claim-review-title" tabIndex={-1}>要核查的原句</h3>
       <strong role="status">{headStatus}</strong>
-      {!!rows.length&&<span className="claim-demo-tag">{isDemo?'示例 · 已复核 ':'人工裁决 '}{reviewedDone}/{rows.length} 片段（{sentences.length} 句）</span>}
+      {!!rows.length&&<span className="claim-demo-tag">{isDemo||activeExampleId?'示例 · 已核查 ':'人工裁决 '}{reviewedDone}/{rows.length} 片段（{sentences.length} 句）</span>}
       {!!rows.length&&lock&&<button type="button" className="claim-editions" onClick={()=>setStudio(true)}>一数三稿</button>}
-      {isPublicMode&&<div className="claim-demo-actions">
-        {onResetDemo&&<button type="button" onClick={()=>{setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setAiParseConfirmOpen(false);setAiParseState({status:'idle'});setLastConfirmedDraft(null);setConflictChoices({});setSemanticRun('');onResetDemo()}}>重置示例</button>}
-        {onStartBlank&&!!rows.length&&<button type="button" onClick={()=>{setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setAiParseConfirmOpen(false);setAiParseState({status:'idle'});setLastConfirmedDraft(null);setConflictChoices({});onStartBlank()}}>从空白开始</button>}
+      {(activeExampleId||isDemo)&&!hasRuling&&<div className="claim-demo-actions">
+        <button type="button" onClick={restorePersonalDraft}>恢复原稿</button>
+      </div>}
+      {isPublicMode&&!activeExampleId&&onResetDemo&&<div className="claim-demo-actions">
+        {!!rows.length&&onStartBlank&&<button type="button" onClick={()=>{setSegments([]);setSegIdx(0);setCloudPref(false);setAiConfirmOpen(false);setAiParseConfirmOpen(false);setAiParseState({status:'idle'});setLastConfirmedDraft(null);setConflictChoices({});onStartBlank()}}>从空白开始</button>}
       </div>}
       {showInlineRetry&&<button type="button" className="claim-inline-retry" onClick={()=>{setRetryOnceUsed(true);if(lock)setLangRetryTick(n=>n+1);else void run(true)}} disabled={anyPending||dirty||revising}>重试</button>}
-      <small>第 {state.version} 版 · 锁定 {state.cells.length} 格 · {cx.info.name} · <span className="dc-period">{cx.info.event.start} 至 {cx.info.event.end}</span></small>
+      <small>第 {state.version} 版 · 锁定 {state.cells.length} 格 · <span className="dc-period">{cx.info.event.start} 至 {cx.info.event.end}</span></small>
     </div>
     {lock&&studio&&<Suspense fallback={null}><BriefStudio key={JSON.stringify(lock.snapshot)} lock={lock} cloud={cloud} onClose={()=>setStudio(false)} locate={locate}/></Suspense>}
     {lock&&rows.length>0&&prosePattern.test(draft)&&<Suspense fallback={null}><LanguageInsights key={JSON.stringify(lock.sources)+'-'+state.version+'-'+state.checkedAt}
@@ -576,15 +626,23 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     <div className="claim-grid">
       <section>
         <div className="claim-draft-bar">
-          <span>待审原文 {draft===PUBLIC_DEMO_DRAFT&&<small className="claim-demo-tag">示例 · 已复核</small>}{draft===demoDraft&&<small>· 模拟初稿，含待核实表述</small>}</span>
+          <span>待审原文 {activeExampleId&&<small className="claim-demo-tag">案例预览（不影响你的原稿）</small>}{draft===PUBLIC_DEMO_DRAFT&&!activeExampleId&&<small className="claim-demo-tag">示例 · 已复核</small>}</span>
           <span className="claim-draft-tools">
-            <small>{draft.length} / 600 字</small>
-            {!hasRuling&&!issued&&<label className="claim-import-btn">导入 .txt/.md<input type="file" accept=".txt,.md,text/plain,text/markdown" disabled={dirty||revising} onChange={async e=>{
-              const file=e.target.files?.[0];e.target.value=''
-              if(!file)return
-              try{loadIncomingText(await file.text(),'所选文件')}
-              catch{setNotice('文件读取失败，请确认使用 UTF-8 编码的 .txt 或 .md 文件。')}
-            }}/></label>}
+            <small>{draft.length} / 600</small>
+            {!hasRuling&&!issued&&<>
+              {draft.trim()&&<button type="button" className="claim-import-btn" disabled={dirty||revising} onClick={()=>{
+                const prev=draft
+                edit('',false,null)
+                setUndoCleared(prev)
+              }}>清空</button>}
+              {undoCleared&&!draft&&<button type="button" className="claim-import-btn" onClick={()=>edit(undoCleared)}>撤销清空</button>}
+              <label className="claim-import-btn">导入 .txt/.md<input type="file" accept=".txt,.md,text/plain,text/markdown" disabled={dirty||revising} onChange={async e=>{
+                const file=e.target.files?.[0];e.target.value=''
+                if(!file)return
+                try{loadIncomingText(await file.text(),'所选文件')}
+                catch{setNotice('文件读取失败，请确认使用 UTF-8 编码的 .txt 或 .md 文件。')}
+              }}/></label>
+            </>}
           </span>
         </div>
         {segments.length>1&&<div className="claim-seg-bar" role="group" aria-label="长简报分段切换">
@@ -593,67 +651,56 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           <button type="button" disabled={anyPending||dirty||revising} onClick={()=>void copyOutput('merged',segments.map((s,i)=>i===segIdx?draft:s).join(''))}>{copiedKey==='merged'?'已复制合并全文':'复制合并全文'}</button>
           <button type="button" disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0)}}>收起分段</button>
         </div>}
-        <textarea aria-label="待审原文" rows={3} maxLength={600} value={draft} readOnly={hasRuling} disabled={dirty||revising} placeholder="粘贴一段脱敏初稿（超 600 字将自动分段），或导入 .txt/.md"
+        <textarea aria-label="待审原文" rows={3} maxLength={600} value={draft} readOnly={hasRuling} disabled={dirty||revising} placeholder="粘贴一句话，或从下方选择一个案例。"
           onPaste={e=>{
             if(hasRuling||dirty||revising||issued)return
-            const pasted=e.clipboardData.getData('text/plain')
-            if(pasted.trim().length>600){e.preventDefault();loadIncomingText(pasted,'粘贴文本')}
+            const pasted=e.clipboardData.getData('text/plain').replace(/\r?\n+/g,' ').trim()
+            if(pasted.length>600){e.preventDefault();loadIncomingText(pasted,'粘贴文本')}
           }}
           onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!anyPending&&!dirty&&!hasRuling&&!revising){e.preventDefault();void run()}}}
           onChange={e=>edit(e.target.value)}/>
         {piiHint(draft)&&<small role="alert" className="claim-issue">{piiHint(draft)}</small>}
-        <div className="claim-ai-panel">
+        <div className="claim-input-status-row">
+          <small role="status">{rows.length?(activeExampleId?'已核查 · 案例':'已核查'):'尚未核查'}</small>
           <div className="claim-ai-controls">
-            <button type="button" className="claim-action" onClick={()=>void run()} disabled={anyPending||dirty||hasRuling||revising}>逐句核查</button>
+            <button type="button" className="claim-action" data-testid="check-claims-btn" onClick={()=>void run()} disabled={anyPending||dirty||hasRuling||revising}>核对这句话</button>
             <button type="button" className="claim-ai-switch" aria-pressed={aiParseConfirmOpen||aiParseState.status==='succeeded'} disabled={anyPending||dirty||revising} onClick={()=>setAiParseConfirmOpen(v=>!v)}>
-              AI 结构化解析（实验性）
+              检查这句的含义（AI）
             </button>
             {aiParseState.status==='failed'&&lastConfirmedDraft===draft&&!hasRuling&&<button type="button" className="claim-ai-switch" disabled={anyPending||dirty||revising} onClick={()=>void confirmAiParse(lastConfirmedDraft)}>
               一键重试 AI 解析
             </button>}
-            {onInspectAiDemo&&<button type="button" className="claim-ai-demo-btn" disabled={anyPending||dirty||revising||issued} onClick={onInspectAiDemo}>看一个 AI 补充示例 →</button>}
           </div>
-          <p className="claim-ai-division">
-            默认本地规则先完成（{aiParseState.status==='idle'?(aiClaimParserDefaultFlag?'解析开关已预置，未启用前不发网':'未启用 AI 解析 · 离线规则路径'):aiParseState.status==='pending'?`正在执行 AI 结构化解析（${claimParserModel}）…`:aiParseState.status==='succeeded'?`AI 结构化解析已完成（${aiParseState.data.model} · ${aiParseState.data.elapsedMs} ms · ${aiParseState.data.traceId} · 丢弃违规 ${aiParseState.data.dropped.length}）`:`实时解析未完成（${aiParseState.error} · ${aiParseState.model} · ${aiParseState.elapsedMs} ms${aiParseState.traceId?` · ${aiParseState.traceId}`:''}），规则已完成`}）。开启 AI 需两步确认，模型只抽要素不替代数值校验与人工签发。
-          </p>
         </div>
         {aiParseConfirmOpen&&<Suspense fallback={null}>
           <ClaimAiConfirm reviewModel={claimParserModel} timeoutSec={claimParserTimeoutMs/1000} draft={draft}
             canSubmit={Boolean(draft.trim())&&!piiHint(draft)&&!anyPending&&!hasRuling&&!revising}
             onConfirm={()=>void confirmAiParse(draft)} onCancel={()=>setAiParseConfirmOpen(false)}/>
         </Suspense>}
-        {hasRuling?<><small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
-          <button type="button" onClick={()=>void revise()} disabled={revisionLocked||anyPending||dirty||revising}>归档并另起审稿修订</button></>:
-          <><small>每次一段，最多 600 字；超过自动分段。修改后请重新核查。</small>
-          <div className="claim-walkthrough" role="region" aria-label="90 秒 4 句核心问题演练">
-            <div className="claim-walkthrough-head">
-              <strong>90 秒 4 句核查演练（手册案例闭环）</strong>
-              <small>{walkIdx!==null?WALKTHROUGH_STEPS[walkIdx].takeaway:'点下面 4 步依次体验：口径纠偏 → 正确放行 → 待核源挂起 → 外推拦截 + 一页核查单'}</small>
-            </div>
-            <div className="claim-walkthrough-steps">
-              {WALKTHROUGH_STEPS.map((w,wi)=><button type="button" key={w.id} aria-pressed={walkIdx===wi} disabled={anyPending||dirty||revising}
-                onClick={()=>{setSegments([]);setSegIdx(0);setWalkIdx(wi);void run(false,w.sentence,false)}}>
-                <span>{w.stepLabel}</span> · {w.title}
-              </button>)}
+        {hasRuling?<div className="claim-demo-actions">
+          <small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
+          <button type="button" onClick={()=>void revise()} disabled={revisionLocked||anyPending||dirty||revising}>归档并另起审稿修订</button>
+        </div>:<>
+          <div>
+            <small style={{display:'block',marginBottom:6}}>试一个常见错误（独立演示，不覆盖你的草稿）</small>
+            <div className="claim-samples" role="group" aria-label="试一个常见错误">
+              {FOUR_CASES.map(c=><button type="button" key={c.id} className="claim-example-chip" aria-pressed={activeExampleId===c.id} disabled={anyPending||dirty||revising}
+                onClick={()=>loadIsolatedExample(c.id,c.text)}>{c.label}</button>)}
             </div>
           </div>
-          <div className="claim-samples" role="group" aria-label="公开构造测试样句">
-            <button type="button" disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit('草海水华暂时消退说明滇池水质已稳定达标。云遮缺测说明没有水华。斗南湿地复绿证明全流域都改善了。水华减少完全是补水工程的功劳。')}}>四处越界 · 构造简报</button>
-            {examples.basic.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit(s.text)}}>{s.label}</button>)}
-          </div>
-          <details className="claim-more-examples"><summary>政务与口语示例</summary>
-            {examples.prose.filter(s=>!/石鼓|林格|林地|干旱/.test(s.text)).map(s=><button type="button" key={s.label} disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit(s.text)}}>{s.label}</button>)}
-          </details></>}
-        {historyList.length>0&&!hasRuling&&!issued&&<details className="claim-history">
-          <summary>历史核查记录（{historyList.length} 条）</summary>
-          <div className="claim-history-list">
-            {historyList.map(item=><div key={item.id} className="claim-history-item">
-              <div><small>{new Date(item.at).toLocaleString('zh-CN')} · {item.summary}</small><p>{item.draft.slice(0,56)}{item.draft.length>56?'…':''}</p></div>
-              <button type="button" disabled={anyPending||dirty||revising} onClick={()=>{setSegments([]);setSegIdx(0);edit(item.draft)}}>载入复核</button>
-            </div>)}
-            <button type="button" onClick={()=>{setHistoryList([]);try{if(typeof localStorage!=='undefined')localStorage.removeItem(HISTORY_KEY)}catch{}}}>清空历史记录</button>
-          </div>
-        </details>}
+          <details className="claim-secondary-drawer" onToggle={e=>setSecondaryOpen(e.currentTarget.open)}>
+            <summary>更多案例、90 秒演练与核查历史</summary>
+            {secondaryOpen&&<Suspense fallback={<p>正在加载演练与案例…</p>}>
+              <ClaimSecondaryDrawer cx={cx} disabled={anyPending||dirty||revising} issued={issued}
+                aiSummary={`默认本地规则先完成（${aiParseState.status==='idle'?(aiClaimParserDefaultFlag?'解析开关已预置，未启用前不发网':'未启用 AI 解析 · 离线规则路径'):aiParseState.status==='pending'?`正在执行 AI 结构化解析（${claimParserModel}）…`:aiParseState.status==='succeeded'?`AI 结构化解析已完成（${aiParseState.data.model} · ${aiParseState.data.elapsedMs} ms · ${aiParseState.data.traceId} · 丢弃违规 ${aiParseState.data.dropped.length}）`:`实时解析未完成（${aiParseState.error} · ${aiParseState.model} · ${aiParseState.elapsedMs} ms${aiParseState.traceId?` · ${aiParseState.traceId}`:''}），规则已完成`}）。开启 AI 需两步确认，模型只抽要素不替代数值校验与人工签发。`}
+                historyList={historyList}
+                onSelectExample={(id,text)=>loadIsolatedExample(id,text)}
+                onSelectHistory={histDraft=>{setSegments([]);setSegIdx(0);edit(histDraft)}}
+                onClearHistory={()=>{setHistoryList([]);try{if(typeof localStorage!=='undefined')localStorage.removeItem(HISTORY_KEY)}catch{}}}
+                onInspectAiDemo={onInspectAiDemo}/>
+            </Suspense>}
+          </details>
+        </>}
         {isH03DeepLink&&isH03Demo&&<Suspense fallback={null}><H03ReplayPanel rows={rows} hasGaps={Boolean(lock?.checklist.length)}
           liveState={h03LiveState} liveCount={liveAiCount} liveMeta={aiParseState.status==='succeeded'?(aiParseState.data.fromCache?'会话缓存':'实时'):(langStatus.fromCache?'会话缓存':'实时')}
           humanAckDone={humanAckDone} showReplayBox={aiParseState.status==='idle'&&!aiSucceeded&&!aiFailedOnly&&!anyPending} h03ReplayAck={h03ReplayAck}
@@ -666,7 +713,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
             onToggleAck={()=>setH03ReplayAck(v=>!v)}/></Suspense>
         </details>}
         {cloud&&!showInlineRetry&&!anyPending&&aiFailedOnly&&retryable&&!retryOnceUsed&&<button type="button" onClick={()=>{setRetryOnceUsed(true);if(lock)setLangRetryTick(n=>n+1);else void run(true)}} disabled={anyPending||dirty||revising}>重试未完成句子</button>}
-        <p role="status">{statusLine}</p>
+        {statusLine&&<p role="status">{statusLine}</p>}
         {latestAttempts.some(a=>a.traceId)&&<small className="brief-trace">云端追踪：{latestAttempts.filter(a=>a.traceId).map(a=>`第${a.sentence}句 ${a.traceId} (${a.status}${a.elapsedMs?` ${a.elapsedMs}ms`:''}${a.failureKind?` · ${a.failureKind}`:''})`).join('；')}</small>}
         {(cloudAvailable&&cloud)&&<details className="claim-tech">
           <summary>查看已授权发送的原句与依据</summary>
@@ -679,69 +726,78 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
             })}
           </div>}
         </details>}
-        <div className="claim-parts">
+        {rows.length>0&&<div className="claim-parts" aria-label="逐句核查列表">
           {rows.map((row,i)=>{
             const ov=aiParseState.status==='succeeded'?aiParseState.data?.overlays[i]:undefined
             const displayVerdict=ov&&conflictChoices[i]==='ai'?ov.aiVerdict:ov?.parseSource==='AI 解析'?ov.aiVerdict:row.verdict
             const sourceTag=ov?.parseSource??'规则'
+            const uiCat=uiRiskCategory(row)
             return <button type="button" key={row.start} data-verdict={displayVerdict} disabled={dirty&&selected!==row} aria-pressed={selected===row} onClick={()=>{
               setIndex(i)
-              if(window.innerWidth<960)requestAnimationFrame(()=>document.querySelector('[aria-label="审稿证据"]')?.scrollIntoView({block:'start'}))
+              if(window.innerWidth<960)requestAnimationFrame(()=>document.querySelector('[aria-label="人工裁决"], .claim-right-col')?.scrollIntoView({block:'start'}))
             }}>
-              <span className="claim-part-meta">第 {row.sentence} 句 · {sourceTag} {displayVerdict} · {row.decision}</span>
+              <span className="claim-part-meta">
+                <span>第 {row.sentence} 句</span>
+                <span className="claim-ui-cat" data-cat={uiCat}>{uiCat}</span>
+                <span>{sourceTag} {displayVerdict} · {row.decision}</span>
+              </span>
               <span className="claim-part-text">{row.text}</span>
               {(ov?.aiNextStep||row.nextStep)&&<small className="claim-part-next">下一步：{ov?.aiNextStep||row.nextStep}</small>}
             </button>
           })}
-        </div>
+        </div>}
         {aiParseState.status==='succeeded'&&(aiParseState.data?.extras.length??0)>0&&<Suspense fallback={null}>
           <ClaimAiExtras extras={aiParseState.data!.extras}/>
         </Suspense>}
       </section>
-      {selected?<><Suspense fallback={<section aria-label="审稿证据"><p>正在加载审稿证据…</p></section>}><EvidenceList key={state.version+'-'+selected.start} cx={cx} row={selected}/></Suspense>
-        <fieldset disabled={revising}><Suspense fallback={<form aria-label="人工裁决"><p>正在加载裁决面板…</p></form>}><RulingForm key={state.version+'-'+selected.start+'-'+selected.decidedAt+'-'+revision+'-'+JSON.stringify(selected.understanding)}
-          cx={cx} row={selected} parts={rows.filter(r=>r.sentence===selected.sentence)}
-          sentence={draft.slice(rows.find(r=>r.sentence===selected.sentence)!.start,rows.filter(r=>r.sentence===selected.sentence).at(-1)!.end)}
-          reviewer={state.reviewer} defaultReviewer={storedReviewer()} pending={pending} save={save} edit={()=>setDirty(true)} rememberReviewer={rememberReviewer}
-          canAdjust={!dirty&&!hasRuling&&!pending&&!revising} onAdjust={patch=>adjustUnderstanding(index,patch)}
-          onOpenSheet={()=>setSheetOpen(true)}
-          aiOverlay={aiParseState.status==='succeeded'?aiParseState.data?.overlays[index]:undefined}
-          conflictChoice={conflictChoices[index]}
-          onChooseConflict={choice=>setConflictChoices(prev=>({...prev,[index]:choice}))}
-          discard={dirty?()=>{setDirty(false);reset(v=>v+1)}:undefined}/></Suspense></fieldset></>
-        :<section className="claim-facts">
-          <h4>核查范围</h4>
-          <p>本次锁定 {cx.visible.length} 格、{cx.info.frames.length} 期。点选左侧格网可查当月原值。</p>
-          <p>核查后，选择原文片段查看对应期次和改写建议。逐条填写裁决理由，存在补证项时只能交出待审稿。</p>
-        </section>}
-    </div>
-    {!!rows.length&&<div className="claim-result">
-      <strong>{issuedReady?'逐句意见已齐，待负责人签发':'待审稿 · '+rows.filter(r=>r.decidedAt).length+'/'+rows.length+' 已审'}</strong>
-      {copyableRevisedText
-        ?<p>{issuedReady&&finalText?finalText:`参考安全修订稿（待人工裁决签发）：${copyableRevisedText}`}</p>
-        :<div className="claim-safe-blocked" role="status">
-          <p className="claim-issue"><strong>不能自动生成安全修订稿，请人工改写</strong>（存在 {safeDraft.blockers.length} 处未纠正的矛盾、缺证或范围不明片段，已阻断复制以免带入错误断言）：</p>
-          <ul>
-            {safeDraft.blockers.map((b,bi)=><li key={bi}>第 {b.sentence} 句「{b.text}」（{b.verdict}）：{b.reason}</li>)}
-          </ul>
-        </div>}
-      {!issued&&!dirty&&!anyPending&&rows.some(r=>!r.decidedAt)&&<div className="claim-batch-bar">
-        <input aria-label="批量复核人代号" maxLength={60} placeholder="复核人代号（用于批量留痕）" value={batchReviewer} onChange={e=>setBatchReviewer(e.target.value)}/>
-        <button type="button" onClick={batchAdoptAll}>全部按规则建议批量裁决并留痕</button>
-      </div>}
-      <div className="claim-result-actions">
-        <button type="button" disabled={!copyableRevisedText} title={copyableRevisedText?undefined:'存在未纠正的矛盾或无证据断言，已阻断复制'} onClick={()=>void copyOutput('brief',copyableRevisedText)}>{copiedKey==='brief'?'已复制修订稿':issuedReady&&finalText?'复制修订稿':'复制参考修订稿'}</button>
-        <button type="button" disabled={!workgroupBriefText} title={workgroupBriefText?undefined:'存在未纠正的矛盾或无证据断言，已阻断复制'} onClick={()=>void copyOutput('group',workgroupBriefText)}>{copiedKey==='group'?'已复制群口径':'复制工作群精简口径'}</button>
-        {auditChecklistText&&<button type="button" onClick={()=>void copyOutput('list',auditChecklistText)}>{copiedKey==='list'?'已复制对照清单':'复制对照清单'}</button>}
-        <button type="button" onClick={()=>setSheetOpen(true)}>一页核查单</button>
-        <button type="button" className="claim-action" disabled={pdfPending||!onExportPdf} onClick={onExportPdf}>{pdfPending?'正在生成 PDF…':'导出 PDF'}</button>
-        {issuedReady&&onOpenDelivery&&<button type="button" className="claim-action" onClick={onOpenDelivery}>去签发与交接 →</button>}
+      <div className="claim-right-col">
+        {selected?<>
+          <fieldset disabled={revising}><Suspense fallback={<form aria-label="人工裁决"><p>正在加载裁决面板…</p></form>}><RulingForm key={state.version+'-'+selected.start+'-'+selected.decidedAt+'-'+revision+'-'+JSON.stringify(selected.understanding)}
+            cx={cx} row={selected} parts={rows.filter(r=>r.sentence===selected.sentence)}
+            sentence={draft.slice(rows.find(r=>r.sentence===selected.sentence)!.start,rows.filter(r=>r.sentence===selected.sentence).at(-1)!.end)}
+            reviewer={state.reviewer} defaultReviewer={storedReviewer()} pending={pending} save={save} edit={()=>setDirty(true)} rememberReviewer={rememberReviewer}
+            canAdjust={!dirty&&!hasRuling&&!pending&&!revising} onAdjust={patch=>adjustUnderstanding(index,patch)}
+            onOpenSheet={()=>setSheetTrigger(n=>n+1)}
+            onAdoptAndRecheck={!hasRuling?adoptSelectedAndRecheck:undefined}
+            onLocateGrid={onOpen3DCell}
+            recheckVerified={recheckVerified}
+            onUndoAdopt={undoAdopt?()=>{
+              const prev=undoAdopt
+              setUndoAdopt(null);setRecheckVerified(false)
+              const restoredRows=checkClaims(cx,prev.draft)
+              setIndex(Math.min(prev.index,Math.max(0,restoredRows.length-1)))
+              onChange({...state,version:state.version+1,draft:prev.draft,checkedAt:new Date().toISOString(),rows:restoredRows,meta:rulesOnly})
+            }:undefined}
+            aiOverlay={aiParseState.status==='succeeded'?aiParseState.data?.overlays[index]:undefined}
+            conflictChoice={conflictChoices[index]}
+            onChooseConflict={choice=>setConflictChoices(prev=>({...prev,[index]:choice}))}
+            discard={dirty?()=>{setDirty(false);reset(v=>v+1)}:undefined}/></Suspense></fieldset>
+          <Suspense fallback={<section aria-label="审稿证据"><p>正在加载审稿证据…</p></section>}><EvidenceList key={state.version+'-'+selected.start} cx={cx} row={selected}/></Suspense>
+        </>
+          :<article className="claim-example-card" aria-label="构造核查示例">
+            <div className="claim-example-card-head">
+              <strong>核查示例（构造错句）</strong>
+              <span>2025 年 10 月 · 生态环境部月报</span>
+            </div>
+            <p className="claim-example-quote">“2025 年 10 月，滇池<mark>全湖</mark>水质为<mark>良好</mark>。”</p>
+            <small>这句把草海的评价写给了整座湖。</small>
+            <div className="claim-example-compare">
+              <span>草海</span><b>良好</b>
+              <span>滇池全湖</span><b data-tone="conflict">轻度污染</b>
+            </div>
+            <p style={{fontSize:13.5,margin:0}}><strong>建议改为：</strong>2025 年 10 月，滇池全湖水质为轻度污染。</p>
+            <div className="claim-demo-actions" style={{justifyContent:'space-between'}}>
+              <button type="button" className="claim-sheet-btn" onClick={()=>loadIsolatedExample('scope','2025年10月，滇池全湖水质为良好。')}>→ 用这句试一试</button>
+              <a href="https://www.mee.gov.cn/hjzl/shj/dbsszyb/202511/W020251128613740373682.pdf#page=29" target="_blank" rel="noreferrer" style={{fontSize:12.5}}>月报第 3.1 节</a>
+            </div>
+          </article>}
       </div>
-    </div>}
-    {sheetOpen&&<Suspense fallback={null}>
-      <ReviewSheetModal open={sheetOpen} onClose={()=>setSheetOpen(false)} runName={cx.info.name}
-        periodLabel={`${cx.info.event.start} 至 ${cx.info.event.end}`} version={state.version}
-        reviewer={batchReviewer||state.reviewer||storedReviewer()} rows={rows} focusedRow={selected}/>
+    </div>
+    {!!rows.length&&<Suspense fallback={<div className="claim-result"><small>正在准备核查摘要与导出栏…</small></div>}>
+      <ClaimResultBar cx={cx} state={state} rows={rows} selected={selected} issued={issued} dirty={dirty} anyPending={anyPending}
+        issuedReady={issuedReady} aiBlockedByParse={aiBlockedByParse} pdfPending={pdfPending} storedReviewerName={storedReviewer()}
+        openSheetTrigger={sheetTrigger}
+        onChange={onChange} onNotice={setNotice} onRememberReviewer={rememberReviewer} onExportPdf={onExportPdf} onOpenDelivery={onOpenDelivery}/>
     </Suspense>}
   </section>
 }

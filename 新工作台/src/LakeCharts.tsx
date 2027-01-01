@@ -123,7 +123,7 @@ export default function LakeCharts({year,base,compareScope='both',lakeComparison
 
   const ndviOption=useMemo<EChartsOption>(()=>({
     animationDuration:360,
-    grid:{left:54,right:18,top:34,bottom:28},
+    grid:{left:54,right:36,top:34,bottom:28},
     tooltip:{
       ...tipBase,
       trigger:'axis',
@@ -158,8 +158,8 @@ export default function LakeCharts({year,base,compareScope='both',lakeComparison
           label:{color:inkStrong,fontSize:12,formatter:'{b}'},
           lineStyle:{type:'dashed',width:1.2},
           data:[
-            ...(base>=2015&&base<=2025?[{name:`对照 ${base}`,xAxis:String(base),lineStyle:{color:'#58b4e8'}}]:[]),
-            ...(year>=2015&&year<=2025?[{name:`查看 ${year}`,xAxis:String(year),lineStyle:{color:'#f0a34b'}}]:[]),
+            ...(base>=2015&&base<=2025?[{name:`对照 ${base}`,xAxis:String(base),lineStyle:{color:'#58b4e8'},label:{position:'insideStartTop' as const,align:(base<=year?'right':'left') as 'left'|'right',distance:4}}]:[]),
+            ...(year>=2015&&year<=2025?[{name:`查看 ${year}`,xAxis:String(year),lineStyle:{color:'#f0a34b'},label:{position:'insideEndTop' as const,align:(year>=2024?'right':'left') as 'left'|'right',distance:4}}]:[]),
           ],
         },
       },
@@ -239,7 +239,7 @@ export default function LakeCharts({year,base,compareScope='both',lakeComparison
 
   const meeOption=useMemo<EChartsOption>(()=>({
     animationDuration:360,
-    grid:{left:54,right:18,top:34,bottom:28},
+    grid:{left:54,right:36,top:34,bottom:28},
     tooltip:{
       ...tipBase,
       trigger:'axis',

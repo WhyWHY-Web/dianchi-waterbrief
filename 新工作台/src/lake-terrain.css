@@ -1,0 +1,152 @@
+.dc-obs-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 0;
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-paper);
+}
+.dc-obs-shell[data-fullscreen="true"] { height: 100dvh; }
+.dc-obs-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(540px, 70dvh, 760px);
+  min-height: 520px;
+  background: var(--ui-bg);
+  overflow: hidden;
+}
+.dc-obs-shell[data-fullscreen="true"] .dc-obs-stage { height: 100dvh; }
+.dc-obs-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dc-obs-hud-top {
+  position: absolute;
+  top: 14px; left: 16px; right: 16px;
+  z-index: 4;
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 12px; flex-wrap: wrap;
+  pointer-events: none;
+}
+.dc-obs-hud-top > * { pointer-events: auto; }
+.dc-obs-pill-group {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: var(--ui-glass);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--ui-edge);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.dc-obs-pill-group button {
+  padding: 5px 10px; min-height: 30px; font-size: 12.5px;
+  border-radius: 7px; border-color: transparent; background: transparent; color: var(--ui-ink-2);
+}
+.dc-obs-pill-group button[aria-pressed="true"] {
+  background: var(--ui-active); border-color: var(--ui-accent-edge); color: var(--ui-accent); font-weight: 600;
+}
+.dc-obs-select {
+  min-height: 30px; padding: 4px 8px; border-radius: 7px;
+  border: 1px solid var(--ui-edge); background: var(--ui-paper); color: var(--ui-ink); font-size: 12.5px;
+}
+.dc-obs-layer-popover {
+  position: absolute; top: 48px; left: 0; z-index: 12; min-width: 240px;
+  display: grid; gap: 8px; padding: 12px; border-radius: 10px;
+  background: var(--ui-paper); border: 1px solid var(--ui-edge);
+  box-shadow: var(--ui-shadow); font-size: 12.5px; color: var(--ui-ink);
+}
+.dc-obs-layer-popover label { display: flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; }
+.dc-obs-pop-actions { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 6px; border-top: 1px solid var(--ui-line); }
+.dc-obs-measure-pill {
+  position: absolute; left: 16px; top: 68px; z-index: 5;
+  display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px;
+  border-radius: 8px; background: var(--ui-paper); border: 1px solid var(--ui-alert);
+  color: var(--ui-ink); font-size: 12.5px;
+}
+.dc-obs-measure-pill button { min-height: 24px; padding: 2px 8px; font-size: 12px; }
+.dc-obs-wind-marker {
+  padding: 3px 8px; border-radius: 999px;
+  background: rgba(21, 46, 49, 0.9); border: 1px solid rgba(96, 184, 234, 0.55);
+  color: #f4f6f2; font-size: 11.5px; font-weight: 600; white-space: nowrap; pointer-events: none;
+}
+.dc-obs-marker {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 7px; border-radius: 999px;
+  background: rgba(21, 46, 49, 0.86); color: #f4f6f2; font-size: 11.5px; pointer-events: none;
+}
+.dc-obs-sparkline {
+  width: 100%; height: 46px; display: block; margin-top: 6px; border-radius: 6px;
+  background: var(--ui-paper); border: 1px solid var(--ui-line);
+}
+.dc-obs-tools {
+  position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+  z-index: 4; display: grid; gap: 6px;
+}
+.dc-obs-tools button {
+  width: 36px; height: 36px; padding: 0; border-radius: 10px;
+  background: var(--ui-glass); backdrop-filter: blur(14px);
+  border: 1px solid var(--ui-edge); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}
+.dc-obs-telemetry {
+  position: absolute; left: 16px; bottom: 14px; z-index: 4;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+  padding: 6px 12px; border-radius: 10px;
+  background: var(--ui-glass); backdrop-filter: blur(14px);
+  border: 1px solid var(--ui-line); font-size: 12px; color: var(--ui-ink-2);
+}
+.dc-obs-telemetry b { color: var(--ui-accent); font-weight: 600; }
+.dc-obs-zoom-warn {
+  position: absolute; left: 16px; top: 62px; z-index: 5; max-width: 460px;
+  padding: 6px 12px; border-radius: 8px;
+  background: var(--ui-glass); border: 1px solid var(--ui-alert);
+  color: var(--ui-ink); font-size: 12px; backdrop-filter: blur(10px);
+}
+.dc-obs-timebar {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 4;
+  display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 12px;
+  background: var(--ui-glass); border: 1px solid var(--ui-edge); backdrop-filter: blur(14px);
+  width: min(400px, calc(100% - 32px));
+}
+.dc-obs-timebar input[type="range"] { flex: 1; min-width: 90px; accent-color: var(--ui-accent); background: transparent; border: none; }
+.dc-obs-timebar button { min-height: 30px; padding: 4px 9px; font-size: 12px; }
+.dc-obs-timebar strong { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ui-accent); min-width: 60px; text-align: center; }
+
+.dc-obs-panel {
+  border-left: 1px solid var(--ui-line);
+  background: var(--ui-paper);
+  padding: 14px 16px;
+  display: grid; align-content: start; gap: 12px;
+  overflow: auto;
+  max-height: clamp(540px, 70dvh, 760px);
+}
+.dc-obs-panel-head { display: grid; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--ui-line); }
+.dc-obs-panel-head strong { font-size: 15px; color: var(--ui-ink); }
+.dc-obs-dates { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--ui-soft); border: 1px solid var(--ui-line); }
+.dc-obs-dates > div { display: grid; gap: 2px; }
+.dc-obs-dates small { font-size: 11.5px; color: var(--ui-muted); }
+.dc-obs-dates b { font-size: 13.5px; color: var(--ui-ink); }
+.dc-obs-dates span { font-size: 12px; color: var(--ui-ink-2); }
+.dc-obs-panel-section { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--ui-line); }
+.dc-obs-panel-section select { min-height: 34px; font-size: 12.5px; padding: 4px 8px; max-width: 190px; }
+.dc-obs-cell-card { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--ui-deep); border: 1px solid var(--ui-line); }
+.dc-obs-val { font-size: 14px; color: var(--ui-ink); font-variant-numeric: tabular-nums; }
+.dc-obs-val b { color: var(--ui-accent); font-size: 16px; }
+.dc-obs-warn-note { color: var(--ui-alert); font-size: 12px; line-height: 1.45; }
+.dc-obs-legend-inline { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+.dc-obs-legend-bar { flex: 1; height: 8px; border-radius: 999px; background: linear-gradient(90deg, #155e63 0%, #1f9d8b 38%, #e59a3c 72%, #d95b38 100%); }
+.dc-obs-legend-swatches { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--ui-ink-2); align-items: center; }
+.dc-hatch-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--ui-line); vertical-align: -2px; background: repeating-linear-gradient(45deg, rgba(80,103,105,0.12) 0 3px, rgba(80,103,105,0.58) 3px 5px); }
+.dc-obs-degraded { display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px; background: var(--ui-warning); border-left: 3px solid var(--ui-alert); color: var(--ui-ink); }
+.dc-obs-2d-fallback { position: relative; width: 100%; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--ui-bg); padding: 12px; gap: 10px; }
+.dc-obs-status-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-radius: 8px; background: var(--ui-warning); border-left: 3px solid var(--ui-alert); font-size: 13px; }
+.dc-obs-2d-svg { width: 100%; height: 100%; max-height: 100%; border: 1px solid var(--ui-line); border-radius: 10px; background: var(--ui-paper); }
+.dc-obs-2d-svg polygon { cursor: pointer; }
+
+@media (max-width: 1040px) {
+  .dc-obs-shell { grid-template-columns: 1fr; }
+  .dc-obs-panel { border-left: 0; border-top: 1px solid var(--ui-line); max-height: none; }
+}
+@media (max-width: 700px) {
+  .dc-obs-stage { height: 470px; min-height: 440px; }
+  .dc-obs-hud-top { top: 8px; left: 8px; right: 8px; gap: 6px; }
+  .dc-obs-tools { top: auto; bottom: 56px; right: 8px; transform: none; gap: 4px; }
+  .dc-obs-tools button { width: 32px; height: 32px; border-radius: 8px; }
+  .dc-obs-telemetry { left: 8px; bottom: 52px; padding: 4px 8px; gap: 6px 8px; font-size: 11px; }
+  .dc-obs-timebar { left: 8px; right: 8px; bottom: 8px; transform: none; width: auto; }
+}

@@ -1,6 +1,7 @@
 import {lazy,Suspense,useRef,useState} from 'react'
 import {reviewModel} from './ai-config.ts'
 import {formatEvidenceLabel} from './evidence-label.ts'
+import {formatCitationKey} from './review-snapshot.ts'
 import type {LakeAiOverlay} from './lake-claim-ai.ts'
 import {structuredClaims,type StructuredClaim,type StructuredClaimType} from '../server/claim-analysis.ts'
 import type {Context} from './recovery-data.ts'
@@ -10,6 +11,7 @@ const ClaimHandbookCard=lazy(()=>import('./ClaimHandbookCard.tsx'))
 const EvidenceList=lazy(()=>import('./ClaimEvidenceList.tsx'))
 const ClaimAiConflict=lazy(()=>import('./ClaimAiParseBox.tsx').then(m=>({default:m.ClaimAiConflict})))
 const ClaimAiFields=lazy(()=>import('./ClaimAiParseBox.tsx').then(m=>({default:m.ClaimAiFields})))
+const ClaimAiIncrementCard=lazy(()=>import('./ClaimAiParseBox.tsx').then(m=>({default:m.ClaimAiIncrementCard})))
 
 function SuggestionDiff({original,suggested}:{original:string;suggested:string}){
   const before=Array.from(original),after=Array.from(suggested)
@@ -29,9 +31,10 @@ export type RulingFormProps={
   pending?:boolean;save:(row:ClaimRow)=>void;edit:()=>void;rememberReviewer:(name:string)=>void
   discard?:()=>void;canAdjust?:boolean;onAdjust?:(patch:Partial<StructuredClaim>)=>void
   onOpenSheet?:()=>void;aiOverlay?:LakeAiOverlay;conflictChoice?:'rule'|'ai';onChooseConflict?:(choice:'rule'|'ai')=>void
+  onAdoptAndRecheck?:()=>void;onLocateGrid?:(cell:string,frame:number)=>void;recheckVerified?:boolean;onUndoAdopt?:()=>void
 }
 
-export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultReviewer,pending,save,edit,rememberReviewer,discard,canAdjust,onAdjust,onOpenSheet,aiOverlay,conflictChoice,onChooseConflict}:RulingFormProps){
+export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultReviewer,pending,save,edit,rememberReviewer,discard,canAdjust,onAdjust,onOpenSheet,aiOverlay,conflictChoice,onChooseConflict,onAdoptAndRecheck,onLocateGrid,recheckVerified,onUndoAdopt}:RulingFormProps){
   const [name,setName]=useState(()=>row.reviewer||reviewer||defaultReviewer)
   const nameInput=useRef<HTMLInputElement>(null)
   const [decision,setDecision]=useState<Decision>(row.decision)
@@ -117,6 +120,9 @@ export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultR
     {handbook&&<Suspense fallback={null}><ClaimHandbookCard text={row.text} handbook={handbook}/></Suspense>}
     <p className="claim-issue">{row.gaps.join(' ')||'所核数量与本次记录相符，请确认句意及范围。'}</p>
     {(row.nextStep||aiOverlay?.aiNextStep)&&<p className="claim-next-step"><strong>下一步：</strong>{aiOverlay?.aiNextStep||row.nextStep}{row.missingFields?.length?`（缺失：${row.missingFields.join('、')}）`:''}</p>}
+    {aiOverlay&&<Suspense fallback={null}>
+      <ClaimAiIncrementCard ruleVerdict={row.verdict} ruleGap={row.gaps[0]} aiOverlay={aiOverlay}/>
+    </Suspense>}
     {aiOverlay
       ?<Suspense fallback={null}><ClaimAiFields aiOverlay={aiOverlay}/></Suspense>
       :<details className="claim-structured-details">
@@ -126,11 +132,11 @@ export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultR
     {aiOverlay?.parseSource==='解析不一致'&&<Suspense fallback={null}>
       <ClaimAiConflict ruleVerdict={row.verdict} ruleGap={row.gaps[0]} aiOverlay={aiOverlay} conflictChoice={conflictChoice} onChooseConflict={onChooseConflict}/>
     </Suspense>}
-    {row.understanding.scope==='cell'&&row.refs.length===1&&(()=>{
-      const ref=row.refs[0],frameObj=cx.info.frames[ref.frame],cellObj=cx.visible.find(c=>c.id===ref.cell)
-      if(!frameObj||!cellObj)return null
+    {row.match&&(row.match.kind==='match'||row.match.kind==='conflict')&&row.citationKeys?.some(k=>k.type==='grid')&&(()=>{
+      const ref=row.refs[0],frameObj=ref?cx.info.frames[ref.frame]:undefined,cellObj=ref?cx.visible.find(c=>c.id===ref.cell):undefined
+      if(!ref||!frameObj||!cellObj)return null
       const rawVal=cellObj.level[ref.frame]
-      const statusText=rawVal==null?'缺测（不可写成数字）':row.verdict==='支持'?(row.suggestion.includes('舍入')?'舍入一致':'原值一致'):'数值不符'
+      const statusText=rawVal==null?'缺测（不可写成数字）':row.match!.kind==='match'?(row.suggestion.includes('舍入')?'舍入一致':'原值一致'):'数值不符'
       return <div className="claim-cell-compare" role="region" aria-label="单格实测比对">
         <strong>单格实测比对：</strong>
         <span>格号 <b>{ref.cell}</b></span>
@@ -139,6 +145,17 @@ export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultR
         <span> · 核对结论：<b>{statusText}</b></span>
       </div>
     })()}
+    {row.citationKeys&&row.citationKeys.length>0&&<div className="claim-cites-box" role="region" aria-label="原件与格网出处">
+      {row.citationKeys.map((k,ki)=><p key={ki}>
+        <strong>{k.type==='monthly'?'官方月报出处':'格网观测出处'}：</strong>
+        <span>{formatCitationKey(k)}</span>
+        {k.type==='monthly'&&k.href&&<> · <a href={k.href} target="_blank" rel="noreferrer">查看原件 PDF</a></>}
+        {k.type==='grid'&&onLocateGrid&&<> · <button type="button" className="claim-sheet-btn" onClick={()=>onLocateGrid(k.cell,k.frame)}>定位到原始格网 →</button></>}
+      </p>)}
+    </div>}
+    {!row.citationKeys?.some(k=>k.type==='grid')&&row.refs.length===1&&row.understanding.scope==='cell'&&onLocateGrid&&<div>
+      <button type="button" className="claim-sheet-btn" onClick={()=>onLocateGrid(row.refs[0].cell,row.refs[0].frame)}>定位到原始格网 →</button>
+    </div>}
     {h04EvidenceFirst&&!rewriteVisible&&<button type="button" className="claim-h04-reveal" onClick={()=>setShowRewrite(true)}>
       {row.verdict==='待核源'?'已对比两处原文，查看核对记录操作':'已核对原件出处与页码，查看最小改写建议（H04 防偏信）'}
     </button>}
@@ -166,6 +183,11 @@ export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultR
     {!finding&&pending&&!ai&&<div aria-live="polite" className="claim-ai-box claim-ai-pending">
       <small>正在进行 AI 语义复核，可继续核对下方证据</small>
     </div>}
+    {recheckVerified&&<div className="claim-cell-compare" role="status">
+      <strong>已按建议修正并通过复查 ✓</strong>
+      {onUndoAdopt&&<button type="button" className="claim-sheet-btn" onClick={onUndoAdopt}>撤销改写</button>}
+    </div>}
+    {rewriteVisible&&!saved&&!blocked&&onAdoptAndRecheck&&row.verdict!=='支持'&&row.suggestion&&<button type="button" className="claim-action" onClick={onAdoptAndRecheck}>采用建议并复查</button>}
     {rewriteVisible&&!saved&&!blocked&&(row.suggestion||canAdopt)&&<button type="button" className="claim-quick-adopt" onClick={quickAdopt}>{name.trim()?'一键采纳并保存本句':'一键采纳建议并填理由'}</button>}
     {!saved&&!blocked&&(row.verdict==='证据不足'||row.verdict==='待核源')&&<button type="button" className="claim-sheet-btn" onClick={quickSuspend}>{name.trim()?'暂挂要求补证（保存挂起）':'暂挂并补充补证说明'}</button>}
     {!saved&&!blocked&&row.verdict==='支持'&&!row.suggestion&&!canAdopt&&<button type="button" className="claim-quick-adopt" onClick={quickKeep}>{name.trim()?'确认无误并保存本句':'确认无误并保留'}</button>}

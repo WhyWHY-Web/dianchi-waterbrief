@@ -1,4 +1,5 @@
 import { addProtocol } from 'maplibre-gl'
+import type { FeatureCollection } from 'geojson'
 import { createTileCache } from './basin-tile-cache'
 import { dianchiBasinScene, nearbyAsset, nearbyAt, nearbyPackages, nearbyVersion } from './nearby-assets'
 
@@ -169,13 +170,64 @@ export function nearbyProtocol() {
   })
 }
 
+export async function loadWaterReference(signal: AbortSignal): Promise<FeatureCollection | null> {
+  const refAsset = (dianchiBasinScene as typeof dianchiBasinScene & { waterReference?: { file: string; sha256: string } }).waterReference
+  if (!refAsset) return null
+  const blob = await loadAsset(refAsset, signal)
+  const text = await blob.text()
+  return JSON.parse(text) as FeatureCollection
+}
+
+export async function loadOverview(signal: AbortSignal): Promise<{ imageryOk: boolean; elevationOk: boolean; degraded: string[] }> {
+  const [imgRes, demRes] = await Promise.allSettled([
+    loadAsset(dianchiBasinScene.imagery, signal),
+    loadAsset(dianchiBasinScene.elevation, signal),
+  ])
+  const degraded: string[] = []
+  const imageryOk = imgRes.status === 'fulfilled'
+  const elevationOk = demRes.status === 'fulfilled'
+  if (!imageryOk) degraded.push('全湖概览底图未加载，已保留简化水体轮廓')
+  if (!elevationOk) degraded.push('全湖高程未加载，已保留平面格网读数')
+  return { imageryOk, elevationOk, degraded }
+}
+
+export async function loadSite(
+  siteId: string,
+  signal: AbortSignal
+): Promise<{ siteId: string; name: string; imageryOk: boolean; elevationOk: boolean; degradedReason: string | null }> {
+  const item = nearbyPackages.find((row) => row.id === siteId)
+  if (!item) return { siteId, name: siteId, imageryOk: false, elevationOk: false, degradedReason: '未登记样区' }
+  const [imgRes, demRes] = await Promise.allSettled([
+    loadAsset(item.imagery, signal),
+    loadAsset(item.elevation, signal),
+  ])
+  const imageryOk = imgRes.status === 'fulfilled'
+  const elevationOk = demRes.status === 'fulfilled'
+  const missing: string[] = []
+  if (!imageryOk) missing.push('局部影像')
+  if (!elevationOk) missing.push('局部高程')
+  const degradedReason = missing.length ? `${item.name}${missing.join('与')}未加载，已沿用全湖地形与可读数格网` : null
+  return { siteId: item.id, name: item.name, imageryOk, elevationOk, degradedReason }
+}
+
+export async function loadDetail(closeupId: string, signal: AbortSignal): Promise<boolean> {
+  const closeups = (dianchiBasinScene as { closeups?: { id: string; file: string; sha256: string }[] }).closeups ?? []
+  const asset = closeups.find((c) => c.id === closeupId)
+  if (!asset) return false
+  try {
+    await loadAsset(asset, signal)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function prefetchNearby(lon: number, lat: number, zoom: number, signal: AbortSignal) {
   const item = nearbyAt(lon, lat)
   if (!item) return
-  await Promise.all([item.imagery, ...(zoom >= 12 ? [item.elevation] : [])].map((asset) => loadAsset(asset, signal)))
+  await Promise.allSettled([item.imagery, ...(zoom >= 12 ? [item.elevation] : [])].map((asset) => loadAsset(asset, signal)))
 }
 
 export async function prefetchBasinScene(signal: AbortSignal) {
-  const core = [dianchiBasinScene.imagery, dianchiBasinScene.elevation, ...nearbyPackages.flatMap((item) => [item.imagery, item.elevation])]
-  await Promise.all(core.map((asset) => loadAsset(asset, signal)))
+  return loadOverview(signal)
 }

@@ -31,6 +31,7 @@ const mime = {
   '.css': 'text/css',
   '.html': 'text/html',
   '.json': 'application/json',
+  '.bin': 'application/octet-stream',
   '.gz': 'application/gzip',
   '.webp': 'image/webp',
   '.png': 'image/png',
@@ -174,38 +175,55 @@ try {
       return r.abort()
     })
 
-    // 1. Offline homepage + 4-issue demo + version footer
+    // 1. Offline homepage + direct editable input + 4-issue demo + version footer
     await page.goto(origin + '/')
     await page.locator('#hero-title').waitFor()
-    await page.getByLabel('格网编号').waitFor()
+    const draftInput = page.getByLabel('待审原文')
+    await draftInput.waitFor()
+    assert.equal(await draftInput.evaluate((el) => el.readOnly), false, '离线首页待审原文应默认可直接输入')
     const homeText = await page.locator('body').innerText()
-    assert.ok(homeText.includes('超出证据的说法'), '离线首页必须包含白话解释的越界钩子')
-    assert.ok(homeText.includes('简报发出前，') && homeText.includes('缺少实测依据'), '离线首页必须包含行动号召标题')
+    assert.ok(homeText.includes('这句话，能写进简报吗？'), '离线首页必须包含主标题')
+    assert.ok(homeText.includes('给水环境简报撰稿人'), '离线首页必须包含说明文案')
     assert.ok(homeText.includes(APP_VERSION), `离线首页页脚应显示 ${APP_VERSION}`)
-    assert.ok(homeText.includes('第 1 句 401'), '离线首页应显示 401 记录')
+    await page.locator('.claim-secondary-drawer > summary').click()
+    await page.getByRole('button', { name: '四处越界 · 构造简报' }).click()
+    await page.getByTestId('check-claims-btn').click()
+    await page.locator('.claim-parts button').first().waitFor()
+    assert.ok((await page.locator('body').innerText()).includes('401'), '离线首页核查后应显示 401 记录')
 
     // 2. Offline 3D fallback without WebGL + bundled 7-day wind/temp snapshot
     await page.goto(origin + '/?pane=years')
-    await page.getByText('三维滇池静态底图视图').waitFor()
-    assert.equal(await page.getByRole('alert').count(), 0, '断网无 WebGL 降级静态图不得触发报错弹窗')
+    await page.locator('[data-testid="terrain-2d-fallback"]').waitFor()
+    assert.equal(await page.getByRole('alert').count(), 0, '断网无 WebGL 降级二维可读数图不得触发报错弹窗')
     const yearsText = await page.locator('body').innerText()
     assert.ok(yearsText.includes('七天风温与风向参考') && yearsText.includes('主导风向'), '断网应展示随包 7 天风温与风向快照')
     assert.equal(yearsText.includes('预报通道未接入'), false, '已有随包风温数据时不得显示预报通道未接入')
 
-    // 3. Offline PDF / ZIP / XLSX downloads (while default 4/4 public demo state is active)
-    await page.goto(origin + '/?scene=methods')
-    await page.getByText('下载待签发交接包', { exact: true }).waitFor()
-    page.once('dialog', (d) => d.accept())
-    await page.getByRole('button', { name: '确认签发' }).click()
-    await page.waitForSelector('button:has-text("下载签发版交接包")')
+    // 3. Offline PDF / ZIP / XLSX downloads (in fresh isolated context using ?demo=1 public demo state)
+    const methodsCtx = await browser.newContext({ viewport: { width: 1366, height: 860 }, acceptDownloads: true, serviceWorkers: 'block' })
+    const methodsPage = await methodsCtx.newPage()
+    methodsPage.setDefaultTimeout(15000)
+    methodsPage.on('pageerror', (e) => pageErrors.push('methods pageerror: ' + e.message))
+    await methodsPage.route(/^https?:/, (r) => {
+      const u = new URL(r.request().url())
+      if (u.origin === origin) return r.continue()
+      externalRequests.push(u.href)
+      return r.abort()
+    })
+    await methodsPage.goto(origin + '/?scene=methods&demo=1')
+    await methodsPage.getByText('下载待签发交接包', { exact: true }).waitFor()
+    methodsPage.once('dialog', (d) => d.accept())
+    await methodsPage.getByRole('button', { name: '确认签发' }).click()
+    await methodsPage.waitForSelector('button:has-text("下载签发版交接包")')
     const downloads = []
     for (const btnName of ['一页简报 PDF', '下载签发版交接包', /整批台账 XLSX/]) {
       const [dl] = await Promise.all([
-        page.waitForEvent('download'),
-        page.getByRole('button', { name: btnName }).click(),
+        methodsPage.waitForEvent('download'),
+        methodsPage.getByRole('button', { name: btnName }).click(),
       ])
       downloads.push(dl.suggestedFilename())
     }
+    await methodsCtx.close()
 
     // 4. ?demo=ai offline deep link in isolated context (must NOT open DemoGuide, pauses at confirm, shows replay)
     const aiCtx = await browser.newContext({ viewport: { width: 1366, height: 860 }, serviceWorkers: 'block' })

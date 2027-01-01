@@ -98,5 +98,14 @@
       "bytes": 385496,
       "attribution": "Esri World_Imagery z16 offline detail patch"
     }
-  ]
+  ],
+  "waterReference": {
+    "file": "water-reference-2021.json",
+    "sha256": "d236afe0370bb66a33dbafd1f7e66a282d32b4e1da0d1d05786c2f8c47e634a0",
+    "bytes": 140875,
+    "referenceYear": 2021,
+    "attribution": "ESA WorldCover 2021 v200 (class 80, simplified context only)",
+    "license": "CC BY 4.0",
+    "note": "仅作制图参考定位，不充当当前水位或法定岸线"
+  }
 }

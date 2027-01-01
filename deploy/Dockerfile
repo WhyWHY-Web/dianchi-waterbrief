@@ -22,6 +22,7 @@ RUN /opt/geo/bin/pip install --no-cache-dir -r /tmp/requirements-sentinel.txt \
     && rm /tmp/requirements-sentinel.txt
 WORKDIR /app/新工作台
 COPY --from=build --chown=node:node /app/ /app/
+RUN /opt/geo/bin/python scripts/build_spatial_assets.py --bins-only && chown -R node:node public/remote-sensing
 RUN mkdir -p /var/lib/jinsha && chown node:node /var/lib/jinsha
 ENV NODE_ENV=production JINSHA_GEO_PYTHON=/opt/geo/bin/python \
     JINSHA_WORKBENCH_STATE=/var/lib/jinsha/ecology-workflow.sqlite \

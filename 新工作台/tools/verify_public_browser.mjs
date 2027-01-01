@@ -21,7 +21,7 @@ if(process.env.DIANCHI_SITE){
   const dir=resolve(process.env.DIANCHI_SITE)
   const release=JSON.parse(await readFile(join(dir,'RELEASE.json'),'utf8'))
   assert.match(release.gitCommit,/^[a-f0-9]{40}$/)
-  const mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.gz':'application/gzip','.webp':'image/webp','.png':'image/png'}
+  const mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.bin':'application/octet-stream','.gz':'application/gzip','.webp':'image/webp','.png':'image/png'}
   const host=createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname
     let file=resolve(dir,'.'+path)
@@ -46,12 +46,11 @@ if(process.env.DIANCHI_SITE){
         page.on('pageerror',e=>errors.push(e.message))
         page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
         await page.route(/^https?:/,r=>new URL(r.request().url()).origin===origin?r.continue():r.abort())
-        for(const query of ['','?scene=overview','?pane=years','?scene=methods']){
+        for(const query of ['','?scene=overview','?pane=years','?scene=methods&demo=1']){
           await page.goto(origin+(hasRootBase?'/deep/read':'/')+query)
           if(!query){
-            const grid=page.getByLabel('格网编号')
-            await grid.waitFor()
-            assert.equal(await grid.locator('option').count(),release.batches.find(b=>b.area==='dianchi').cells)
+            await page.locator('#hero-title').waitFor()
+            await page.getByLabel('待审原文').waitFor()
             await page.getByText('助手',{exact:true}).first().click()
             const input=page.getByLabel('向助手提问')
             await input.fill('明年夏天滇池水华暴发概率是多少？')
@@ -59,20 +58,20 @@ if(process.env.DIANCHI_SITE){
             assert.equal(await input.inputValue(),'')
             await page.getByLabel('关闭助手').click()
           }else if(query.includes('overview')){
+            await page.locator('[data-testid="rs-main-canvas"]').waitFor()
             const picker=page.locator('main select').first()
             await picker.waitFor()
-            for(const [index,label] of ['FAI','NDVI','MNDWI'].entries()){
+            for(const index of [0,1,2]){
               await picker.selectOption({index})
-              await page.waitForFunction(alt=>Array.from(document.images).some(i=>i.alt===alt&&i.naturalWidth>0),label+' 遥感预览')
               for(const layer of ['FAI','MNDWI','NDVI']){
                 await page.getByRole('button',{name:layer,exact:true}).click()
-                await page.waitForFunction(alt=>Array.from(document.images).some(i=>i.alt===alt&&i.naturalWidth>0),layer+' 遥感预览')
+                await page.waitForFunction(l=>{const root=document.querySelector('[data-testid="rs-point-readout"]');return Boolean(root?.querySelector('[data-status]'))&&(root?.textContent||'').includes(l)},layer)
               }
             }
           }else if(query.includes('years')){
             await page.waitForFunction(()=>document.querySelectorAll('.dc-trends > section.dc-paper svg').length===4)
             await page.locator('canvas.maplibregl-canvas').waitFor()
-            const toggle=page.getByRole('button',{name:/切换 [23]D/})
+            const toggle=page.getByRole('button',{name:/三维地形 34°|俯视读数 0°/})
             for(let i=0;i<6;i++)await toggle.click()
             await page.waitForTimeout(900)
             assert.equal(await page.getByRole('alert').count(),0)

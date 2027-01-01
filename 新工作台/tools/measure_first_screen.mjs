@@ -31,6 +31,7 @@ const mime = {
   '.css': 'text/css',
   '.html': 'text/html',
   '.json': 'application/json',
+  '.bin': 'application/octet-stream',
   '.gz': 'application/gzip',
   '.webp': 'image/webp',
   '.png': 'image/png',
@@ -145,7 +146,7 @@ try {
     await page.route(/^https?:/, (r) => (new URL(r.request().url()).origin === origin ? r.continue() : r.abort()))
     await page.goto(pageUrl)
     await page.locator('#hero-title').waitFor()
-    await page.getByLabel('格网编号').waitFor()
+    await page.getByLabel('待审原文').waitFor()
     await page.waitForLoadState('networkidle')
     await page.waitForTimeout(300)
 
@@ -218,10 +219,9 @@ try {
     })
     await noDataPage.goto(pageUrl)
     await noDataPage.locator('#hero-title').waitFor()
-    await noDataPage.locator('.dc-hero-primary').waitFor()
-    await noDataPage.locator('.hero-proof').waitFor()
+    await noDataPage.locator('.dc-hero').waitFor()
     const heroWithoutData = await noDataPage.locator('.dc-hero').innerText()
-    assert.ok(heroWithoutData.includes('粘贴简报开始核查') && heroWithoutData.includes('20,299'))
+    assert.ok(heroWithoutData.includes('这句话，能写进简报吗？') && heroWithoutData.includes('给水环境简报撰稿人'))
     await noDataCtx.close()
 
     const totalWireBytes = sum(resources, 'gzipBytes')

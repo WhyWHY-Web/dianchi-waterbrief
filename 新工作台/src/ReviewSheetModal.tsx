@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {CheckSquare,Copy,Download,Printer,X} from 'lucide-react'
 import {downloadText} from './assessment-export.ts'
 import type {ClaimRow} from './claim-review.ts'
+import {formatCitationKey} from './review-snapshot.ts'
 import './review-sheet.css'
 
 type Props={
@@ -55,6 +56,9 @@ export default function ReviewSheetModal({open,onClose,runName,periodLabel,versi
     for(const r of items){
       lines.push(`### 第 ${r.sentence} 句 · 判定：${r.verdict} · 人工裁决：${r.decision}`)
       lines.push(`- **原文**：${r.text}`)
+      if(r.citationKeys?.length){
+        lines.push(`- **定位出处**：${r.citationKeys.map(k=>formatCitationKey(k)).join('；')}`)
+      }
       if(r.handbook){
         const af=r.handbook.atomicFacts
         lines.push(`- **原子事实**：时间=${af.time??'—'}；空间=${af.space??'—'}；指标=${af.metric??'—'}；统计=${af.stat??'—'}；分母/基期=${af.denominator??'—'}`)
@@ -111,6 +115,10 @@ export default function ReviewSheetModal({open,onClose,runName,periodLabel,versi
           <small>裁决：{r.decision}</small>
         </div>
         <p><strong>原句：</strong>{r.text}</p>
+        {r.citationKeys&&r.citationKeys.length>0&&<div className="claim-sheet-cites">
+          <strong>原件与格网出处：</strong>
+          {r.citationKeys.map((k,ki)=><p key={ki}>{formatCitationKey(k)}{k.type==='monthly'&&k.href?<> · <a href={k.href} target="_blank" rel="noreferrer">原件链接</a></>:null}</p>)}
+        </div>}
         {r.handbook&&<>
           <div className="claim-atomic-grid">
             <span><small>时间</small>{r.handbook.atomicFacts.time??'—'}</span>

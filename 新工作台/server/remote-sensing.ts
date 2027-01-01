@@ -79,8 +79,16 @@ export function createRemoteSensingService(root:string,runtime:string,legacyRunt
         }
       }
       const existing=state.areas.find(entry=>entry.id===area.id)
-      if(!existing)state.areas.push({...area,automatic:false})
-      else if(!usable(existing.result))existing.result=result
+      if(!existing){state.areas.push({...area,automatic:false});migrate=true}
+      else if(!usable(existing.result)){existing.result=result;migrate=true}
+      else if(existing.result?.artifactId===result.artifactId){
+        const prevCount=Object.keys(existing.result.files??{}).length
+        const nextFiles={...(existing.result.files??{}),...(result.files??{})}
+        if(Object.keys(nextFiles).length!==prevCount||!existing.result.layers){
+          existing.result={...existing.result,files:nextFiles,layers:result.layers??existing.result.layers}
+          migrate=true
+        }
+      }
     }
     for(const area of state.areas){
       const completed=state.jobs.filter(job=>job.areaId===area.id && ['succeeded','failed'].includes(job.status))

@@ -305,7 +305,7 @@ type Monthly={month:string;sectionId:string;TP:number|null;sourceUrl?:string;wat
 type LakeReport={month:string;publishedAt:string;sourceUrl:string;conditions:Record<string,string>;trophic:string}
 type Era5Year={year:number;precipitationMm:number|null;tempMeanC:number|null;validPrecipDays?:number;totalDays?:number}
 type ComparisonScope='both'|'paired'|'all'
-export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,onOpenFieldData,theme='dark'}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void;onBack?:()=>void;onInspectCell?:(cellId:string,frameIndex:number)=>void;onOpenFieldData?:()=>void;theme?:'dark'|'light'}){
+export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,onOpenFieldData,focusTarget,theme='dark'}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void;onBack?:()=>void;onInspectCell?:(cellId:string,frameIndex:number)=>void;onOpenFieldData?:()=>void;focusTarget?:{cell:string;frame:number;tick:number}|null;theme?:'dark'|'light'}){
   const shore=useLake('shore')
   const water=useRecovery<{records?:Monthly[];lakeReports?:LakeReport[]}>('/api/water-quality')
   const climate=useRecovery<{source?:string;years?:Era5Year[]}>('/api/dianchi-climate')
@@ -328,6 +328,13 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,onO
   const lakeRows=lake.rows??[]
   const frameLabels=useMemo(()=>lakeFrames.map(f=>f.start.slice(0,7)),[lakeFrames])
   const [monthIdx,setMonthIdx]=useState<number|undefined>(undefined)
+  useEffect(()=>{
+    if(!focusTarget?.tick||!lakeFrames.length)return
+    const idx=Math.max(0,Math.min(lakeFrames.length-1,focusTarget.frame))
+    setMonthIdx(idx)
+    const fy=Number(lakeFrames[idx]?.start.slice(0,4))
+    if(Number.isInteger(fy)&&fy>=2015&&fy<=2025)setYear(fy)
+  },[focusTarget?.tick,lakeFrames])
   useEffect(()=>{
     if(!lakeFrames.length)return
     setMonthIdx(prev=>{
@@ -359,7 +366,7 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,onO
     <Suspense fallback={<div className="dc-obs-stage"><p role="status" style={{padding:'24px'}}>正在初始化三维滇池观测台…</p></div>}>
       <Basin cells={lakeRows} frames={frameLabels} frameIndex={activeIdx} frameLabel={frameLabel}
         shoreCells={shore.rows ?? []} shoreFrames={calendar} lakeReports={lakeReports}
-        compareYears={{base,target:year}} onOpenFieldData={onOpenFieldData}
+        compareYears={{base,target:year}} selectedCellId={focusTarget?.cell} focusTick={focusTarget?.tick} onOpenFieldData={onOpenFieldData}
         onBack={onBack} onInspectCell={onInspectCell} onFrameChange={idx=>{
         setMonthIdx(idx)
         const fy=Number(frameLabels[idx]?.slice(0,4))
@@ -426,6 +433,45 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,onO
             </tbody>
           </table>
         </div>
+        {!lakeComparison.zeroIntersection&&(()=>{
+          const janItem=monthlySensitivity.find(m=>m.month===1)
+          const bars=[
+            {label:'全部有效格月',detail:`${lakeComparison.allValid.base.highCount}/${lakeComparison.allValid.base.validCount} (${fmtRate(lakeComparison.allValid.base.rate)}) → ${lakeComparison.allValid.target.highCount}/${lakeComparison.allValid.target.validCount} (${fmtRate(lakeComparison.allValid.target.rate)})`,diff:lakeComparison.allValid.diffPp},
+            {label:'同格同月',detail:`${lakeComparison.paired.baseHigh}/${lakeComparison.paired.commonCount} (${fmtRate(lakeComparison.paired.baseRate)}) → ${lakeComparison.paired.targetHigh}/${lakeComparison.paired.commonCount} (${fmtRate(lakeComparison.paired.targetRate)})`,diff:lakeComparison.paired.diffPp},
+            ...(janItem?[{label:'配对后暂去 1 月（仅敏感性检验）',detail:`${janItem.baseHigh}/${janItem.commonCount} (${fmtRate(janItem.baseRate)}) → ${janItem.targetHigh}/${janItem.commonCount} (${fmtRate(janItem.targetRate)})`,diff:janItem.diffPp}]:[]),
+          ].filter((b):b is {label:string;detail:string;diff:number}=>b.diff!=null)
+          const maxAbs=Math.max(2,4,...bars.map(b=>Math.ceil(Math.abs(b.diff))))
+          const W=620,labelW=185,zeroX=labelW+(W-labelW-90)*0.38,scalePx=((W-labelW-90)*0.58)/maxAbs
+          const phrase=`在同格同月的共同样本中，${year} 年高值格月占比较 ${base} 年${(lakeComparison.paired.diffPp??0)<=0?'低':'高'} ${Math.abs(lakeComparison.paired.diffPp??0).toFixed(2)} 个百分点。${janItem?.flipsDirection?'结果对 1 月较敏感，尚不能据此判断全湖水质变化或治理成效。':'尚不能据此单独判断全湖水质长期趋势。'}`
+          return <div className="dc-div-chart" data-testid="statistical-reversal-chart">
+            <div className="dc-row" style={{justifyContent:'space-between',alignItems:'center'}}>
+              <strong>{base} → {year} 同零线方向发散对照（单位：百分点 pp）</strong>
+              <button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(phrase);setCopiedScope(true);setTimeout(()=>setCopiedScope(false),2200)}catch{}}}>复制规范简报措辞</button>
+            </div>
+            <svg viewBox={`0 0 ${W} ${bars.length*38+30}`} role="img" aria-label={`${base} 与 ${year} 三口径差值零线发散条形图`}>
+              <line x1={zeroX} y1={8} x2={zeroX} y2={bars.length*38+8} stroke="var(--ui-ink-2)" strokeWidth="1.2" strokeDasharray="3 2"/>
+              <text x={zeroX} y={bars.length*38+24} textAnchor="middle" fontSize="11" fill="var(--ui-muted)">0</text>
+              {[-2,2,4].filter(v=>Math.abs(v)<=maxAbs).map(tick=><g key={tick}>
+                <line x1={zeroX+tick*scalePx} y1={8} x2={zeroX+tick*scalePx} y2={bars.length*38+8} stroke="var(--ui-line)" strokeWidth="1"/>
+                <text x={zeroX+tick*scalePx} y={bars.length*38+24} textAnchor="middle" fontSize="11" fill="var(--ui-muted)">{tick>0?`+${tick}`:`−${Math.abs(tick)}`}</text>
+              </g>)}
+              {bars.map((b,bi)=>{
+                const y=bi*38+12
+                const w=Math.max(4,Math.abs(b.diff)*scalePx)
+                const x=b.diff>=0?zeroX:zeroX-w
+                const fill=b.diff>=0?'var(--ui-alert)':'var(--ui-accent)'
+                const signStr=`${b.diff>0?'+':b.diff<0?'−':''}${Math.abs(b.diff).toFixed(2)}`
+                return <g key={b.label}>
+                  <text x={0} y={y+12} fontSize="12.5" fontWeight="600" fill="var(--ui-ink)">{b.label}</text>
+                  <text x={0} y={y+26} fontSize="11" fill="var(--ui-muted)">{b.detail}</text>
+                  <rect x={x} y={y+6} width={w} height={18} rx="4" fill={fill} opacity="0.88"/>
+                  <text x={b.diff>=0?zeroX+w+6:zeroX-w-6} y={y+19} textAnchor={b.diff>=0?'start':'end'} fontSize="12.5" fontWeight="700" fill={fill}>{signStr}</text>
+                </g>
+              })}
+            </svg>
+            <small style={{color:'var(--ui-ink-2)'}}>建议简报措辞：「{phrase}」（注：去掉 1 月仅作敏感性检验，并非建议剔除数据。）</small>
+          </div>
+        })()}
         {!lakeComparison.zeroIntersection&&<details>
           <summary>逐月敏感性检验（留一月法 · 检验哪个月份左右全年方向）</summary>
           <small style={{display:'block',margin:'6px 0'}}>请完整保留全部月份；此检验只用来说明结论依赖哪些月份，严禁用来挑选有利结果。</small>

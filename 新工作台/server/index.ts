@@ -287,7 +287,7 @@ async function sendFile(
 }
 
 const sourceAssets: Record<string, string> = {
-  ...Object.fromEntries(['manifest.json','basin-scene.json',...['caohai','haigeng','laoyuhe','dianchi-lake'].flatMap(id=>[id+'-imagery.webp',id+'-elevation.png'])]
+  ...Object.fromEntries(['manifest.json','basin-scene.json','water-reference-2021.json','dianchi-buildings.json','xishan-hd.webp','haigeng-hd.webp','caohai-hd.webp',...['caohai','haigeng','laoyuhe','dianchi-lake'].flatMap(id=>[id+'-imagery.webp',id+'-elevation.png'])]
     .map(file=>['/nearby/v1/'+file,join(workbenchRoot,'public','nearby','v1',file)])),
   ...Object.fromEntries([...trialTemplateFiles,recomputeFile].map(file=>['/trial/'+encodeURIComponent(file),join(frontDist,'trial',file)])),
   "/assets/source/satellite-3d.jpg": join(newData, "source-assets", "satellite-3d.jpg"),

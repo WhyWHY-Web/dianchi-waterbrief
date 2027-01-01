@@ -27,6 +27,7 @@ const mime = {
   '.css': 'text/css',
   '.html': 'text/html',
   '.json': 'application/json',
+  '.bin': 'application/octet-stream',
   '.gz': 'application/gzip',
   '.webp': 'image/webp',
   '.png': 'image/png',
@@ -69,15 +70,15 @@ const noComma = checkClaims(cx, '2025年10月滇池全湖水质优。')
 const withComma = checkClaims(cx, '2025年10月，滇池全湖水质优。')
 assert.equal(noComma[0].verdict, '矛盾')
 assert.ok(noComma[0].gaps[0].includes('全湖轻度污染'))
-assert.equal(withComma[0].verdict, '支持', '纯日期前缀不应报范围不明')
-assert.equal(withComma[1].verdict, '矛盾', '带逗号后月报矛盾不得丢失')
-assert.ok(withComma[1].gaps[0].includes('全湖轻度污染'))
+assert.equal(withComma.length, 1, '纯日期前缀不应独立产出判支持行')
+assert.equal(withComma[0].verdict, '矛盾', '带逗号后月报矛盾不得丢失')
+assert.ok(withComma[0].gaps[0].includes('全湖轻度污染'))
 
 const longComma = checkClaims(cx, '2025年10月，滇池全湖水质优，草海的水华已全面消失，说明治理成效显著。')
-assert.equal(longComma[0].verdict, '支持')
-assert.equal(longComma[1].verdict, '矛盾')
-assert.equal(longComma[2].verdict, '矛盾')
-assert.equal(longComma[3].verdict, '证据不足')
+assert.equal(longComma.length, 3)
+assert.equal(longComma[0].verdict, '矛盾')
+assert.equal(longComma[1].verdict, '范围不明')
+assert.equal(longComma[2].verdict, '证据不足')
 
 // P0-3: Strict safe revised draft gate
 const safeA = buildSafeRevisedDraft(cx, longComma)
@@ -248,6 +249,9 @@ try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })
     const page = await context.newPage()
     page.setDefaultTimeout(15000)
+    await page.addInitScript(() => {
+      if (!globalThis.__JINSHA_TEST_AI_URL__) globalThis.__JINSHA_TEST_AI_URL__ = 'https://ai.hicedu.cn/'
+    })
     const errors = []
     let allowExpected502 = false
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
@@ -264,10 +268,8 @@ try {
 
     await page.goto(origin + '/')
     await page.locator('#hero-title').waitFor()
-    await page.getByLabel('格网编号').waitFor()
-    await page.getByRole('button', { name: '从空白开始' }).click()
-
     const box = page.getByLabel('待审原文')
+    await box.waitFor()
     const manualSentences = [
       '2025年10月滇池全湖水质优。',
       '2025年10月，滇池全湖水质优。',
@@ -281,8 +283,11 @@ try {
 
     for (const sentence of manualSentences) {
       await box.fill(sentence)
-      await page.getByRole('button', { name: '逐句核查' }).click()
+      await page.getByRole('button', { name: '核对这句话' }).click()
       await page.locator('.claim-parts button').first().waitFor()
+      await page.locator('.claim-issue').first().waitFor()
+      await page.locator('.claim-result').first().waitFor()
+      await page.waitForFunction((s) => (document.querySelector('#claim-review-panel .claim-parts')?.innerText || '').includes(s.slice(0, 6)), sentence)
       const panelText = await page.locator('#claim-review-panel').innerText()
       const partSummaries = await page.locator('.claim-parts button').allInnerTexts()
       const resultText = await page.locator('.claim-result').innerText()
@@ -316,7 +321,7 @@ try {
         assert.equal(copyBriefDisabled, true, 'P0-3 示例 B 0.50 必须阻断复制')
       }
       if (sentence === '2021年10月，R01C10的FAI是-0.01766。') {
-        await page.locator('.claim-parts button').nth(1).click()
+        await page.locator('.claim-parts button').first().click()
         const secPanel = await page.locator('#claim-review-panel').innerText()
         assert.ok(secPanel.includes('R01C10') && secPanel.includes('-0.0176606'))
         assert.equal(copyBriefDisabled, false)
@@ -394,7 +399,7 @@ try {
     })
 
     // 1. Unified entry on H03 demo button opens ClaimAiConfirm without sending
-    await page.getByRole('button', { name: /看 AI 补充示例/ }).click()
+    await page.getByRole('button', { name: /AI 解析示例/ }).click()
     await page.waitForFunction((s) => (document.querySelector('#claim-review-panel textarea')?.value || '').includes(s), '阴雨遮挡没拍清')
     await page.getByRole('region', { name: 'AI 结构化解析发送确认' }).waitFor()
     assert.equal(aiRequests.length, 0, '点击示例与打开确认面板前不得发出任何请求')
@@ -419,13 +424,14 @@ try {
 
     // 4. Switch to conflicting 200 on single-cell sentence -> side-by-side conflict card & copy gate
     allowExpected502 = false
-    await page.getByRole('button', { name: '从空白开始' }).click()
-    await box.fill('2021年10月，R01C10的FAI是-0.01766。')
-    await page.getByRole('button', { name: '逐句核查' }).click()
-    await page.locator('.claim-parts button').nth(1).waitFor()
+    await page.goto(origin + '/')
+    const freshBox = page.getByLabel('待审原文')
+    await freshBox.fill('2021年10月，R01C10的FAI是-0.01766。')
+    await page.getByRole('button', { name: '核对这句话' }).click()
+    await page.locator('.claim-parts button').first().waitFor()
     aiMode = '200'
     aiRequests = []
-    await page.getByRole('button', { name: 'AI 结构化解析（实验性）' }).click()
+    await page.getByRole('button', { name: '检查这句的含义（AI）' }).click()
     await page.getByRole('region', { name: 'AI 结构化解析发送确认' }).waitFor()
     assert.equal(aiRequests.length, 0, '未确认执行 AI 结构化解析前不得发网')
     await page.getByRole('button', { name: '确认执行 AI 结构化解析' }).click()
@@ -433,7 +439,7 @@ try {
     assert.deepEqual(aiRequests, ['extract-lake-claims'], '结构化解析 200 只能产生 1 次 POST')
     const panel200 = await page.locator('#claim-review-panel').innerText()
     assert.ok(panel200.includes('glm-4-flash-250414') && panel200.includes('dc_parse200') && /\d+\s*ms/.test(panel200), 'live 成功应展示模型/耗时/trace')
-    await page.locator('.claim-parts button').nth(1).click()
+    await page.locator('.claim-parts button').first().click()
     await page.locator('.claim-conflict-grid').waitFor()
     const conflictText = await page.locator('.claim-conflict-grid').innerText()
     assert.ok(conflictText.includes('规则解析') && conflictText.includes('AI 解析'), '冲突必须并列展示规则与 AI 解析')
@@ -445,7 +451,6 @@ try {
     await page.setViewportSize({ width: 375, height: 812 })
     await page.goto(origin + '/')
     await page.locator('#hero-title').waitFor()
-    await page.getByLabel('格网编号').waitFor()
     const overflow375 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     assert.equal(overflow375, 0, `375 宽存在横向滚动: ${overflow375}`)
 

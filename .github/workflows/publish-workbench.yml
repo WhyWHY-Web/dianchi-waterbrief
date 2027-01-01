@@ -40,7 +40,9 @@ jobs:
           python-version: '3.12'
       - name: Prepare remote-sensing test dependencies
         working-directory: 新工作台
-        run: python -m pip install -r tools/requirements-sentinel.txt
+        run: |
+          python -m pip install -r tools/requirements-sentinel.txt
+          python scripts/build_spatial_assets.py --bins-only
       - name: Test and build
         working-directory: 新工作台
         run: |

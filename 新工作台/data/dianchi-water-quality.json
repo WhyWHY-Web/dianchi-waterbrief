@@ -296,7 +296,13 @@
         "外海": "中度污染",
         "全湖": "中度污染"
       },
-      "trophic": "中度富营养"
+      "trophic": "中度富营养",
+      "pages": {
+        "code": "G-202407",
+        "print": "正文第 28 页",
+        "pdf": "PDF 第 30 页",
+        "section": "§3.1"
+      }
     },
     {
       "month": "2024-10",
@@ -332,7 +338,8 @@
         "print": "正文第 27 页",
         "pdf": "PDF 第 29 页",
         "section": "§3.1–3.2"
-      }
+      },
+      "notes": "草海水质良好与轻度富营养同时成立；草海总氮单评为劣Ⅴ类。"
     },
     {
       "month": "2025-04",
@@ -376,12 +383,13 @@
         "print": "正文第 27 页",
         "pdf": "PDF 第 29 页",
         "section": "§3.1–3.2"
-      }
+      },
+      "notes": "全湖与外海为轻度富营养，草海为中度富营养；环湖河流仅定性描述，无大观河入湖口总磷数值。"
     },
     {
       "month": "2026-08",
       "publishedAt": "2026-09-25",
-      "sourceUrl": "https://www.mee.gov.cn/hjzl/shj/dbsszyb/",
+      "sourceUrl": "https://www.mee.gov.cn/hjzl/shj/dbsszyb/202609/t20260930_1175578.shtml",
       "conditions": {
         "草海": "轻度污染",
         "外海": "轻度污染",
@@ -398,12 +406,13 @@
         "print": "正文第 14–15 页（跨页）",
         "pdf": "PDF 第 16–17 页",
         "section": "§3.1–3.2"
-      }
+      },
+      "notes": "全湖、草海、外海水质均为轻度污染；营养状态全湖/外海为中度富营养，草海为轻度富营养。"
     },
     {
       "month": "2026-10",
       "publishedAt": "2026-11-25",
-      "sourceUrl": "https://www.mee.gov.cn/hjzl/shj/dbsszyb/",
+      "sourceUrl": "https://www.mee.gov.cn/hjzl/shj/dbsszyb/202611/W020261127498381068564.pdf#page=16",
       "conditions": {
         "草海": "轻度污染",
         "外海": "中度污染",
@@ -423,7 +432,8 @@
         "print": "正文第 14–15 页（跨页）",
         "pdf": "PDF 第 16–17 页",
         "section": "§3.1–3.2"
-      }
+      },
+      "notes": "全湖与外海为中度污染，草海为轻度污染；§3.1 未单列总氮，记「本段未列」，严禁填零。"
     }
   ],
   "diversions": [

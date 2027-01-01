@@ -41,12 +41,13 @@ function useMeeting(batch?:Context){
       if(saved)(await import('./meeting-state.ts')).validateState(batch,saved.state,true)
       if(!active)return
       queue.current=Promise.resolve(saved?.token)
-      set(saved?.state??startMeeting(batch,isPublic))
+      const demoWanted=typeof location!=='undefined'&&new URLSearchParams(location.search).get('demo')==='1'
+      set(saved?.state??startMeeting(batch,demoWanted))
     }).catch(()=>{
       if(!active)return
       stopped.current=true
       warn('未能验证浏览器原有记录，已暂停写入。当前操作仅在本页有效，请下载副本。')
-      set(startMeeting(batch,isPublic))
+      set(startMeeting(batch,false))
     })
     return ()=>{active=false}
   },[key])
@@ -101,7 +102,7 @@ export function useLake(area='dianchi'){
   return {catalog:catalog.value,info:valid?info:undefined,rows:valid?rows:undefined,
     error:!!(catalog.error||batch.error||catalog.value&&!meta||batch.value&&!valid),retry:()=>reload(n=>n+1)}
 }
-export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,aiDemoTick,assistantDraft,focusTarget,onOpenDelivery,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;assistantDraft?:{id:number;text:string}|null;focusTarget?:{cell:string;frame:number;tick:number}|null;onOpenDelivery?:()=>void;onUnsaved:(s:string)=>void;review:()=>void}){
+export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,aiDemoTick,assistantDraft,focusTarget,onOpenDelivery,onOpen3DCell,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;assistantDraft?:{id:number;text:string}|null;focusTarget?:{cell:string;frame:number;tick:number}|null;onOpenDelivery?:()=>void;onOpen3DCell?:(cell:string,frame:number)=>void;onUnsaved:(s:string)=>void;review:()=>void}){
   const {info,rows,catalog}=lake
   const [cell,select]=useState('')
   const [date,seek]=useState<number>()
@@ -122,7 +123,7 @@ export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,aiDemoTick,as
         document.querySelector('.dc-grid')?.scrollIntoView({block:'start'})
       })
     }}
-  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} assistantDraft={assistantDraft} onOpenDelivery={onOpenDelivery} onOpenData={review}/>
+  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} assistantDraft={assistantDraft} onOpenDelivery={onOpenDelivery} onOpen3DCell={onOpen3DCell} onOpenData={review}/>
 }
 
 type GeoLayer={features:{geometry:{type:string;coordinates:unknown};properties?:Record<string,unknown>}[]}
@@ -136,7 +137,7 @@ function faiFill(t:number){
 function ringPath(ring:[number,number][],x:(v:number)=>number,y:(v:number)=>number){
   return ring.map((pt,i)=>(i?'L':'M')+x(pt[0]).toFixed(1)+','+y(pt[1]).toFixed(1)).join('')+'Z'
 }
-export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiDemoTick,assistantDraft,onOpenDelivery,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;assistantDraft?:{id:number;text:string}|null;onOpenDelivery?:()=>void}){
+export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiDemoTick,assistantDraft,onOpenDelivery,onOpen3DCell,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;assistantDraft?:{id:number;text:string}|null;onOpenDelivery?:()=>void;onOpen3DCell?:(cell:string,frame:number)=>void}){
   const {state,update,notice,saving}=useMeeting(cx)
   const [checking,check]=useState(false),[pending,flag]=useState(''),[task,mark]=useState<string>()
   const [busy,wait]=useState(false),[message,note]=useState('')
@@ -213,9 +214,6 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
   },[inspectTick])
   useEffect(()=>{
     if(!pasteTick||delivery||!cx||!state)return
-    if(!state.claims.rows.some(r=>!!r.decidedAt)&&(state.claims.rows.length||state.claims.draft)){
-      void update({...state,claims:{...state.claims,version:state.claims.version+1,draft:'',checkedAt:'',rows:[],attempts:[],meta:{...state.claims.meta,notice:''}}})
-    }
     requestAnimationFrame(()=>{
       document.getElementById('claim-review-panel')?.scrollIntoView({behavior:'smooth',block:'start'})
       const box=document.querySelector<HTMLTextAreaElement>('#claim-review-panel textarea[aria-label="待审原文"]')
@@ -238,7 +236,7 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
     const timer=window.setInterval(()=>cx.change({frame:(currentFrame+1)%frameCount}),420)
     return ()=>window.clearInterval(timer)
   },[playing,delivery,frameCount,currentFrame,cx])
-  if(!cx||!state)return <p>正在恢复会审记录…</p>
+  if(!cx||!state)return <section className="dc-paper" style={{minHeight:'680px'}}><p role="status">正在恢复会审记录…</p></section>
   const {info,frame,visible}=cx
   const current=cx.selected as LakeCell
   const valid=visible.filter(c=>c.level[frame]!=null)
@@ -283,12 +281,23 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
   const demoActive=isDemoClaims(state.claims)||state.claims.draft===PUBLIC_DEMO_DRAFT
   return <div className="meeting">
     {warning&&<p role="status">{warning}</p>}
-    <Suspense fallback={<p>正在加载会审工具…</p>}>
+    <Suspense fallback={<div className="dc-paper" style={{minHeight:'680px'}}><p role="status">正在加载会审工具…</p></div>}>
     {delivery?<><Delivery cx={cx} state={state} update={update} pending={warning} resume={()=>onOpenData?.()} locked={locked}/>
       {state.ledger.tasks.length>0&&<ReviewLedger cx={cx} state={state.ledger} onPending={mark} disabled={!!state.issued} onChange={ledger=>update({...state,ledger})}/>}</>:
       <>
         <div className="dc-split">
-        <section className="dc-paper dc-grid">
+        <div><fieldset disabled={!!state.issued}><ClaimReview cx={cx} state={state.claims} issued={!!state.issued} onChecking={check} onPending={flag}
+          revisionLocked={locked} isPublicMode={isPublicMode} isDemo={demoActive}
+          aiConfirmTrigger={aiConfirmTrigger} onInspectAiDemo={activateAiDemo} onOpen3DCell={onOpen3DCell}
+          onResetDemo={()=>update({...state,claims:demoClaimState(cx)})}
+          onStartBlank={()=>update({...state,claims:{...state.claims,version:state.claims.version+1,draft:'',checkedAt:'',rows:[],attempts:[],meta:{...state.claims.meta,notice:''}}})}
+          onOpenDelivery={onOpenDelivery}
+          onChange={claims=>update({...state,claims})} onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}
+          onExportPdf={locked?undefined:pdf} pdfPending={busy}/></fieldset>
+          <p role="status">{message}</p></div>
+        <details className="dc-grid-details" open={typeof window==='undefined'||window.innerWidth>=960}>
+          <summary>草海与外海北岸 · 250 m 格网实测对照（{visible.length} 格 × {info.frames.length} 月）</summary>
+        <section className="dc-paper dc-grid" style={{border:0,padding:0,background:'transparent',boxShadow:'none'}}>
           <div className="dc-row"><h2>草海与外海北岸</h2><select aria-label="观测月份" value={frame} onChange={e=>{setPlaying(false);cx.change({frame:+e.target.value})}}>{info.frames.map((p,i)=><option key={p.start} value={i}>{p.start.slice(0,7)}</option>)}</select></div>
           <div className="dc-caliber-strip" aria-label="本批数据口径">
             <strong>{visible.length} 格</strong>
@@ -337,23 +346,22 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
             <select aria-label="格网编号" value={current.id} onChange={e=>cx.choose(e.target.value)}>{visible.map(c=><option key={c.id}>{c.id}</option>)}</select>
             <div><strong>FAI {current.level[frame]?.toFixed(5)??'缺测'}</strong><small style={{margin:0}}> · 有效面积 {current.coverage?.[frame]!=null?(current.coverage[frame]*100).toFixed(1)+'%':'缺测'} · {statusLabel(current.status)}</small></div>
           </div>
-          <div className="dc-strip-wrap">
-            <button type="button" aria-label={playing?'暂停月度播放':'播放月度演变'} onClick={()=>setPlaying(p=>!p)}>{playing?<Pause size={13}/>:<Play size={13}/>}{playing?'暂停':'回放'}</button>
-            <button type="button" aria-label="上一期" onClick={()=>{setPlaying(false);cx.change({frame:Math.max(0,frame-1)})}}><ChevronLeft size={14}/></button>
-            <div className="dc-strip">{info.frames.map((p,i)=><button key={p.start} title={p.start+' '+(current.level[i]?.toFixed(5)??'缺测')} aria-label={p.start} aria-pressed={i===frame} data-gap={current.level[i]==null} onClick={()=>{setPlaying(false);cx.change({frame:i})}}/>)}</div>
-            <button type="button" aria-label="下一期" onClick={()=>{setPlaying(false);cx.change({frame:Math.min(info.frames.length-1,frame+1)})}}><ChevronRight size={14}/></button>
+          <div className="dc-timeline-compact">
+            <div className="dc-timeline-controls">
+              <button type="button" aria-label={playing?'暂停月度播放':'播放月度演变'} onClick={()=>setPlaying(p=>!p)}>{playing?<Pause size={13}/>:<Play size={13}/>}{playing?'暂停':'回放'}</button>
+              <button type="button" aria-label="上一期" onClick={()=>{setPlaying(false);cx.change({frame:Math.max(0,frame-1)})}}><ChevronLeft size={14}/></button>
+              <input type="range" min={0} max={info.frames.length-1} value={frame} aria-label="观测月份滑块" onChange={e=>{setPlaying(false);cx.change({frame:+e.target.value})}}/>
+              <button type="button" aria-label="下一期" onClick={()=>{setPlaying(false);cx.change({frame:Math.min(info.frames.length-1,frame+1)})}}><ChevronRight size={14}/></button>
+              <strong>{info.frames[frame]?.start.slice(0,7)}</strong>
+            </div>
+            <details className="dc-timeline-full">
+              <summary>展开 132 个月完整序列条（按需查看单格缺测分布）</summary>
+              <div className="dc-strip" style={{marginTop:6}}>{info.frames.map((p,i)=><button key={p.start} title={p.start+' '+(current.level[i]?.toFixed(5)??'缺测')} aria-label={p.start} aria-pressed={i===frame} data-gap={current.level[i]==null} onClick={()=>{setPlaying(false);cx.change({frame:i})}}/>)}</div>
+            </details>
           </div>
           <p>{info.event.start} 至 {info.event.end} · {(info as LakeInfo).sample?'联调样例，未校准水华阈值。':'研究性观测。'}FAI 不能判定水质类别。</p>
         </section>
-        <div><fieldset disabled={!!state.issued}><ClaimReview cx={cx} state={state.claims} issued={!!state.issued} onChecking={check} onPending={flag}
-          revisionLocked={locked} isPublicMode={isPublicMode} isDemo={demoActive}
-          aiConfirmTrigger={aiConfirmTrigger} onInspectAiDemo={activateAiDemo}
-          onResetDemo={()=>update({...state,claims:demoClaimState(cx)})}
-          onStartBlank={()=>update({...state,claims:{...state.claims,version:state.claims.version+1,draft:'',checkedAt:'',rows:[],attempts:[],meta:{...state.claims.meta,notice:''}}})}
-          onOpenDelivery={onOpenDelivery}
-          onChange={claims=>update({...state,claims})} onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}
-          onExportPdf={locked?undefined:pdf} pdfPending={busy}/></fieldset>
-          <p role="status">{message}</p></div>
+        </details>
       </div></>}
     </Suspense>
   </div>

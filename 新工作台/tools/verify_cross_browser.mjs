@@ -24,6 +24,7 @@ const mime = {
   '.css': 'text/css',
   '.html': 'text/html',
   '.json': 'application/json',
+  '.bin': 'application/octet-stream',
   '.gz': 'application/gzip',
   '.webp': 'image/webp',
   '.png': 'image/png',
@@ -79,11 +80,11 @@ try {
 
         await page.goto(origin + '/')
         await page.locator('#hero-title').waitFor()
-        await page.getByLabel('格网编号').waitFor()
+        await page.getByLabel('待审原文').waitFor()
         const bodyText = await page.locator('body').innerText()
         const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
         assert.equal(scrollWidth, width, `${engine} ${width}x${height} 横向溢出: ${scrollWidth} > ${width}`)
-        assert.ok(bodyText.includes('超出证据的说法'), `${engine} ${width}x${height} 缺少白话核查主标题说明`)
+        assert.ok(bodyText.includes('这句话，能写进简报吗？'), `${engine} ${width}x${height} 缺少主标题说明`)
         assert.ok(bodyText.includes(APP_VERSION), `${engine} ${width}x${height} 页脚缺少 ${APP_VERSION}`)
 
         const record = { scrollWidth, pageErrors: errors.length }
@@ -96,8 +97,8 @@ try {
           assert.equal(await page.getByRole('alert').count(), 0, `${engine} 三维历年页触发 alert`)
           record.yearsOk = true
 
-          // 2. Delivery exports (while default 4/4 public demo state is active)
-          await page.goto(origin + '/?scene=methods')
+          // 2. Delivery exports (while demo=1 public demo state is active)
+          await page.goto(origin + '/?scene=methods&demo=1')
           await page.getByText('下载待签发交接包', { exact: true }).waitFor()
           page.once('dialog', (d) => d.accept())
           await page.getByRole('button', { name: '确认签发' }).click()

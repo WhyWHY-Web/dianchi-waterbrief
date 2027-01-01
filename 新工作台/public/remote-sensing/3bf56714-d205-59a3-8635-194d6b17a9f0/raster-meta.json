@@ -1,0 +1,113 @@
+{
+  "artifactId": "3bf56714-d205-59a3-8635-194d6b17a9f0",
+  "areaName": "捞鱼河口",
+  "siteId": "laoyuhe",
+  "itemId": "S2C_T48RTN_20251231T034151_L2A",
+  "observedAt": "2025-12-31T03:51:31.695000Z",
+  "crs": "EPSG:32648",
+  "nodata": -9999,
+  "width": 104,
+  "height": 104,
+  "gridTransform": [
+    20.0,
+    0.0,
+    273567.16980406735,
+    0.0,
+    -20.0,
+    2747772.69664879
+  ],
+  "aoiMask": {
+    "file": "aoi-mask.bin",
+    "aoiPixels": 10338,
+    "bytes": 10816
+  },
+  "tci": {
+    "file": "tci-20251231.png",
+    "width": 544,
+    "height": 384,
+    "gsd": 10,
+    "crs": "EPSG:32648",
+    "transform": [
+      10.0,
+      0.0,
+      271880.0,
+      0.0,
+      -10.0,
+      2748660.0
+    ],
+    "sha256_planar_uint8": "02f484ba3a5224793283babed7f7e29f816022b30973e59487ac2f60212cbb08"
+  },
+  "eoxReference": {
+    "file": "laoyuhe-imagery.webp",
+    "width": 768,
+    "height": 768,
+    "year": 2024,
+    "gridToEOX": [
+      2.3040390400937043,
+      0.037660214403949954,
+      -0.03786930699548206,
+      2.3168311891855566,
+      179.7137364568529,
+      237.13166059903926
+    ],
+    "maxErrIn20mPx": 0.003936852138067756,
+    "attribution": "EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)",
+    "license": "CC BY-NC-SA 4.0"
+  },
+  "layers": {
+    "FAI": {
+      "index": "FAI",
+      "binFile": "fai-f32.bin",
+      "tif": "fai.tif",
+      "preview": "fai-preview.png",
+      "statistics": {
+        "mean": 0.062064237892627716,
+        "minimum": -0.02708282321691513,
+        "maximum": 0.4598819613456726,
+        "validPixels": 5941,
+        "aoiPixels": 10338,
+        "coverage": 0.5746759527955118,
+        "validAreaKm2": 2.3764,
+        "aoiAreaKm2": 4.1352,
+        "cloudShadowPixels": 0,
+        "snowPixels": 0
+      }
+    },
+    "NDVI": {
+      "index": "NDVI",
+      "binFile": "ndvi-f32.bin",
+      "tif": "ndvi.tif",
+      "preview": "ndvi-preview.png",
+      "statistics": {
+        "mean": 0.10127882659435272,
+        "minimum": -0.5127978920936584,
+        "maximum": 0.8759875297546387,
+        "validPixels": 5941,
+        "aoiPixels": 10338,
+        "coverage": 0.5746759527955118,
+        "validAreaKm2": 2.3764,
+        "aoiAreaKm2": 4.1352,
+        "cloudShadowPixels": 0,
+        "snowPixels": 0
+      }
+    },
+    "MNDWI": {
+      "index": "MNDWI",
+      "binFile": "mndwi-f32.bin",
+      "tif": "mndwi.tif",
+      "preview": "mndwi-preview.png",
+      "statistics": {
+        "mean": 0.2357078492641449,
+        "minimum": -0.7786679863929749,
+        "maximum": 0.9042553305625916,
+        "validPixels": 5941,
+        "aoiPixels": 10338,
+        "coverage": 0.5746759527955118,
+        "validAreaKm2": 2.3764,
+        "aoiAreaKm2": 4.1352,
+        "cloudShadowPixels": 0,
+        "snowPixels": 0
+      }
+    }
+  }
+}

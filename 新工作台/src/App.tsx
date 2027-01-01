@@ -16,10 +16,10 @@ const Compliance=lazy(()=>import('./ComplianceCenter'))
 const Years=lazy(()=>import('./YearExplorer').then(m=>({default:m.LakeYears})))
 const Monitoring=lazy(()=>import('./MonitoringOverview').then(m=>({default:m.MonitoringOverview})))
 const tabs=[
-  ['简报核查','核查',BookOpenCheck,'?pane=meeting',true],
-  ['三维演变','三维',ChartSpline,'?pane=years',false],
-  ['遥感与实测','实测',Satellite,'?scene=overview',false],
-  ['交接与审计','审计',Files,'?scene=methods&dataTab=compliance',false],
+  ['核查原句','核查',BookOpenCheck,'?pane=meeting',true],
+  ['三维定位','三维',ChartSpline,'?pane=years',false],
+  ['影像对照','影像',Satellite,'?scene=overview',false],
+  ['历史与交接','交接',Files,'?scene=methods&dataTab=compliance',false],
 ] as const
 function route(){
   const q=new URLSearchParams(location.search)
@@ -47,7 +47,7 @@ export default function App(){
   const [aiDemoTick,setAiDemoTick]=useState(()=>new URLSearchParams(location.search).get('demo')==='ai'?1:0)
   const [focusTarget,setFocusTarget]=useState<{cell:string;frame:number;tick:number}|null>(null)
   const [theme,setTheme]=useState<'dark'|'light'>(()=>{
-    try{return typeof localStorage!=='undefined'&&localStorage.getItem('dianchi-theme')==='light'?'light':'dark'}catch{return 'dark'}
+    try{return typeof localStorage!=='undefined'&&localStorage.getItem('dianchi-theme')==='dark'?'dark':'light'}catch{return 'light'}
   })
   useEffect(()=>{
     if(typeof document==='undefined')return
@@ -75,6 +75,10 @@ export default function App(){
   function inspectAiDemo(){
     setPage(0)
     setAiDemoTick(t=>t+1)
+  }
+  function inspectCellIn3D(cellId:string,frameIndex:number){
+    setFocusTarget({cell:cellId,frame:frameIndex,tick:Date.now()})
+    go(1)
   }
   function go(next:number,pop=false){
     if(next!==page&&pending&&!window.confirm(pending+'。仍要离开吗？')){
@@ -163,8 +167,8 @@ export default function App(){
           {(page===2||page===3)&&<div className="dc-row dc-heading"><h2>{tabs[page][0]}</h2>
           <details><summary>口径与边界</summary><p>2015–2025 年为研究窗口。按实载日期展示，缺测不插值。表层水华与断面水质分开核查，预报风温只作观测参考。助手建议须经人工复核。</p></details></div>}
           <Suspense fallback={<p role="status" style={{padding:'24px',minHeight:'680px'}}>正在准备资料…</p>}>
-            {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} assistantDraft={assistantDraft} focusTarget={focusTarget} onOpenDelivery={()=>go(3)} onUnsaved={guard} review={()=>go(0)}/>}
-            {page===1&&<Years theme={theme} years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}} onOpenFieldData={()=>go(2)}/>}
+            {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} assistantDraft={assistantDraft} focusTarget={focusTarget} onOpenDelivery={()=>go(3)} onOpen3DCell={inspectCellIn3D} onUnsaved={guard} review={()=>go(0)}/>}
+            {page===1&&<Years theme={theme} years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} focusTarget={focusTarget} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}} onOpenFieldData={()=>go(2)}/>}
             {page===2&&<Monitoring/>}
             {page===3&&<Compliance cx={complianceCx} showEvaluation={showEvaluation} onModels={()=>{evaluate(false);content.current?.scrollTo(0,0)}}/>}
           </Suspense>

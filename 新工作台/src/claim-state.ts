@@ -15,6 +15,6 @@ export function initialClaims(cx:Context):ClaimState{
     runId:info.runId,selection,eventId:info.spec.eventId,sourceVersion:info.spec.version,
     cells:visible.map(c=>c.id).sort(),promptVersion:claimPromptVersion,
     version:1,reviewer:'',rows:[],meta:rulesOnly,checkedAt:'',
-    draft:isDianchiRun(info)?lakeDraft:info.runId==='14bd85748b407ac0b91c13b462f01f43'?demoDraft:'',
+    draft:isDianchiRun(info)?'':info.runId==='14bd85748b407ac0b91c13b462f01f43'?demoDraft:'',
   }
 }

@@ -73,6 +73,27 @@ export function ClaimAiExtras({extras}:{extras:LakeAiOverlay[]}){
   </div>
 }
 
+export function ClaimAiIncrementCard({
+  ruleVerdict,
+  ruleGap,
+  aiOverlay,
+}:{
+  ruleVerdict:Verdict
+  ruleGap?:string
+  aiOverlay:LakeAiOverlay
+}){
+  const agree=aiOverlay.parseSource!=='解析不一致'&&aiOverlay.aiVerdict===ruleVerdict
+  const sourceBadge=aiOverlay.parseSource==='解析不一致'?'规则与 AI 分歧（人工裁决）':agree?'与本地规则一致 · 无额外越界':`AI 语义补充 · ${aiOverlay.parseSource}`
+  return <div className="claim-ai-box" role="region" aria-label="规则与 AI 语义对照增量">
+    <div className="claim-ai-head">
+      <strong>规则 vs AI 语义对照</strong>
+      <span className="claim-ai-badge">{sourceBadge}</span>
+    </div>
+    <p style={{margin:'4px 0'}}><small>本地规则已检出：</small><b>{ruleVerdict}</b> · {ruleGap||'未触发规则矛盾'}</p>
+    <p style={{margin:'4px 0'}}><small>AI 语义补充（关联片段「{aiOverlay.quote}」）：</small>{agree?'未发现规则之外的新增越界；保留本地规则结论。':`${aiOverlay.aiVerdict} — ${aiOverlay.aiReason}`}</p>
+  </div>
+}
+
 export function ClaimAiFields({aiOverlay}:{aiOverlay:LakeAiOverlay}){
   return <details className="claim-structured-details">
     <summary>解析字段（来源：{aiOverlay.parseSource}）</summary>

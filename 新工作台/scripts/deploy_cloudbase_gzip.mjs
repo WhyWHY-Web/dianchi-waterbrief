@@ -81,6 +81,7 @@ const CONTENT_TYPES = {
   '.gz': 'application/gzip',
   '.webp': 'image/webp',
   '.png': 'image/png',
+  '.bin': 'application/octet-stream',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.tif': 'image/tiff',

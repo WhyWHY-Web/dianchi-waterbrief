@@ -164,6 +164,30 @@
           "item.json": {
             "sha256": "79215f6d0dd4bcddab6004511efff93187a52e847dcc0433661fcfc81778e47c",
             "bytes": 16372
+          },
+          "tci-20251231.png": {
+            "sha256": "2522aa2c78ca6a38d437a3a46472a8da24951db0e0980ed643e34c3eacbc25e3",
+            "bytes": 436555
+          },
+          "aoi-mask.bin": {
+            "sha256": "72d42ae02dd19ba6f2debcc23b84c642cb842ceca28a0e5b4815290cc77ee834",
+            "bytes": 10816
+          },
+          "fai-f32.bin": {
+            "sha256": "790dc6beeaebf254cbe4073690d1fbdcb1a352b0f46cf725b59edbbc9e071218",
+            "bytes": 43264
+          },
+          "ndvi-f32.bin": {
+            "sha256": "e9eaead7df6fce01db22bad822d54f232b633ba8001ce215fbd7edbe1d3b292e",
+            "bytes": 43264
+          },
+          "mndwi-f32.bin": {
+            "sha256": "9da5a87110e9569a03cb53cab7a297169d2e05c84016f4be5b316aaeefc0c9a5",
+            "bytes": 43264
+          },
+          "raster-meta.json": {
+            "sha256": "5cceddb183cc3e0a8d08fa132d6cf14f98b541d0cdc93a2ecb28811f814268ff",
+            "bytes": 2820
           }
         },
         "notes": [
@@ -375,6 +399,30 @@
           "item.json": {
             "sha256": "79215f6d0dd4bcddab6004511efff93187a52e847dcc0433661fcfc81778e47c",
             "bytes": 16372
+          },
+          "tci-20251231.png": {
+            "sha256": "ee9a658ba13311c5649d59f0f732c3e9cc01050693edf6f4fd83f9031ce1e208",
+            "bytes": 353734
+          },
+          "aoi-mask.bin": {
+            "sha256": "bec09ca997e73d9b5d1449bb42bb06590d92b6e60e86ee60a42cc3a4a299340f",
+            "bytes": 10816
+          },
+          "fai-f32.bin": {
+            "sha256": "e2ed452b3b048951c748a376c4eadf7860f1c9a2a3bed68863087d1874a3d95b",
+            "bytes": 43264
+          },
+          "ndvi-f32.bin": {
+            "sha256": "93031e66dc83a50fc3043ad5d8ddc844947731fcaa98b863fe22fb488c8ad8a8",
+            "bytes": 43264
+          },
+          "mndwi-f32.bin": {
+            "sha256": "c9e35972b36f9bc5cf022dfed71c2969beaf54a0fc8713204ab078214f5cd909",
+            "bytes": 43264
+          },
+          "raster-meta.json": {
+            "sha256": "642a0afa21f7dea6b751b2975c6fcfbb0c59784efc141932796ad536f44fe69f",
+            "bytes": 2836
           }
         },
         "notes": [
@@ -586,6 +634,30 @@
           "item.json": {
             "sha256": "79215f6d0dd4bcddab6004511efff93187a52e847dcc0433661fcfc81778e47c",
             "bytes": 16372
+          },
+          "tci-20251231.png": {
+            "sha256": "0df9907f7d54eb26eaa97380faa1df06fa531500ddb243a813aef37ab4c9bedb",
+            "bytes": 396553
+          },
+          "aoi-mask.bin": {
+            "sha256": "fe95391bbd5af29f013f281d6ec63e8979681b3041fd8be15d578426be950ac1",
+            "bytes": 10816
+          },
+          "fai-f32.bin": {
+            "sha256": "dc11a31af8ee60577a9b135c10e5fb5e7f83afe249aad5b6b934fe4748f4fb8c",
+            "bytes": 43264
+          },
+          "ndvi-f32.bin": {
+            "sha256": "387187f2d1e7ad3c6ebbd5612ad5f888d4385c9dcadcd8a17b23d6f3219db33a",
+            "bytes": 43264
+          },
+          "mndwi-f32.bin": {
+            "sha256": "2d37eb86d1794f804da6d6c4939774de933eeae9f03feb057091a184fc713e6c",
+            "bytes": 43264
+          },
+          "raster-meta.json": {
+            "sha256": "6afd044e7a71397d1b30ece9930745be6704b212f2f3bf34e19f938cf665d08a",
+            "bytes": 2834
           }
         },
         "notes": [

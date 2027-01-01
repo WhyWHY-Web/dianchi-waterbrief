@@ -39,37 +39,37 @@
 }
 
 :root[data-ui="v2"][data-theme="light"] {
-  --ui-ground: #f3f7f6;
-  --ui-paper: #ffffff;
-  --ui-soft: #eaf1ef;
-  --ui-deep: #e2ecea;
-  --ui-glass: rgba(12, 22, 28, 0.92);
+  --ui-ground: #F4F6F2;
+  --ui-paper: #FFFFFF;
+  --ui-soft: #EBF0EC;
+  --ui-deep: #E3EBE6;
+  --ui-glass: rgba(21, 46, 49, 0.92);
 
-  --ui-ink: #0f2027;
-  --ui-ink-2: #243b42;
-  --ui-muted: #455f64;
+  --ui-ink: #152E31;
+  --ui-ink-2: #264346;
+  --ui-muted: #506769;
 
-  --ui-line: rgba(15, 32, 39, 0.14);
-  --ui-edge: rgba(15, 32, 39, 0.24);
-  --ui-edge-strong: rgba(15, 32, 39, 0.36);
+  --ui-line: rgba(21, 46, 49, 0.14);
+  --ui-edge: rgba(21, 46, 49, 0.24);
+  --ui-edge-strong: rgba(21, 46, 49, 0.36);
 
-  --ui-accent: #0f6b62;
-  --ui-action: #0f766e;
-  --ui-action-hover: #0d5c56;
-  --ui-on-accent: #ffffff;
-  --ui-focus: #0f766e;
-  --ui-active: rgba(15, 118, 110, 0.12);
-  --ui-accent-edge: rgba(15, 118, 110, 0.44);
-  --ui-hover: rgba(15, 32, 39, 0.06);
+  --ui-accent: #006C5B;
+  --ui-action: #006C5B;
+  --ui-action-hover: #005749;
+  --ui-on-accent: #FFFFFF;
+  --ui-focus: #006C5B;
+  --ui-active: rgba(0, 108, 91, 0.10);
+  --ui-accent-edge: rgba(0, 108, 91, 0.44);
+  --ui-hover: rgba(21, 46, 49, 0.06);
 
-  --ui-blue: #0369a1;
-  --ui-alert: #9a3412;
-  --ui-negative: #b91c1c;
-  --ui-negative-text: #991b1b;
-  --ui-negative-bg: rgba(185, 28, 28, 0.1);
-  --ui-warning: rgba(180, 83, 9, 0.1);
-  --ui-warning-line: rgba(180, 83, 9, 0.38);
-  --ui-shadow: 0 8px 24px rgba(15, 32, 39, 0.1);
+  --ui-blue: #0369A1;
+  --ui-alert: #9A4212;
+  --ui-negative: #AC401C;
+  --ui-negative-text: #8B2B0E;
+  --ui-negative-bg: rgba(172, 64, 28, 0.10);
+  --ui-warning: rgba(154, 66, 18, 0.10);
+  --ui-warning-line: rgba(154, 66, 18, 0.38);
+  --ui-shadow: 0 8px 24px rgba(21, 46, 49, 0.10);
 }
 
 :root[data-ui="v2"][data-theme="light"] body:has(.dc-app) {
@@ -87,6 +87,8 @@
   --ui-accent: #38d9b8;
   --ui-deep: #0d171d;
   --ui-paper: #111c23;
+  --ui-alert: #fbbf24;
+  --ui-warning: rgba(245, 176, 65, 0.18);
   --ui-line: rgba(196, 222, 218, 0.18);
   --ui-edge: rgba(196, 222, 218, 0.28);
   --ui-active: rgba(56, 217, 184, 0.18);
@@ -99,6 +101,38 @@
   color: #eef5f4;
   background: rgba(12, 22, 28, 0.9);
   border-color: rgba(196, 222, 218, 0.3);
+}
+
+:root[data-ui="v2"][data-theme="light"] .dc-obs-stage select {
+  color: #eef5f4;
+  background: #0d171d;
+  border-color: rgba(196, 222, 218, 0.3);
+}
+:root[data-ui="v2"][data-theme="light"] .dc-obs-stage select option {
+  color: #eef5f4;
+  background: #0d171d;
+}
+:root[data-ui="v2"][data-theme="light"] .dc-obs-2d-fallback {
+  background: #F4F6F2;
+  color: #152E31;
+  --ui-ink: #152E31;
+  --ui-ink-2: #264346;
+  --ui-muted: #506769;
+  --ui-alert: #9A4212;
+  --ui-warning: rgba(154, 66, 18, 0.12);
+  --ui-line: rgba(21, 46, 49, 0.14);
+  --ui-edge: rgba(21, 46, 49, 0.24);
+}
+:root[data-ui="v2"][data-theme="light"] .dc-obs-2d-fallback .dc-obs-status-banner strong {
+  color: #8B2B0E;
+}
+:root[data-ui="v2"][data-theme="light"] .dc-obs-2d-fallback .dc-obs-2d-svg {
+  background: #111c23;
+}
+:root[data-ui="v2"][data-theme="light"] .dc-obs-2d-fallback button {
+  color: #152E31;
+  background: #FFFFFF;
+  border-color: rgba(21, 46, 49, 0.24);
 }
 
 :root[data-ui="v2"][data-theme="light"] .dc-obs-fallback,
@@ -437,180 +471,7 @@
   color: var(--ui-accent);
 }
 
-/* Tab 2 EO Browser georeferenced remote-sensing lab */
-.dc-rs-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.95fr);
-  gap: 16px;
-  margin-top: 14px;
-  align-items: start;
-}
-
-.dc-rs-stage {
-  display: grid;
-  gap: 10px;
-}
-
-.dc-rs-viewport {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  max-height: 440px;
-  border-radius: var(--ui-radius-md);
-  overflow: hidden;
-  border: 1px solid var(--ui-edge);
-  background: #081217;
-}
-
-.dc-rs-basemap {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  filter: contrast(1.06) brightness(0.92);
-}
-
-.dc-rs-aoi-box {
-  position: absolute;
-  border: 1.5px dashed rgba(251, 191, 36, 0.92);
-  box-shadow: 0 0 0 1px rgba(8, 16, 21, 0.72);
-  overflow: hidden;
-}
-
-.dc-rs-overlay {
-  width: 100%;
-  height: 100%;
-  object-fit: fill;
-  display: block;
-  image-rendering: pixelated;
-}
-
-.dc-rs-hud {
-  position: absolute;
-  inset: 10px;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-.dc-rs-hud-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-
-.dc-rs-chip {
-  padding: 3px 9px;
-  border-radius: 6px;
-  background: rgba(10, 18, 23, 0.88);
-  border: 1px solid var(--ui-edge);
-  font-size: 12.5px;
-  color: var(--ui-ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.dc-rs-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-deep);
-  border: 1px solid var(--ui-line);
-}
-
-.dc-rs-controls label {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13.5px;
-  color: var(--ui-ink-2);
-}
-
-.dc-rs-presets {
-  display: inline-flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.dc-rs-presets button {
-  min-height: 34px;
-  padding: 4px 10px;
-  font-size: 12.5px;
-}
-
-.dc-rs-side {
-  display: grid;
-  gap: 12px;
-}
-
-.dc-rs-refcard {
-  padding: 12px;
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-deep);
-  border: 1px solid var(--ui-line);
-  display: grid;
-  gap: 8px;
-}
-
-.dc-rs-refbox {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  border-radius: var(--ui-radius-sm);
-  overflow: hidden;
-  border: 1px solid var(--ui-line);
-  background: #081217;
-}
-
-.dc-rs-refbox img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.dc-rs-ref-aoi {
-  position: absolute;
-  border: 2px solid #fbbf24;
-  background: rgba(251, 191, 36, 0.12);
-}
-
-.dc-rs-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.dc-rs-stat {
-  padding: 10px 12px;
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-deep);
-  border: 1px solid var(--ui-line);
-  display: grid;
-  gap: 4px;
-}
-
-.dc-rs-stat span {
-  font-size: 12.5px;
-  color: var(--ui-muted);
-}
-
-.dc-rs-stat strong {
-  font-size: 18px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ui-ink);
-}
-
-.dc-rs-stat small {
-  font-size: 12.5px;
-  color: var(--ui-ink-2);
-}
+/* Tab 2 remote-sensing styles loaded lazily in monitoring-overview.css */
 
 /* 3D fallback & legend */
 .dc-obs-fallback {
@@ -689,56 +550,6 @@
   background: var(--ui-accent);
 }
 
-.dc-obs-timebar {
-  position: absolute;
-  left: 16px;
-  bottom: 92px;
-  z-index: 4;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 10px;
-  background: rgba(10, 18, 23, 0.9);
-  border: 1px solid var(--ui-edge);
-  font-size: 12.5px;
-  color: var(--ui-ink);
-}
-
-.dc-obs-timebar button {
-  min-height: 28px;
-  padding: 2px 8px;
-  font-size: 12.5px;
-}
-
-.dc-obs-timebar input[type="range"] {
-  width: 112px;
-  accent-color: var(--ui-accent);
-  background: transparent;
-  border: none;
-}
-
-.dc-obs-timebar strong {
-  font-variant-numeric: tabular-nums;
-  color: var(--ui-accent);
-  min-width: 58px;
-  text-align: center;
-}
-
-@media (max-width: 700px) {
-  .dc-obs-timebar {
-    left: 8px;
-    right: 48px;
-    bottom: 84px;
-    justify-content: space-between;
-  }
-
-  .dc-obs-timebar input[type="range"] {
-    width: 76px;
-    flex: 1 1 auto;
-  }
-}
-
 /* Compliance appendix */
 .audit-appendix {
   margin-top: 14px;
@@ -775,9 +586,9 @@
 }
 
 :root[data-ui="v2"][data-theme="light"] .dc-app .dc-ai {
-  background: #e2ecea;
-  color: #0f2027;
-  border-color: rgba(15, 32, 39, 0.36);
+  background: #E3EBE6;
+  color: #152E31;
+  border-color: rgba(21, 46, 49, 0.36);
 }
 
 @media (max-width: 1040px) {

@@ -6,12 +6,14 @@ export const nearbyVersion = manifest.version
 export const dianchiBasinScene = basinScene
 
 export const nearbyAsset = (file: string) => {
+  const scene = basinScene as typeof basinScene & { waterReference?: { file: string; sha256: string } }
   const all = [
     ...nearbyPackages.flatMap((item) => [item.imagery, item.elevation]),
-    basinScene.imagery,
-    basinScene.elevation,
-    ...(basinScene.buildings ? [basinScene.buildings] : []),
-    ...(basinScene.closeups ?? []),
+    scene.imagery,
+    scene.elevation,
+    ...(scene.waterReference ? [scene.waterReference] : []),
+    ...(scene.buildings ? [scene.buildings] : []),
+    ...(scene.closeups ?? []),
   ]
   const hash = all.find((asset) => asset.file === file)?.sha256
   return new URL('nearby/v1/' + file + '?v=' + (hash ?? nearbyVersion), new URL(import.meta.env.BASE_URL, window.location.href)).href

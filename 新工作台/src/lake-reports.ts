@@ -32,7 +32,14 @@ export const MEE_LAKE_REPORTS: readonly LakeMonthlyReport[] = [
   { month: '2023-10', publishedAt: '2023-11-27', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202311/W020231127397643330123.pdf', conditions: { 草海: '轻度污染', 外海: '中度污染', 全湖: '中度污染' }, trophic: '中度富营养' },
   { month: '2024-01', publishedAt: '2024-02-27', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202402/W020240227517445725432.pdf', conditions: { 草海: '轻度污染', 外海: '中度污染', 全湖: '轻度污染' }, trophic: '中度富营养' },
   { month: '2024-04', publishedAt: '2024-05-21', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202405/W020240521411248690563.pdf', conditions: { 草海: '轻度污染', 外海: '中度污染', 全湖: '轻度污染' }, trophic: '中度富营养' },
-  { month: '2024-07', publishedAt: '2024-08-23', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202408/W020240823816507138944.pdf', conditions: { 草海: '轻度污染', 外海: '中度污染', 全湖: '中度污染' }, trophic: '中度富营养' },
+  {
+    month: '2024-07',
+    publishedAt: '2024-08-23',
+    sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202408/W020240823816507138944.pdf',
+    conditions: { 草海: '轻度污染', 外海: '中度污染', 全湖: '中度污染' },
+    trophic: '中度富营养',
+    pages: { code: 'G-202407', print: '正文第 28 页', pdf: 'PDF 第 30 页', section: '§3.1' },
+  },
   { month: '2024-10', publishedAt: '2024-11-22', sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202411/W020241122862690190858.pdf', conditions: { 草海: '轻度污染', 外海: '轻度污染', 全湖: '轻度污染' }, trophic: '中度富营养' },
   {
     month: '2025-01',
@@ -60,7 +67,7 @@ export const MEE_LAKE_REPORTS: readonly LakeMonthlyReport[] = [
   {
     month: '2026-08',
     publishedAt: '2026-09-25',
-    sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/',
+    sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202609/t20260930_1175578.shtml',
     conditions: { 草海: '轻度污染', 外海: '轻度污染', 全湖: '轻度污染' },
     trophic: '中度富营养（草海轻度富营养）',
     trophicByZone: { 全湖: '中度富营养', 草海: '轻度富营养', 外海: '中度富营养' },
@@ -70,7 +77,7 @@ export const MEE_LAKE_REPORTS: readonly LakeMonthlyReport[] = [
   {
     month: '2026-10',
     publishedAt: '2026-11-25',
-    sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/',
+    sourceUrl: 'https://www.mee.gov.cn/hjzl/shj/dbsszyb/202611/W020261127498381068564.pdf#page=16',
     conditions: { 草海: '轻度污染', 外海: '中度污染', 全湖: '中度污染' },
     trophic: '中度富营养',
     trophicByZone: { 全湖: '中度富营养', 草海: '中度富营养', 外海: '中度富营养' },
@@ -94,4 +101,18 @@ export function formatSixCellReport(r: LakeMonthlyReport): string {
       : ''
   const pageText = r.pages ? ` [${r.pages.code} ${r.pages.print} / ${r.pages.pdf} ${r.pages.section}]` : ''
   return `${r.month} 六格月报：水质 全湖 ${r.conditions.全湖} / 草海 ${r.conditions.草海} / 外海 ${r.conditions.外海}；营养状态 ${trophicText}${tnText}${pageText}`
+}
+
+export function lakeReportCatalogSummary() {
+  const months = MEE_LAKE_REPORTS.map((r) => r.month).sort()
+  const quarterly2020To2025 = MEE_LAKE_REPORTS.filter((r) => r.month >= '2020-01' && r.month <= '2025-12').length
+  const post2025 = MEE_LAKE_REPORTS.filter((r) => r.month > '2025-12').map((r) => r.month)
+  return {
+    total: MEE_LAKE_REPORTS.length,
+    firstMonth: months[0] ?? '',
+    lastMonth: months.at(-1) ?? '',
+    quarterly2020To2025,
+    post2025,
+    description: `本地共收录 ${MEE_LAKE_REPORTS.length} 期生态环境部湖体月报（其中 2020–2025 年每季首月 ${quarterly2020To2025} 期${post2025.length ? `，另有 ${post2025.join('、')} 共 ${post2025.length} 期` : ''}）；未收录条目仅表示本地待补证，不代表官方未发布`,
+  }
 }

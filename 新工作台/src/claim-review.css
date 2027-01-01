@@ -23,17 +23,20 @@
 .claim-result-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto;align-items:center}
 .claim-result-actions button{width:auto;min-height:36px;padding:6px 12px;font-size:.9em}
 .claim-draft-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.claim-draft-tools{display:inline-flex;align-items:center;gap:8px}
+.claim-draft-tools{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.claim-draft-tools>small{white-space:nowrap;flex:0 0 auto}
 .claim-seg-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;border-radius:8px;background:var(--ui-soft);border:1px solid var(--ui-line)}
 .claim-seg-bar button{width:auto;min-height:28px!important;padding:2px 9px!important;font-size:12px!important}
-.claim-import-btn{position:relative;display:inline-flex!important;align-items:center;padding:3px 10px;border:1px solid var(--ui-edge);border-radius:6px;background:var(--ui-soft);font-size:12.5px!important;cursor:pointer;color:var(--ui-accent)}
+.claim-import-btn{position:relative;display:inline-flex!important;align-items:center;width:auto!important;flex:0 0 auto;white-space:nowrap!important;min-height:30px!important;padding:3px 10px!important;border:1px solid var(--ui-edge);border-radius:6px;background:var(--ui-soft);font-size:12.5px!important;cursor:pointer;color:var(--ui-accent)}
 .claim-import-btn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%!important;min-height:0!important;margin:0!important}
 .claim-ref-search{min-height:34px!important;font-size:12.5px!important;padding:5px 10px!important}
 .claim-refs-more{min-height:34px!important;font-size:12.5px!important;padding:5px 10px!important;background:var(--ui-soft)!important;color:var(--ui-accent)!important}
 .claim-ai-reason{color:var(--ui-muted);font-size:12.5px}
-.claim-grid{display:grid;grid-template-columns:minmax(340px,1.06fr) minmax(260px,0.88fr) minmax(380px,1.18fr);border-block:1px solid var(--ui-line)}
-.claim-grid>section,.claim-grid form{display:flex;flex-direction:column;gap:6px;padding:10px 14px}
+.claim-grid{display:grid;grid-template-columns:minmax(340px,1.38fr) minmax(300px,1fr);border-block:1px solid var(--ui-line)}
+.claim-grid>section,.claim-grid form{display:flex;flex-direction:column;gap:10px;padding:16px 18px}
 .claim-grid>*+*{border-left:1px solid var(--ui-line)}
+.claim-right-col{display:flex;flex-direction:column;gap:12px;padding:16px 18px;min-width:0}
+.claim-right-col>section,.claim-right-col form{padding:0;border:0}
 .claim-grid .claim-facts{grid-column:span 2;max-width:65ch}
 .claim-grid label{display:block;font-size:1em}
 .claim-review :is(button,input,textarea,select){
@@ -60,9 +63,9 @@
 .claim-review .claim-action:hover{background:var(--ui-action-hover)}
 .claim-parts,.claim-refs{display:grid;grid-auto-rows:max-content;gap:6px;max-height:240px;overflow:auto;padding:2px;scrollbar-width:thin}
 .claim-review .claim-refs button{text-align:left;height:auto;border-radius:9px;padding:8px 10px;background:var(--ui-soft);border-color:var(--ui-edge);color:var(--ui-ink);transition:background-color 150ms,border-color 150ms,box-shadow 150ms}
-.claim-review .claim-parts button{display:flex;align-items:center;gap:8px;text-align:left;height:auto;min-height:36px;border-radius:8px;padding:6px 10px;font-size:13px;background:var(--ui-soft);border-color:var(--ui-edge);color:var(--ui-ink);transition:background-color 150ms,border-color 150ms,box-shadow 150ms}
-.claim-review .claim-parts .claim-part-meta{flex:none;white-space:nowrap}
-.claim-review .claim-parts .claim-part-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ui-ink)}
+.claim-review .claim-parts button{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;text-align:left;height:auto;min-height:44px;border-radius:8px;padding:10px 12px;font-size:14px;background:var(--ui-soft);border-color:var(--ui-edge);color:var(--ui-ink);transition:background-color 150ms,border-color 150ms,box-shadow 150ms}
+.claim-review .claim-parts .claim-part-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;white-space:normal;color:var(--ui-muted)}
+.claim-review .claim-parts .claim-part-text{display:block;width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:14.5px;line-height:1.5;color:var(--ui-ink)}
 .claim-review .claim-refs span{display:block;font-size:12.5px}
 .claim-save{position:sticky;bottom:0;background:var(--ui-paper);backdrop-filter:blur(10px);display:grid;gap:6px;padding-block:10px;border-top:1px solid var(--ui-line);z-index:1}
 .claim-send{max-height:300px;overflow:auto;padding:10px 12px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-soft)}
@@ -81,7 +84,7 @@
 .claim-parts button[data-verdict="待核源"][aria-pressed="true"]{border-color:#d97706;background:rgba(217,119,6,.12);box-shadow:0 0 0 1px #d97706}
 .claim-verdict-badge{padding:1px 7px;border-radius:4px;font-size:.9em}
 .claim-verdict-badge[data-verdict="支持"]{background:var(--ui-active);color:var(--ui-accent)}
-.claim-verdict-badge[data-verdict="矛盾"]{background:var(--ui-negative-bg);color:var(--ui-negative)}
+.claim-verdict-badge[data-verdict="矛盾"]{background:var(--ui-negative-bg);color:var(--ui-negative-text,var(--ui-negative))}
 .claim-verdict-badge[data-verdict="证据不足"],.claim-verdict-badge[data-verdict="范围不明"]{background:var(--ui-warning);color:var(--ui-alert)}
 .claim-verdict-badge[data-verdict="待核源"]{background:rgba(217,119,6,.16);color:#b45309;border:1px solid rgba(217,119,6,.45)}
 .claim-ruling-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -140,14 +143,32 @@
 .claim-structured-details,.claim-replay-note{border:1px solid var(--ui-line);border-radius:8px;padding:6px 10px;background:var(--ui-soft);font-size:12.5px}
 .claim-structured-details>summary,.claim-replay-note>summary{cursor:pointer;font-weight:600;color:var(--ui-accent)}
 .claim-part-next{display:block;margin-top:2px;font-size:11.5px;color:var(--ui-muted)}
+.claim-example-card{display:grid;gap:12px;padding:16px;border:1px solid var(--ui-edge);border-radius:12px;background:var(--ui-soft)}
+.claim-example-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--ui-muted)}
+.claim-example-quote{font-size:18px;line-height:1.5;font-weight:600;color:var(--ui-ink)}
+.claim-example-quote mark{background:var(--ui-negative-bg);color:var(--ui-negative-text,var(--ui-negative));padding:1px 4px;border-radius:4px;font-weight:700}
+.claim-example-compare{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:10px 12px;border-radius:8px;background:var(--ui-paper);border:1px solid var(--ui-line);font-size:13.5px}
+.claim-example-compare b{color:var(--ui-accent)}
+.claim-example-compare b[data-tone="conflict"]{color:var(--ui-negative-text,var(--ui-negative))}
+.claim-input-status-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.claim-input-status-row .claim-action{width:auto!important;min-width:132px;padding:8px 18px}
+.claim-example-chip[aria-pressed="true"]{background:var(--ui-active)!important;border-color:var(--ui-accent-edge)!important;color:var(--ui-accent)!important;font-weight:650}
+.claim-secondary-drawer{border:1px solid var(--ui-line);border-radius:8px;padding:8px 12px;background:var(--ui-soft);font-size:13px}
+.claim-secondary-drawer>summary{cursor:pointer;font-weight:600;color:var(--ui-ink-2)}
+.claim-secondary-drawer[open]>summary{margin-bottom:8px}
+.claim-ui-cat{display:inline-flex;align-items:center;padding:1px 7px;border-radius:4px;font-size:12px;font-weight:650;border:1px solid var(--ui-edge)}
+.claim-ui-cat[data-cat="事实冲突"]{background:var(--ui-negative-bg);color:var(--ui-negative-text,var(--ui-negative));border-color:color-mix(in srgb,var(--ui-negative) 40%,transparent)}
+.claim-ui-cat[data-cat="推理越界"],.claim-ui-cat[data-cat="待补证"]{background:var(--ui-warning);color:var(--ui-alert);border-color:var(--ui-warning-line)}
+.claim-ui-cat[data-cat="相符"],.claim-ui-cat[data-cat="范围说明"]{background:var(--ui-active);color:var(--ui-accent);border-color:var(--ui-accent-edge)}
+.claim-ui-cat[data-cat="待核源"]{background:rgba(217,119,6,.16);color:#b45309;border-color:rgba(217,119,6,.45)}
 @media(max-width:960px){
   .claim-grid{grid-template-columns:minmax(0,1fr)}
   .claim-grid .claim-facts{grid-column:auto}
   .claim-grid>*+*{border-left:none;border-top:1px solid var(--ui-line)}
-  .claim-grid>section,.claim-grid form{padding:14px}
+  .claim-grid>section,.claim-grid form,.claim-right-col{padding:14px}
   .claim-refs{max-height:300px}
   .claim-review :is(button,input,textarea,select){min-height:44px;font-size:16px}
 }
 @media(max-width:520px){
-  .claim-review .claim-samples{grid-template-columns:1fr}
+  .claim-review .claim-samples{grid-template-columns:1fr 1fr}
 }

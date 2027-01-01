@@ -56,7 +56,17 @@ async function endpoint(route) {
 
 if(values.dianchi){
   if(await exists(output))throw new Error('请指定新的输出目录')
-  const gitCommit=spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'}).stdout.trim()
+  let gitCommit = (spawnSync('git',['rev-parse','HEAD'],{cwd:workbench,encoding:'utf8'}).stdout||'').trim()
+  if(!/^[a-f0-9]{40}$/.test(gitCommit)){
+    try{
+      const headRef = (await readFile(resolve(workbench,'..','.git','HEAD'),'utf8')).trim()
+      if(headRef.startsWith('ref: ')){
+        gitCommit = (await readFile(resolve(workbench,'..','.git',headRef.slice(5)),'utf8')).trim()
+      }else if(/^[a-f0-9]{40}$/.test(headRef)){
+        gitCommit = headRef
+      }
+    }catch{}
+  }
   if(!/^[a-f0-9]{40}$/.test(gitCommit))throw new Error('无法确认发布提交')
   const catalog=await endpoint('recovery/catalog?area=dianchi')
   const areas=catalog.areas.filter(a=>['dianchi','shore'].includes(a.area))
@@ -86,7 +96,7 @@ if(values.dianchi){
   }
   await bundle({base,publicDir:false,resolve:{alias:{'../public/nearby/v1/manifest.json':manifestPath.replaceAll('\\','/')}},build:{outDir:output,emptyOutDir:false}})
   const copyAsset=async(folder,file,expected)=>{
-    if(!/^[a-z0-9_-]+\.(png|webp|json|tif)$/i.test(file))throw new Error('资源路径无效')
+    if(!/^[a-z0-9_.-]+\.(png|webp|json|tif|bin)$/i.test(file))throw new Error('资源路径无效')
     const bytes=await readFile(join(assets,folder,file))
     if(expected&&createHash('sha256').update(bytes).digest('hex')!==expected)throw new Error('资源校验失败 '+file)
     await save(join(output,folder,file),bytes)
@@ -100,6 +110,7 @@ if(values.dianchi){
     const basinScene=await readJson(basinScenePath)
     await copyAsset(nearby,'basin-scene.json')
     for(const asset of [basinScene.imagery,basinScene.elevation])await copyAsset(nearby,asset.file,asset.sha256)
+    if(basinScene.waterReference)await copyAsset(nearby,basinScene.waterReference.file,basinScene.waterReference.sha256)
     if(basinScene.buildings)await copyAsset(nearby,basinScene.buildings.file,basinScene.buildings.sha256)
     for(const closeup of basinScene.closeups??[])await copyAsset(nearby,closeup.file,closeup.sha256)
   }

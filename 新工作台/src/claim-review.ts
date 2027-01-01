@@ -1,7 +1,8 @@
 import {outputProblem} from '../server/ai-response.ts'
 import {hasTrueCaution,lakeCaution,lakeLimits,lakeRisks,type LakeRisk} from '../server/claim-analysis.ts'
 import {hasLakeOutcomes,isDianchiRun,lakeSummary,lakeStatusNames,lakeStep,type LakeCell} from '../server/brief-facts.ts'
-import {findLakeReport} from './lake-reports.ts'
+import {findLakeReport,lakeReportCatalogSummary} from './lake-reports.ts'
+import type {CitationKey,ClaimMatch,UiRiskCategory} from './review-snapshot.ts'
 import {matchHandbookSentence,type HandbookMatch} from './handbook-rules.ts'
 import {initialClaims,rulesOnly} from './claim-state.ts'
 export {demoDraft,initialClaims,rulesOnly} from './claim-state.ts'
@@ -29,6 +30,9 @@ export type ClaimRow=ReturnType<typeof splitDraft>[number]&Ruling&{
   handbook?:HandbookMatch
   missingFields?:string[]
   nextStep?:string
+  uiCategory?:UiRiskCategory
+  match?:ClaimMatch
+  citationKeys?:CitationKey[]
 }
 export type ClaimState={
   version:number;draft:string;reviewer:string;rows:ClaimRow[];meta:ClaimAnalysis;promptVersion:string
@@ -697,7 +701,7 @@ function stripLakeNumericPrefixes(input:string){
   let body=input.replace(/(R\d{2}C\d{2})(?=(?:19|20)\d{2}[-年./])/gi,'$1 ')
   for(let i=0;i<10;i++){
     const next=body
-      .replace(/^(?:的|于|在|中|内|里|其)\s*/,'')
+      .replace(/^(?:[,，、]|的|于|在|中|内|里|其)\s*/,'')
       .replace(/^(?:锁定|归档|本批)?(?:档案|批次)(?:中|内)?的?\s*/,'')
       .replace(/^R\d{1,2}C\d{1,2}(?:、R\d{1,2}C\d{1,2})*\s*/i,'')
       .replace(/^\d{4}\s*[-年./]\s*\d{1,2}\s*月?\s*/,'')
@@ -762,7 +766,16 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
       nextStep,
     }
   }
-  function row(claim:StructuredClaimType,verdict:Verdict,reason='',suggestion='',targets=cells,indices?:number[],hb?:HandbookMatch):ClaimRow{
+  function row(
+    claim:StructuredClaimType,
+    verdict:Verdict,
+    reason='',
+    suggestion='',
+    targets=cells,
+    indices?:number[],
+    hb?:HandbookMatch,
+    extras?:{uiCategory?:UiRiskCategory;match?:ClaimMatch;citationKeys?:CitationKey[]}
+  ):ClaimRow{
     const scope=codes.length?'cell':claim==='scope_included'?'event_included':claim==='scope_judged'?'event_judged':'declined_batch'
     const refs:Citation[]=[]
     for(const cell of targets){
@@ -777,92 +790,257 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
           value:observed??cell.validity[i],valid:cell.validity[i]})
       }
     }
-    if(verdict==='支持'&&!refs.length){verdict='证据不足';reason='锁定批次缺少可回查的观测。'}
+    if(verdict==='支持'&&!refs.length&&!(extras?.citationKeys?.length)){verdict='证据不足';reason='锁定批次缺少可回查的观测。'}
     const deficit=diagnoseDeficit(verdict,claim)
     return {...part,...emptyRuling,kind:mapKind(claim),subject:codes.join('、')||info.name,
       period:period===null?'':'第 '+period+' 期',quantity:count,unit:count===null?'':'格',negated:caution,qualifier:'',
       verdict,gaps:reason?[reason]:[],suggestion,refs,lakeRisks:risks,
       ...deficit,
       ...(hb?{handbook:hb}:{}),
+      ...(extras?.uiCategory?{uiCategory:extras.uiCategory}:{}),
+      ...(extras?.match?{match:extras.match}:{}),
+      ...(extras?.citationKeys?{citationKeys:extras.citationKeys}:{}),
       understanding:{quote:raw,scope,cells:codes,count,claim,negated:caution,period,source:'rule',...(/累计/.test(s)?{cumulative:true}:{})}}
   }
-  const unknown=(reason:string)=>{
-    const canDiagnose=Boolean(codes.length||ymList.length||period!==null||/水质|月报|FAI|NDVI|缺测|水华/.test(s))
-    return row('other',canDiagnose?'证据不足':'范围不明',reason,'',[])
+  const unknown=(reason:string,needs:string[]=['请补充可核对的月份、格号或指标口径'])=>{
+    const canDiagnose=Boolean(codes.length||ymList.length||period!==null||/水质|月报|FAI|NDVI|MNDWI|缺测|水华/.test(s))
+    return row('other',canDiagnose?'证据不足':'范围不明',reason,'',[],undefined,undefined,{
+      uiCategory:'待补证',
+      match:{kind:'missing',reason,needs},
+    })
   }
-  if(codes.length!==0&&codes.length!==cells.length)return unknown('格号不在已锁定的批次。')
-  if(period!==null&&frame<0)return unknown('期次不在已锁定的随访窗口。')
+  if(codes.length!==0&&codes.length!==cells.length){
+    return row('other','证据不足','格号不在当前 281 格目录中，不能退回全湖或首格。','',[],undefined,undefined,{
+      uiCategory:'待补证',
+      match:{kind:'missing',reason:'格号不在锁定目录',needs:['请核对或补充 281 格目录中的有效格号（如 R01C10）']},
+    })
+  }
+  if(codes.length>0&&explicitYm.length===1&&frame<0){
+    const lastYm=frames.at(-1)?.start.slice(0,7)??'2025-12'
+    return row('other','证据不足',`格网实测索引仅覆盖 2015-01 至 ${lastYm}，未收录 ${explicitYm[0]} 格网记录，不能借月报跨表背书。`,'',[],undefined,undefined,{
+      uiCategory:'待补证',
+      match:{kind:'missing',reason:'期次超出格网索引窗口',needs:[`请补充 ${explicitYm[0]} 同格实测档案`]},
+    })
+  }
+  if(period!==null&&frame<0)return unknown('期次不在已锁定的随访窗口。',['请核对第 1–132 期时间窗口'])
   const hb=handbookHit===undefined?matchHandbookSentence(sentenceText||raw):handbookHit
   if(hb&&!codes.length){
     const fallbackFrame=[frames.length-1]
     if(hb.verdict==='支持'){
-      return row('boundary_caution','支持','',raw,cells,fallbackFrame,partIdx===0?hb:undefined)
+      return row('boundary_caution','支持','',raw,cells,fallbackFrame,partIdx===0?hb:undefined,{uiCategory:'相符'})
     }
     if(sentencePartsCount>1&&isPureHandbookContextPrefix(raw)){
-      return row('boundary_caution','支持','',raw,cells,fallbackFrame)
+      return row('boundary_caution','支持','',raw,cells,fallbackFrame,undefined,{uiCategory:'范围说明'})
     }
     const isPrimary=partIdx===0||(partIdx===1&&isPureHandbookContextPrefix(sentenceText.split(/[，,；;]/)[0]??''))
     const claimType:StructuredClaimType=hb.verdict==='待核源'?'other':hb.verdict==='矛盾'?'unit_overclaim':'extent_overclaim'
     const citeSummary=hb.citations.map(c=>`${c.code}（${c.label} · ${c.pageRef}）`).join('；')
     const reasonText=`${hb.issue}${citeSummary?' 出处：'+citeSummary:''}`
-    return row(claimType,hb.verdict,reasonText,isPrimary?hb.suggestion:'',cells,fallbackFrame,hb)
+    return row(claimType,hb.verdict,reasonText,isPrimary?hb.suggestion:'',cells,fallbackFrame,hb,{
+      uiCategory:hb.verdict==='待核源'?'待核源':hb.verdict==='矛盾'?'事实冲突':hb.missingEvidence.length?'待补证':'推理越界',
+    })
   }
   if(isPureLakeContextPrefix(raw,sentencePartsCount,partIdx)){
     const prefixFrame=frame>=0?[frame]:[frames.length-1]
-    return row('boundary_caution','支持','',raw,cells,prefixFrame)
+    return row('boundary_caution','支持','',raw,cells,prefixFrame,undefined,{uiCategory:'范围说明'})
   }
   // Concrete verifiable facts & contradictions MUST be checked before boundary_caution short-circuit.
-  // 1. Official MEE monthly water quality report check (single zone or multi-zone e.g. 滇池草海良好、全湖轻度污染).
-  if(!codes.length&&ymList.length===1&&/(?:水质|评价|等级|月报|污染|良好|达标|优)/.test(s)){
-    const paired=[...s.matchAll(/(全湖|外海|草海)[^\d，,；。]{0,6}?(优|良好|轻度污染|中度污染|重度污染)/g)]
-      .map(m=>({body:m[1] as '全湖'|'外海'|'草海',grade:m[2]}))
-    const report=findLakeReport(ymList[0])
-    const targetFrames=frame>=0?[frame]:[frames.length-1]
-    if(paired.length){
-      if(!report){
-        return row('unit_overclaim','证据不足',`已收录生态环境部湖体月报为 2020–2025 年每季首月共 24 期，未收录 ${ymList[0]} 月报，请补充原件核对。`,'',cells,targetFrames)
-      }
-      const mismatches=paired.filter(p=>report.conditions[p.body]!==p.grade)
-      const ok=mismatches.length===0
-      const cite=`生态环境部 ${report.month} 湖体月报（${report.publishedAt} 发布）：全湖${report.conditions['全湖']}、外海${report.conditions['外海']}、草海${report.conditions['草海']}`
-      return row('unit_overclaim',ok?'支持':'矛盾',ok?'':`${cite}，与原句“${mismatches.map(m=>m.body+m.grade).join('、')}”矛盾。`,
-        ok?raw:`${report.month}生态环境部月报载明${paired.map(p=>p.body+report.conditions[p.body]).join('、')}。`,cells,targetFrames)
+  // 1. Official MEE monthly water quality report check (with explicit negation polarity & dynamic catalog).
+  if(!codes.length&&/(?:水质|评价|等级|月报|污染|良好|达标|优)/.test(s)&&/(全湖|外海|草海)/.test(s)){
+    if(ymList.length===0&&/(?:优|良好|轻度污染|中度污染|重度污染)/.test(s)&&!hasTrueCaution(raw)&&!lakeCaution(raw)){
+      return row('unit_overclaim','证据不足','缺少具体年月，无法对应生态环境部湖体月报。请补充观测月份后重新核对。','',[],undefined,undefined,{
+        uiCategory:'待补证',
+        match:{kind:'missing',reason:'缺少具体年月',needs:['补充需要核对的年月（如 2025年10月）']},
+      })
     }
-    const bodies=Array.from(s.matchAll(/(全湖|外海|草海)/g),m=>m[1] as '全湖'|'外海'|'草海')
-    const uniqueBodies=[...new Set(bodies)]
-    const claimedGrade=s.match(/(?:均已达到?|均达|达到?|评价为?|等级为?|均为|为|是|属|呈)(?:到)?(优|良好|轻度污染|中度污染|重度污染)/)?.[1]??''
-    if(uniqueBodies.length&&claimedGrade){
-      if(!report){
-        return row('unit_overclaim','证据不足',`已收录生态环境部湖体月报为 2020–2025 年每季首月共 24 期，未收录 ${ymList[0]} 月报，请补充原件核对。`,'',cells,targetFrames)
+    if(ymList.length===1){
+      if(/(?:并非不|不是不|并非未|未尝不|不是没有)/.test(s)){
+        return row('unit_overclaim','证据不足','存在双重或歧义否定，请明确表述水质等级后重新核对。','',[],undefined,undefined,{
+          uiCategory:'待补证',
+          match:{kind:'qualifier',reason:'双重否定语义不清',needs:['请明确写出所属区域与水质等级']},
+        })
       }
-      const mismatches=uniqueBodies.filter(b=>report.conditions[b]!==claimedGrade)
-      const ok=mismatches.length===0
-      const cite=`生态环境部 ${report.month} 湖体月报（${report.publishedAt} 发布）：全湖${report.conditions['全湖']}、外海${report.conditions['外海']}、草海${report.conditions['草海']}`
-      return row('unit_overclaim',ok?'支持':'矛盾',ok?'':`${cite}，与原句“${claimedGrade}”矛盾。`,
-        ok?raw:`${report.month}生态环境部月报载明${uniqueBodies.map(b=>b+report.conditions[b]).join('、')}。`,cells,targetFrames)
+      const paired=[...s.matchAll(/(全湖|外海|草海)[^\d，,；。]{0,8}?(并非|不是|不为|不属于|未达到?|未呈|非(?!常))?\s*(优|良好|轻度污染|中度污染|重度污染)/g)]
+        .map(m=>({body:m[1] as '全湖'|'外海'|'草海',negated:Boolean(m[2]),grade:m[3]}))
+      const report=findLakeReport(ymList[0])
+      const targetFrames=frame>=0?[frame]:[frames.length-1]
+      const catSummary=lakeReportCatalogSummary()
+      if(paired.length){
+        if(!report){
+          return row('unit_overclaim','证据不足',`${catSummary.description}；未收录 ${ymList[0]} 月报，请补充原件核对。`,'',[],targetFrames,undefined,{
+            uiCategory:'待补证',
+            match:{kind:'missing',reason:`本地未收录 ${ymList[0]} 月报`,needs:[`补充生态环境部 ${ymList[0]} 全国地表水水质月报原件`]},
+          })
+        }
+        const docId=report.pages?.code??`MEE-${report.month}`
+        const monthlyCites:CitationKey[]=paired.map(p=>({
+          type:'monthly',
+          docId,
+          ym:report.month,
+          zone:p.body,
+          field:'水质等级',
+          value:report.conditions[p.body],
+          publishedAt:report.publishedAt,
+          printPage:report.pages?.print??'第 3.1 节',
+          pdfPage:report.pages?.pdf??'',
+          section:report.pages?.section??'§3.1',
+          href:report.sourceUrl,
+        }))
+        const mismatches=paired.filter(p=>p.negated?report.conditions[p.body]===p.grade:report.conditions[p.body]!==p.grade)
+        const ok=mismatches.length===0
+        const pageTag=report.pages?`（${report.publishedAt} 发布 · ${report.pages.print} / ${report.pages.pdf} ${report.pages.section}）`:`（${report.publishedAt} 发布）`
+        const cite=`生态环境部 ${report.month} 湖体月报${pageTag}：全湖${report.conditions['全湖']}、外海${report.conditions['外海']}、草海${report.conditions['草海']}`
+        const conflictStr=mismatches.map(m=>m.body+(m.negated?'并非':'')+m.grade).join('、')
+        const firstBad=mismatches[0]
+        return row(
+          'unit_overclaim',
+          ok?'支持':'矛盾',
+          ok?'':`${cite}，与原句“${conflictStr}”矛盾。`,
+          ok?raw:`${report.month}生态环境部月报载明${paired.map(p=>p.body+report.conditions[p.body]).join('、')}。`,
+          cells,
+          targetFrames,
+          undefined,
+          {
+            uiCategory:ok?'相符':'事实冲突',
+            citationKeys:monthlyCites,
+            match:ok
+              ?{kind:'match',evidenceId:docId,field:'水质等级',sourceValue:paired.map(p=>p.body+report.conditions[p.body]).join('、'),statedValue:raw}
+              :{kind:'conflict',evidenceId:docId,field:`${firstBad.body}水质等级`,sourceValue:report.conditions[firstBad.body],statedValue:(firstBad.negated?'并非':'')+firstBad.grade},
+          }
+        )
+      }
+      const bodies=Array.from(s.matchAll(/(全湖|外海|草海)/g),m=>m[1] as '全湖'|'外海'|'草海')
+      const uniqueBodies=[...new Set(bodies)]
+      const singleNeg=s.match(/(并非|不是|不为|不属于|未达到?|未呈|非(?!常))\s*(优|良好|轻度污染|中度污染|重度污染)/)
+      const singlePos=s.match(/(?:均已达到?|均达|达到?|评价为?|等级为?|均为|为|是|属|呈)(?:到)?(优|良好|轻度污染|中度污染|重度污染)/)
+      const negated=Boolean(singleNeg)
+      const claimedGrade=singleNeg?.[2]??singlePos?.[1]??''
+      if(uniqueBodies.length&&claimedGrade){
+        if(!report){
+          return row('unit_overclaim','证据不足',`${catSummary.description}；未收录 ${ymList[0]} 月报，请补充原件核对。`,'',[],targetFrames,undefined,{
+            uiCategory:'待补证',
+            match:{kind:'missing',reason:`本地未收录 ${ymList[0]} 月报`,needs:[`补充生态环境部 ${ymList[0]} 全国地表水水质月报原件`]},
+          })
+        }
+        const docId=report.pages?.code??`MEE-${report.month}`
+        const monthlyCites:CitationKey[]=uniqueBodies.map(b=>({
+          type:'monthly',
+          docId,
+          ym:report.month,
+          zone:b,
+          field:'水质等级',
+          value:report.conditions[b],
+          publishedAt:report.publishedAt,
+          printPage:report.pages?.print??'第 3.1 节',
+          pdfPage:report.pages?.pdf??'',
+          section:report.pages?.section??'§3.1',
+          href:report.sourceUrl,
+        }))
+        const mismatches=uniqueBodies.filter(b=>negated?report.conditions[b]===claimedGrade:report.conditions[b]!==claimedGrade)
+        const ok=mismatches.length===0
+        const pageTag=report.pages?`（${report.publishedAt} 发布 · ${report.pages.print} / ${report.pages.pdf} ${report.pages.section}）`:`（${report.publishedAt} 发布）`
+        const cite=`生态环境部 ${report.month} 湖体月报${pageTag}：全湖${report.conditions['全湖']}、外海${report.conditions['外海']}、草海${report.conditions['草海']}`
+        return row(
+          'unit_overclaim',
+          ok?'支持':'矛盾',
+          ok?'':`${cite}，与原句“${negated?'并非':''}${claimedGrade}”矛盾。`,
+          ok?raw:`${report.month}生态环境部月报载明${uniqueBodies.map(b=>b+report.conditions[b]).join('、')}。`,
+          cells,
+          targetFrames,
+          undefined,
+          {
+            uiCategory:ok?'相符':'事实冲突',
+            citationKeys:monthlyCites,
+            match:ok
+              ?{kind:'match',evidenceId:docId,field:'水质等级',sourceValue:uniqueBodies.map(b=>b+report.conditions[b]).join('、'),statedValue:raw}
+              :{kind:'conflict',evidenceId:docId,field:`${mismatches[0]}水质等级`,sourceValue:report.conditions[mismatches[0]],statedValue:(negated?'并非':'')+claimedGrade},
+          }
+        )
+      }
     }
   }
-  // 2. Concrete single-cell numeric reading or missing-as-zero check (cannot be bypassed by trailing caution).
+  // 2. Concrete single-cell numeric reading or missing-as-zero check (metric & key check FIRST!).
   const preNumBody=stripLakeNumericPrefixes(rawNfkc)
   const preReading=preNumBody.match(/^(FAI|NDVI|MNDWI)(?:读数|实测原值|实测值|实测|原值|值)?(?:为|是|=)?([−+-]?\d+(?:\.\d+)?)(?:[（(][^）)]*[）)])?$/i)
   if(preReading&&frame>=0&&codes.length===1){
-    const v=cells[0].level[frame]
     const ymText=frames[frame].start.slice(0,7)
     const metric=preReading[1].toUpperCase()
-    if(v===null)return row('gap','矛盾',`${codes[0]} 第 ${period} 期（${ymText}）为缺测，不能写成数字（原值：缺测）。`,`${codes[0]} 第 ${period} 期（${ymText}）缺测。`,cells,[frame])
+    const expectedMetric=String(spec.index).toUpperCase()
+    if(metric!==expectedMetric){
+      return row(
+        'other',
+        '证据不足',
+        `当前格网能提供 ${ymText} ${codes[0]} 的 ${expectedMetric}（250 m 有效面积加权），不能验证所写的 ${metric}。请补充同格同期的 ${metric} 来源，或确认原文是否误写指标。`,
+        '',
+        [],
+        undefined,
+        undefined,
+        {
+          uiCategory:'待补证',
+          match:{kind:'missing',reason:`指标不匹配：锁定格网为 ${expectedMetric}，原文写 ${metric}`,needs:[`补充 ${ymText} ${codes[0]} 同格同期的 ${metric} 来源，或确认原文是否误写指标`]},
+        }
+      )
+    }
+    const v=cells[0].level[frame]
+    const gridCite:CitationKey={type:'grid',run:info.runId,metric:expectedMetric,cell:codes[0],ym:ymText,frame,value:v,aggregation:'有效面积加权',resolutionM:250}
+    if(v===null){
+      return row('gap','矛盾',`${codes[0]} 第 ${period} 期（${ymText}）为缺测，不能写成数字（原值：缺测）。`,`${codes[0]} 第 ${period} 期（${ymText}）缺测。`,cells,[frame],undefined,{
+        uiCategory:'事实冲突',
+        citationKeys:[gridCite],
+        match:{kind:'conflict',evidenceId:`${info.runId}/${codes[0]}/${ymText}`,field:expectedMetric,sourceValue:'缺测',statedValue:preReading[2]},
+      })
+    }
     const cmp=compareNumericReading(v,preReading[2])
-    if(cmp.kind==='exact')return row('other','支持','',raw,cells,[frame])
-    if(cmp.kind==='rounded')return row('other','支持','',`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}（按 ${cmp.decimals} 位小数舍入与 ${preReading[2]} 一致）。`,cells,[frame])
-    if(cmp.kind==='over_precision')return row('other','矛盾',`超出精度或数值不符：${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}，与“${preReading[2]}”矛盾。`,`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}。`,cells,[frame])
-    return row('other','矛盾',`数值不符：已核对 ${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}，与“${preReading[2]}”矛盾。`,`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}。`,cells,[frame])
+    if(cmp.kind==='exact'){
+      return row('other','支持','',raw,cells,[frame],undefined,{
+        uiCategory:'相符',
+        citationKeys:[gridCite],
+        match:{kind:'match',evidenceId:`${info.runId}/${codes[0]}/${ymText}`,field:expectedMetric,sourceValue:v,statedValue:preReading[2],precision:cmp.decimals},
+      })
+    }
+    if(cmp.kind==='rounded'){
+      return row('other','支持','',`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}（按 ${cmp.decimals} 位小数舍入与 ${preReading[2]} 一致）。`,cells,[frame],undefined,{
+        uiCategory:'相符',
+        citationKeys:[gridCite],
+        match:{kind:'match',evidenceId:`${info.runId}/${codes[0]}/${ymText}`,field:expectedMetric,sourceValue:v,statedValue:preReading[2],precision:cmp.decimals},
+      })
+    }
+    if(cmp.kind==='over_precision'){
+      return row('other','矛盾',`超出精度或数值不符：${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}，与“${preReading[2]}”矛盾。`,`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}。`,cells,[frame],undefined,{
+        uiCategory:'事实冲突',
+        citationKeys:[gridCite],
+        match:{kind:'conflict',evidenceId:`${info.runId}/${codes[0]}/${ymText}`,field:expectedMetric,sourceValue:v,statedValue:preReading[2],precision:cmp.decimals},
+      })
+    }
+    return row('other','矛盾',`数值不符：已核对 ${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}，与“${preReading[2]}”矛盾。`,`${codes[0]} 第 ${period} 期（${ymText}）${metric} 原值为 ${cmp.actualStr}。`,cells,[frame],undefined,{
+      uiCategory:'事实冲突',
+      citationKeys:[gridCite],
+      match:{kind:'conflict',evidenceId:`${info.runId}/${codes[0]}/${ymText}`,field:expectedMetric,sourceValue:v,statedValue:preReading[2],precision:cmp.decimals},
+    })
   }
   const sentenceGapMatch=sentenceText?sentenceText.normalize('NFKC').match(/第\s*(\d+)\s*期.{0,24}?(?:无读数|无影像|缺测)/):null
   const zeroFrame=frame>=0?frame:(sentenceGapMatch?frames.findIndex((_,i)=>lakeStep(info,i)===Number(sentenceGapMatch[1])):-1)
   const zeroPeriod=zeroFrame>=0?(period??lakeStep(info,zeroFrame)):period
-  if(codes.length===1&&zeroFrame>=0&&!caution&&/(?:FAI|NDVI|MNDWI|读数).{0,8}(?:按|记为|填|记作)\s*0(?:\.0+)?(?:计入|处理)?/i.test(preNumBody)&&cells[0].level[zeroFrame]===null){
-    return row('gap','矛盾',`${codes[0]} 第 ${zeroPeriod} 期（${frames[zeroFrame].start.slice(0,7)}）为缺测，统计表不得将 FAI 按 0 计入。`,`${codes[0]} 第 ${zeroPeriod} 期应保持随访缺测留空，不能按 0 计算。`,cells,[zeroFrame])
+  if(codes.length===1&&zeroFrame>=0&&!caution&&/(?:FAI|NDVI|MNDWI|读数).{0,8}(?:按|记为|填|记作)\s*0(?:\.0+)?(?:计入|处理)?/i.test(preNumBody)){
+    const metricUsed=preNumBody.match(/(FAI|NDVI|MNDWI)/i)?.[1]?.toUpperCase()
+    const expectedMetric=String(spec.index).toUpperCase()
+    const ymText=frames[zeroFrame].start.slice(0,7)
+    if(metricUsed&&metricUsed!==expectedMetric){
+      return row('other','证据不足',`当前格网能提供 ${ymText} ${codes[0]} 的 ${expectedMetric}，不能验证所写的 ${metricUsed}。`,'',[],undefined,undefined,{
+        uiCategory:'待补证',
+        match:{kind:'missing',reason:`指标不匹配：锁定为 ${expectedMetric}，原文写 ${metricUsed}`,needs:[`补充 ${ymText} ${codes[0]} 的 ${metricUsed} 来源`]},
+      })
+    }
+    if(cells[0].level[zeroFrame]===null){
+      const gridCite:CitationKey={type:'grid',run:info.runId,metric:expectedMetric,cell:codes[0],ym:ymText,frame:zeroFrame,value:null,aggregation:'有效面积加权',resolutionM:250}
+      return row('gap','矛盾',`${codes[0]} 第 ${zeroPeriod} 期（${ymText}）为缺测，统计表不得将 ${expectedMetric} 按 0 计入。`,`${codes[0]} 第 ${zeroPeriod} 期应保持随访缺测留空，不能按 0 计算。`,cells,[zeroFrame],undefined,{
+        uiCategory:'事实冲突',
+        citationKeys:[gridCite],
+        match:{kind:'conflict',evidenceId:`${info.runId}/${codes[0]}/${ymText}`,field:expectedMetric,sourceValue:'缺测',statedValue:0},
+      })
+    }
   }
-  if(caution)return row('boundary_caution','支持','',raw)
+  if(caution)return row('boundary_caution','支持','',raw,cells,undefined,undefined,{uiCategory:'范围说明'})
   // Single-cell continuity/no-rebound and affirmative high-threshold check (e.g. 再未反弹 vs 再也没有反弹).
   if(codes.length===1&&/(?:再未|未再|再也没|再也没有|不再|再也不会|没有再|没再|从未|未曾).{0,6}(?:反弹|复发|回升|再达高线|达到高线)|(?:再次|再度|又|再)(?:达到|达)高线/.test(s)){
     const cell=cells[0] as LakeCell
@@ -906,12 +1084,18 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
   if(risks.length){
     const key=risks.includes('scope')?'scope':risks[0]
     const [claim]=lakeReasons[key]
-    const denied=risks.includes('continuity')&&hasReturn
+    const explicitContinuityClaim=/(?:再未|未再|再也没|再也没有|不再|不会再|彻底消除|彻底清除|彻底根治|彻底解决|永不再|一劳永逸|不可逆)/.test(s)
+    const denied=risks.includes('continuity')&&hasReturn&&(codes.length>0||explicitContinuityClaim)
     const suggestion=denied&&codes.length===1?codes[0]+' 首达后反弹。':lakeLimits[key]+'。'
     const extraCause=risks.includes('cause')&&/工程|补水|清淤|调水/.test(s)?'工程归因缺少时点、流量与可比对照资料。':''
     const extraScope=risks.includes('scope')&&/湿地|岸带/.test(s)?'岸带植被与湖体藻类分属不同监测对象。':''
-    return row(claim,denied?'矛盾':key==='scope'?'范围不明':'证据不足',
-      [...risks.map(r=>lakeReasons[r][1]),extraScope,extraCause,denied?'锁定格网已有首达后反弹记录。':''].filter(Boolean).join(''),suggestion)
+    const reasonText=[...risks.map(r=>lakeReasons[r][1]),extraScope,extraCause,denied?'锁定格网已有首达后反弹记录。':''].filter(Boolean).join('')
+    return row(claim,denied?'矛盾':key==='scope'?'范围不明':'证据不足',reasonText,suggestion,cells,undefined,undefined,{
+      uiCategory:denied?'事实冲突':'推理越界',
+      match:denied
+        ?{kind:'conflict',evidenceId:info.runId,field:'continuity',sourceValue:'存在首达后反弹',statedValue:raw}
+        :{kind:'overreach',reason:reasonText,needs:risks.includes('quality')?['对应月份生态环境部湖体月报或断面实测','限定观测时段与湖区']:['补充同格、同期实测与可比对照']},
+    })
   }
   const relative='ruleVersion' in info&&info.ruleVersion==='dianchi-relative-v1'
   if(relative){
@@ -923,7 +1107,13 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
   if(s==='不能判定水华消退或反弹'&&!calibrated)return row('boundary_caution','支持','',raw)
   if(/(?:不(?!足)|并非|没有|未曾|未再|从未|再未|未出现|否认|无法|未能)/.test(s))
     return unknown('请核对否定范围、格号和时间。')
-  if(/(?:^|[^A-Za-z])(?:FAI|NDVI|MNDWI)/i.test(s)&&!s.toUpperCase().includes(spec.index))return unknown('指标与当前试验不一致。')
+  if(/(?:^|[^A-Za-z])(?:FAI|NDVI|MNDWI)/i.test(s)&&!s.toUpperCase().includes(spec.index)){
+    const mentioned=s.toUpperCase().match(/\b(FAI|NDVI|MNDWI)\b/)?.[1]??'该指标'
+    return row('other','证据不足',`当前格网仅提供 ${spec.index}（250 m 有效面积加权），不能验证所写的 ${mentioned}。请补充同格同期的 ${mentioned} 来源。`,'',[],undefined,undefined,{
+      uiCategory:'待补证',
+      match:{kind:'missing',reason:`指标与当前试验（${spec.index}）不一致`,needs:[`补充 ${mentioned} 同格同期来源`]},
+    })
+  }
   let body=s.replace(/^(?:其中|另有|共计|共有|本次|共|有)/,'').replace(/^本批(?=\d+格资料不足$)/,'')
   const prefix=body.match(/^(?:本批)?(\d+)个?(?:格|格网|网格)(?:中|里)(?:共有|共|有)?/)
   if(prefix){
@@ -939,7 +1129,13 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
   if(codes.length===1&&explicitYm.length>=1&&/(?:无读数|无影像|缺测|无有效影像|缺测未定)/.test(s)&&!/(?:按0|填0|记为0|记为0\.0|正常|无水华)/.test(s)){
     const indices=explicitYm.map(ym=>frames.findIndex(f=>f.start.slice(0,7)===ym))
     if(indices.some(i=>i<0))return unknown('年月超出 2015-01—2025-12 观测窗口。')
-    return indices.every(i=>cells[0].level[i]===null)?row('gap','支持','',raw,cells,indices):row('gap','矛盾','所列月份包含有效读数。')
+    const ok=indices.every(i=>cells[0].level[i]===null)
+    const idx0=indices[0]
+    const ym0=frames[idx0].start.slice(0,7)
+    const gridCite:CitationKey={type:'grid',run:info.runId,metric:String(spec.index),cell:codes[0],ym:ym0,frame:idx0,value:cells[0].level[idx0],aggregation:'有效面积加权',resolutionM:250}
+    return ok
+      ?row('gap','支持','',raw,cells,indices,undefined,{uiCategory:'相符',citationKeys:[gridCite],match:{kind:'match',evidenceId:`${info.runId}/${codes[0]}/${ym0}`,field:String(spec.index),sourceValue:'缺测',statedValue:'缺测'}})
+      :row('gap','矛盾','所列月份包含有效读数。','',cells,indices,undefined,{uiCategory:'事实冲突',citationKeys:[gridCite],match:{kind:'conflict',evidenceId:`${info.runId}/${codes[0]}/${ym0}`,field:String(spec.index),sourceValue:cells[0].level[idx0]??'缺测',statedValue:'缺测'}})
   }
   if(codes.length===1&&frame>=0&&/(?:无读数|无影像|缺测)/.test(s)&&!/(?:按0|填0|记为0|正常|无水华)/.test(s)){
     return cells[0].level[frame]===null?row('gap','支持','',raw,cells,[frame]):row('gap','矛盾','该期包含有效读数。')
@@ -995,8 +1191,31 @@ export function checkClaims(cx:Context,draft:string,meta:ClaimAnalysis=rulesOnly
       arr.push(part)
       bySentence.set(part.sentence,arr)
     }
-    return parts.map(part=>{
-      const list=bySentence.get(part.sentence)??[part]
+    const mergedParts:Fragment[]=[]
+    for(const list of bySentence.values()){
+      let prefixStart:number|null=null
+      for(let idx=0;idx<list.length;idx++){
+        const part=list[idx]
+        if(idx<list.length-1&&isPureLakeContextPrefix(part.text,list.length,idx)){
+          if(prefixStart===null)prefixStart=part.start
+          continue
+        }
+        if(prefixStart!==null){
+          mergedParts.push({sentence:part.sentence,start:prefixStart,end:part.end,text:draft.slice(prefixStart,part.end)})
+          prefixStart=null
+        }else{
+          mergedParts.push(part)
+        }
+      }
+    }
+    const mergedBySentence=new Map<number,Fragment[]>()
+    for(const part of mergedParts){
+      const arr=mergedBySentence.get(part.sentence)??[]
+      arr.push(part)
+      mergedBySentence.set(part.sentence,arr)
+    }
+    return mergedParts.map(part=>{
+      const list=mergedBySentence.get(part.sentence)??[part]
       const fullSentence=draft.slice(list[0].start,list.at(-1)!.end)
       const partIdx=list.indexOf(part)
       const hb=matchHandbookSentence(fullSentence)
