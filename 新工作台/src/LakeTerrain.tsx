@@ -275,8 +275,9 @@ export function LakeTerrain({
   const markersRef = useRef<{ mk: Marker; minZoom: number }[]>([])
   const windMarkersRef = useRef<Marker[]>([])
   const siteAbortRef = useRef<AbortController | null>(null)
-  const loadedSitesRef = useRef<Set<string>>(new Set())
-  const loadedCloseupsRef = useRef<Set<string>>(new Set())
+  const mapAbortRef = useRef<AbortController | null>(null)
+  const siteStatusRef = useRef<Map<string, 'idle' | 'loading' | 'ready' | 'failed'>>(new Map())
+  const closeupStatusRef = useRef<Map<string, 'idle' | 'loading' | 'ready' | 'failed'>>(new Map())
   const programmaticMove = useRef(false)
   const measureOnRef = useRef(measureOn); measureOnRef.current = measureOn
   const pitchRef = useRef(pitch); pitchRef.current = pitch
@@ -519,16 +520,60 @@ export function LakeTerrain({
     return () => document.removeEventListener('fullscreenchange', onFs)
   }, [])
 
+  function ensureHdCloseups(map: MapLibreMap | null) {
+    if (!map || map.getZoom() < 14.2) return
+    const closeups = (dianchiBasinScene as { closeups?: { id: string; file: string; bounds: number[] }[] }).closeups ?? []
+    const vb = map.getBounds()
+    const [vw, vs, ve, vn] = [vb.getWest(), vb.getSouth(), vb.getEast(), vb.getNorth()]
+    const signal = mapAbortRef.current?.signal ?? new AbortController().signal
+    for (const hd of closeups) {
+      const [hw, hs, he, hn] = hd.bounds
+      const intersects = !(he < vw || hw > ve || hn < vs || hs > vn)
+      if (!intersects) continue
+      const st = closeupStatusRef.current.get(hd.id)
+      if (st === 'loading' || st === 'ready' || map.getSource('hd-offline-' + hd.id)) continue
+      closeupStatusRef.current.set(hd.id, 'loading')
+      void loadDetail(hd.id, signal).then((ok) => {
+        if (!ok || signal.aborted) {
+          if (!signal.aborted) closeupStatusRef.current.set(hd.id, 'failed')
+          return
+        }
+        closeupStatusRef.current.set(hd.id, 'ready')
+        if (map.getSource('hd-offline-' + hd.id)) return
+        try {
+          map.addSource('hd-offline-' + hd.id, {
+            type: 'image',
+            url: nearbyAsset(hd.file),
+            coordinates: [[hw, hn], [he, hn], [he, hs], [hw, hs]],
+          })
+          const beforeId = map.getLayer('water-ref-fill') ? 'water-ref-fill' : undefined
+          map.addLayer({ id: 'hd-offline-' + hd.id, type: 'raster', source: 'hd-offline-' + hd.id, paint: { 'raster-fade-duration': 120 } }, beforeId)
+        } catch {
+          closeupStatusRef.current.set(hd.id, 'failed')
+        }
+      }).catch(() => {
+        if (!signal.aborted) closeupStatusRef.current.set(hd.id, 'failed')
+      })
+    }
+  }
+
   function triggerSiteLoad(siteId: string, map: MapLibreMap | null) {
     const site = sites.find((s) => s.id === siteId)
-    if (!site || loadedSitesRef.current.has(site.id)) return
+    if (!site) return
     setActiveSiteName(site.name)
+    ensureHdCloseups(map)
+    const curStatus = siteStatusRef.current.get(site.id)
+    if (curStatus === 'ready' || curStatus === 'loading') return
+    siteStatusRef.current.set(site.id, 'loading')
     siteAbortRef.current?.abort()
     const ctrl = new AbortController()
     siteAbortRef.current = ctrl
     void loadSite(site.id, ctrl.signal).then((res) => {
-      if (ctrl.signal.aborted) return
-      loadedSitesRef.current.add(site.id)
+      if (ctrl.signal.aborted) {
+        if (siteStatusRef.current.get(site.id) === 'loading') siteStatusRef.current.set(site.id, 'idle')
+        return
+      }
+      siteStatusRef.current.set(site.id, res.imageryOk && !res.degradedReason ? 'ready' : res.imageryOk ? 'ready' : 'failed')
       if (res.degradedReason) {
         setSiteDegraded((prev) => ({ ...prev, [site.id]: res.degradedReason! }))
       } else {
@@ -547,7 +592,7 @@ export function LakeTerrain({
             url: nearbyAsset(site.imagery.file),
             coordinates: [[w, n], [e, n], [e, s], [w, s]],
           })
-          const beforeId = map.getLayer('water-ref-fill') ? 'water-ref-fill' : undefined
+          const beforeId = map.getStyle()?.layers?.find((l) => l.id.startsWith('hd-offline-') || l.id === 'water-ref-fill')?.id
           map.addLayer(
             {
               id: 'closeup-' + site.id,
@@ -562,27 +607,10 @@ export function LakeTerrain({
           )
         } catch {}
       }
-      if (map && res.imageryOk && map.getZoom() >= 14.5) {
-        const closeups = (dianchiBasinScene as { closeups?: { id: string; file: string; bounds: number[] }[] }).closeups ?? []
-        const hd = closeups.find((c) => c.id.startsWith(site.id))
-        if (hd && !loadedCloseupsRef.current.has(hd.id)) {
-          loadedCloseupsRef.current.add(hd.id)
-          void loadDetail(hd.id, ctrl.signal).then((ok) => {
-            if (!ok || ctrl.signal.aborted || map.getSource('hd-offline-' + hd.id)) return
-            const [w, s, e, n] = hd.bounds
-            try {
-              map.addSource('hd-offline-' + hd.id, {
-                type: 'image',
-                url: nearbyAsset(hd.file),
-                coordinates: [[w, n], [e, n], [e, s], [w, s]],
-              })
-              const beforeId = map.getLayer('water-ref-fill') ? 'water-ref-fill' : undefined
-              map.addLayer({ id: 'hd-offline-' + hd.id, type: 'raster', source: 'hd-offline-' + hd.id, paint: { 'raster-fade-duration': 120 } }, beforeId)
-            } catch {}
-          })
-        }
-      }
-    }).catch(() => {})
+      if (map && res.imageryOk) ensureHdCloseups(map)
+    }).catch(() => {
+      if (!ctrl.signal.aborted) siteStatusRef.current.set(site.id, 'failed')
+    })
   }
 
   useEffect(() => {
@@ -596,6 +624,7 @@ export function LakeTerrain({
     }
 
     const stop = new AbortController()
+    mapAbortRef.current = stop
     nearbyProtocol()
     const basinDem = dianchiBasinScene.elevation
     const [bw, bs, be, bn] = dianchiBasinScene.imagery.bounds
@@ -715,14 +744,20 @@ export function LakeTerrain({
     const scheduleHud = () => { if (!hudRaf) hudRaf = requestAnimationFrame(flushHud) }
     map.on('move', scheduleHud)
 
-    map.on('moveend', () => {
+    const syncViewportSites = () => {
       if (!alive) return
       const c = map.getCenter(), z = map.getZoom()
       if (z >= 12.2) {
         const hitSite = nearbyAt(c.lng, c.lat)
         if (hitSite) triggerSiteLoad(hitSite.id, map)
+        else setActiveSiteName('')
+      } else {
+        setActiveSiteName('')
       }
-    })
+      ensureHdCloseups(map)
+    }
+    map.on('moveend', syncViewportSites)
+    map.on('zoomend', syncViewportSites)
 
     map.on('click', (ev) => {
       if (measureOnRef.current) {
@@ -808,7 +843,7 @@ export function LakeTerrain({
               url: nearbyAsset(dianchiBasinScene.imagery.file),
               coordinates: [[bw, bn], [be, bn], [be, bs], [bw, bs]],
             })
-            const beforeId = map.getLayer('water-ref-fill') ? 'water-ref-fill' : undefined
+            const beforeId = map.getStyle()?.layers?.find((l) => l.id.startsWith('closeup-') || l.id.startsWith('hd-offline-') || l.id === 'water-ref-fill')?.id
             map.addLayer({ id: 'basin-base', type: 'raster', source: 'basin-img', paint: { 'raster-fade-duration': 140 } }, beforeId)
           } catch {}
         }
@@ -861,8 +896,8 @@ export function LakeTerrain({
       markersRef.current = []
       for (const mk of windMarkersRef.current) mk.remove()
       windMarkersRef.current = []
-      loadedSitesRef.current.clear()
-      loadedCloseupsRef.current.clear()
+      siteStatusRef.current.clear()
+      closeupStatusRef.current.clear()
       current.current?.remove()
       current.current = null
     }
@@ -1320,7 +1355,8 @@ export function LakeTerrain({
               <span><Mountain size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} /><b>{frameLabel}</b></span>
               <span>Z <b>{hud.zoom.toFixed(2)}</b></span>
               <span>倾角 <b>{hud.pitch}°</b></span>
-              {activeSiteName && <span>当前样区：{activeSiteName}</span>}
+              {activeSiteName && <span>当前视野：{activeSiteName}</span>}
+              {picked?.kind === 'cell' && <span>已选格网：{picked.id}</span>}
             </div>
           </>
         )}

@@ -163,12 +163,12 @@ export default function App(){
     <div className="dc-body">
       <main ref={content}>
         <div className="dc-width" data-stage={page===1?'observatory':undefined}>
-          {page===0&&<Hero evidenceCount={evidenceCount} totalEvidenceCount={totalEvidenceCount} onInspectDemo={inspectDemo} onPasteDraft={pasteDraft} onInspectAiDemo={inspectAiDemo} onOpenSources={()=>{evaluate(true);go(3)}}/>}
+          {page===0&&<Hero evidenceCount={evidenceCount} totalEvidenceCount={totalEvidenceCount} onInspectDemo={inspectDemo} onPasteDraft={pasteDraft} onInspectAiDemo={inspectAiDemo} onOpenSources={()=>{evaluate(true);go(3)}} onOpenReversal={()=>{setYears({year:2025,base:2024});go(1);requestAnimationFrame(()=>setTimeout(()=>document.getElementById('sample-reversal')?.scrollIntoView({behavior:'smooth',block:'start'}),120))}}/>}
           {(page===2||page===3)&&<div className="dc-row dc-heading"><h2>{tabs[page][0]}</h2>
           <details><summary>口径与边界</summary><p>2015–2025 年为研究窗口。按实载日期展示，缺测不插值。表层水华与断面水质分开核查，预报风温只作观测参考。助手建议须经人工复核。</p></details></div>}
           <Suspense fallback={<p role="status" style={{padding:'24px',minHeight:'680px'}}>正在准备资料…</p>}>
             {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} assistantDraft={assistantDraft} focusTarget={focusTarget} onOpenDelivery={()=>go(3)} onOpen3DCell={inspectCellIn3D} onUnsaved={guard} review={()=>go(0)}/>}
-            {page===1&&<Years theme={theme} years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} focusTarget={focusTarget} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}} onOpenFieldData={()=>go(2)}/>}
+            {page===1&&<Years theme={theme} years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} focusTarget={focusTarget} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}} onOpenFieldData={()=>go(2)} onSendToReview={text=>{setAssistantDraft({id:Date.now(),text});go(0)}}/>}
             {page===2&&<Monitoring/>}
             {page===3&&<Compliance cx={complianceCx} showEvaluation={showEvaluation} onModels={()=>{evaluate(false);content.current?.scrollTo(0,0)}}/>}
           </Suspense>

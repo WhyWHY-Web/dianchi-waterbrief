@@ -8,6 +8,7 @@ import {canReplace,readBatch,scoped,startMeeting,storeBatch,type MeetingState} f
 import {demoClaimState,isDemoClaims,PUBLIC_DEMO_DRAFT} from './demo-seed.ts'
 import {H03_DEMO_SENTENCE} from './ai-demo-replay.ts'
 import {checkClaims,initialClaims,rulesOnly} from './claim-review.ts'
+import type {AiConflictSummary} from './review-snapshot.ts'
 import {nearbyAsset,nearbyPackages} from './nearby-assets.ts'
 import {briefExamples,type PendingDraft} from './brief-examples.ts'
 import {isAiConfigured} from './ai-config.ts'
@@ -159,6 +160,7 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
   const handledAiTick=useRef(0)
   const handledAssistantDraft=useRef(0)
   const [aiConfirmTrigger,setAiConfirmTrigger]=useState(0)
+  const [aiConflicts,setAiConflicts]=useState<AiConflictSummary[]>([])
   const warning=pending||(checking?'核查仍在进行':task?'台账尚未保存':saving?'正在保存':notice)
   useEffect(()=>{onUnsaved(warning);return ()=>onUnsaved('')},[warning,onUnsaved])
   function activateAiDemo(){
@@ -262,7 +264,7 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
     wait(true);note('')
     try{
       const {exportLake}=await import('./meeting-pdf')
-      await exportLake(cx,state)
+      await exportLake(cx,state,false,undefined,false,aiConflicts)
       note('已下载一页会审简报。')
     }catch{note('简报未能导出，请检查字体与资料包。')}finally{wait(false)}
   }
@@ -293,6 +295,7 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
           onStartBlank={()=>update({...state,claims:{...state.claims,version:state.claims.version+1,draft:'',checkedAt:'',rows:[],attempts:[],meta:{...state.claims.meta,notice:''}}})}
           onOpenDelivery={onOpenDelivery}
           onChange={claims=>update({...state,claims})} onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}
+          onAiConflictsChange={setAiConflicts}
           onExportPdf={locked?undefined:pdf} pdfPending={busy}/></fieldset>
           <p role="status">{message}</p></div>
         <details className="dc-grid-details" open={typeof window==='undefined'||window.innerWidth>=960}>

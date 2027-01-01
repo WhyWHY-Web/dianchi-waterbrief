@@ -1,5 +1,6 @@
 import type {Verdict} from './claim-review.ts'
 import type {LakeAiOverlay} from './lake-claim-ai.ts'
+import {activeUrl,isAiConfigured} from './ai-config.ts'
 
 export function ClaimAiConfirm({
   reviewModel,
@@ -16,19 +17,23 @@ export function ClaimAiConfirm({
   onConfirm:()=>void
   onCancel:()=>void
 }){
+  const configured=isAiConfigured()
+  const proxyUrl=activeUrl()
   return <div className="claim-send-confirm" role="region" aria-label="AI 结构化解析发送确认">
-    <strong>AI 结构化解析（实验性）· 发送前确认（尚未发出任何网络请求）</strong>
+    <strong>{configured?'AI 结构化解析（实验性）· 发送前确认（尚未发出任何网络请求）':'AI 结构化解析 · 当前版本未配置模型代理'}</strong>
     <ul>
-      <li>接收方：<code>https://ai.hicedu.cn/</code>（受控代理转发 {reviewModel}，单次超时 {timeoutSec} 秒自动回落本地规则）</li>
-      <li>发送字段：仅发送当前脱敏原句（{draft.length} 字），不传 281 格档案与用户身份</li>
+      <li>代理通道：{configured
+        ?<><code>{proxyUrl}</code>（受控代理转发 {reviewModel}，单次超时 {timeoutSec} 秒自动回落本地规则）</>
+        :'当前站点未配置 AI 代理，仅运行本地规则核查（无外发通道）'}</li>
+      <li>发送字段：{configured?`仅发送当前脱敏原句（${draft.length} 字），不传 281 格档案与用户身份`:'不发送任何文本到云端，全部保留在浏览器本地'}</li>
       <li>约束：模型只抽 <code>quote / scope / cells / period / metric / value / claim</code>；不许造数、不许越界、不许判对错，与规则冲突时并列展示</li>
     </ul>
-    <div className="claim-send">
+    {configured&&<div className="claim-send">
       <p>{draft.trim()||'请先输入脱敏简报文本再发送。'}</p>
-    </div>
+    </div>}
     <div className="claim-ai-controls">
-      <button type="button" className="claim-action" disabled={!canSubmit} onClick={onConfirm}>确认执行 AI 结构化解析</button>
-      <button type="button" onClick={onCancel}>取消（仅用本地规则）</button>
+      {configured&&<button type="button" className="claim-action" disabled={!canSubmit} onClick={onConfirm}>确认执行 AI 结构化解析</button>}
+      <button type="button" onClick={onCancel}>{configured?'取消（仅用本地规则）':'关闭'}</button>
     </div>
   </div>
 }

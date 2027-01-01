@@ -7,6 +7,7 @@ export const RELEASE_ZIP_URL = VERSION_ZIP_URL
 export function Hero({
   onInspectAiDemo,
   onOpenSources,
+  onOpenReversal,
 }: {
   evidenceCount?: number
   totalEvidenceCount?: number
@@ -14,6 +15,7 @@ export function Hero({
   onPasteDraft?: () => void
   onInspectAiDemo: () => void
   onOpenSources: () => void
+  onOpenReversal?: () => void
 }) {
   return (
     <section className="dc-hero dc-hero-compact" aria-labelledby="hero-title">
@@ -35,6 +37,9 @@ export function Hero({
             <Sparkles size={14} aria-hidden="true" />
             AI 解析示例
           </button>
+          {onOpenReversal&&<button type="button" className="dc-hero-link-btn" onClick={onOpenReversal}>
+            同一份数据，为何一升一降？
+          </button>}
           <a className="dc-hero-download-link" href={RELEASE_ZIP_URL} target="_blank" rel="noreferrer">
             <Download size={14} aria-hidden="true" />
             离线包 {APP_VERSION}

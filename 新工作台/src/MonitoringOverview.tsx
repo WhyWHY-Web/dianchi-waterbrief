@@ -112,7 +112,8 @@ export function MonitoringOverview() {
   const [loadingRaster, setLoadingRaster] = useState(false)
   const [rasterError, setRasterError] = useState('')
   const [notice, setNotice] = useState('')
-  const [stageSize, setStageSize] = useState({ w: 560, h: 560 })
+  const [userPicked, setUserPicked] = useState(false)
+  const [stageSize, setStageSize] = useState({ w: 540, h: 540 })
 
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -141,18 +142,23 @@ export function MonitoringOverview() {
 
   useEffect(() => {
     const el = stageRef.current
-    if (!el) return
+    if (!el || compareAll) return
     const update = () => {
-      const rect = el.getBoundingClientRect()
-      const w = Math.max(240, Math.round(rect.width))
-      const h = Math.max(240, Math.round(rect.height))
+      const target = canvasRef.current ?? el
+      const rect = target.getBoundingClientRect()
+      const w = Math.max(240, Math.round(target.clientWidth || rect.width))
+      const h = Math.max(240, Math.round(target.clientHeight || rect.height))
       setStageSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }))
     }
     update()
     const ro = new ResizeObserver(update)
     ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+    window.addEventListener('resize', update)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [compareAll, areas.length])
 
   useEffect(() => {
     if (!result?.artifactId) return
@@ -378,9 +384,14 @@ export function MonitoringOverview() {
   function pickAtClientPos(clientX: number, clientY: number) {
     if (!canvasRef.current || !viewTransform || !bundle) return
     const rect = canvasRef.current.getBoundingClientRect()
-    const [utE, utN] = screenToUtm(clientX - rect.left, clientY - rect.top, viewTransform)
+    const sx = ((clientX - rect.left) / Math.max(1, rect.width)) * viewTransform.cssW
+    const sy = ((clientY - rect.top) / Math.max(1, rect.height)) * viewTransform.cssH
+    const [utE, utN] = screenToUtm(sx, sy, viewTransform)
     const idx = utmToGridIndex(utE, utN, bundle.meta.gridTransform, bundle.meta.width, bundle.meta.height)
-    if (idx.inBounds) setCursorGrid({ col: idx.col, row: idx.row })
+    if (idx.inBounds) {
+      setCursorGrid({ col: idx.col, row: idx.row })
+      setUserPicked(true)
+    }
   }
 
   async function refresh() {
@@ -400,6 +411,19 @@ export function MonitoringOverview() {
   }
 
   const indexInfo = INDEX_RAMP_INFO[layer]
+  const legendStops = useMemo(() => {
+    const [lo, hi] = indexInfo.domain
+    const fracs = [0, 0.25, 0.5, 0.75, 1]
+    const stops = fracs.map((f) => {
+      const val = lo + (hi - lo) * f
+      const [r, g, b] = colorForIndexValue(layer, val)
+      return { f, val, color: `rgb(${r}, ${g}, ${b})` }
+    })
+    return {
+      gradient: `linear-gradient(90deg, ${stops.map((s) => `${s.color} ${(s.f * 100).toFixed(0)}%`).join(', ')})`,
+      ticks: stops.map((s) => (s.val >= 0 ? `+${s.val.toFixed(2)}` : `−${Math.abs(s.val).toFixed(2)}`)),
+    }
+  }, [layer, indexInfo.domain])
 
   return <>
     <section className="dc-paper" aria-label="多源遥感解译实验室">
@@ -429,6 +453,7 @@ export function MonitoringOverview() {
                 const nextArea = areas.find((a) => a.id === nextId)
                 if (nextArea?.name === '草海') setCursorGrid({ col: 35, row: 45 })
                 else setCursorGrid({ col: 52, row: 52 })
+                setUserPicked(false)
                 setZoomMode('fit')
               }}
             >
@@ -498,10 +523,10 @@ export function MonitoringOverview() {
               aria-label="同坐标系遥感卷帘画布，方向键移动像元读数光标，左右括号调整卷帘"
               onKeyDown={(e) => {
                 if (!bundle) return
-                if (e.key === 'ArrowRight') { e.preventDefault(); setCursorGrid((g) => ({ ...g, col: Math.min(bundle.meta.width - 1, g.col + 1) })) }
-                else if (e.key === 'ArrowLeft') { e.preventDefault(); setCursorGrid((g) => ({ ...g, col: Math.max(0, g.col - 1) })) }
-                else if (e.key === 'ArrowDown') { e.preventDefault(); setCursorGrid((g) => ({ ...g, row: Math.min(bundle.meta.height - 1, g.row + 1) })) }
-                else if (e.key === 'ArrowUp') { e.preventDefault(); setCursorGrid((g) => ({ ...g, row: Math.max(0, g.row - 1) })) }
+                if (e.key === 'ArrowRight') { e.preventDefault(); setUserPicked(true); setCursorGrid((g) => ({ ...g, col: Math.min(bundle.meta.width - 1, g.col + 1) })) }
+                else if (e.key === 'ArrowLeft') { e.preventDefault(); setUserPicked(true); setCursorGrid((g) => ({ ...g, col: Math.max(0, g.col - 1) })) }
+                else if (e.key === 'ArrowDown') { e.preventDefault(); setUserPicked(true); setCursorGrid((g) => ({ ...g, row: Math.min(bundle.meta.height - 1, g.row + 1) })) }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); setUserPicked(true); setCursorGrid((g) => ({ ...g, row: Math.max(0, g.row - 1) })) }
                 else if (e.key === '[') setSplitPct((p) => Math.max(5, p - 5))
                 else if (e.key === ']') setSplitPct((p) => Math.min(95, p + 5))
               }}
@@ -579,7 +604,7 @@ export function MonitoringOverview() {
               </label>
               <div className="dc-rs-presets" role="group" aria-label="缩放与参考底图切换">
                 <button type="button" aria-pressed={zoomMode === 'fit'} onClick={() => setZoomMode('fit')}>适应</button>
-                <button type="button" aria-pressed={zoomMode === 'native'} onClick={() => setZoomMode('native')}>1∶1</button>
+                <button type="button" aria-pressed={zoomMode === 'native'} title="按 10 m 同景真彩原始分辨率 1∶1 显示" onClick={() => setZoomMode('native')}>1∶1</button>
                 <button type="button" aria-pressed={zoomMode === 'x2'} onClick={() => setZoomMode('x2')}>2×</button>
                 <button type="button" aria-pressed={leftBase === 'eox'} onClick={() => setLeftBase((b) => (b === 'tci' ? 'eox' : 'tci'))}>
                   {leftBase === 'tci' ? '切 2024 EOX 底图' : '切回 10 m 同景真彩'}
@@ -587,13 +612,16 @@ export function MonitoringOverview() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gap: 6 }}>
+            <div style={{ display: 'grid', gap: 4 }}>
               <div className="dc-obs-legend-inline">
-                <span>{indexInfo.domain[0].toFixed(2)}</span>
-                <span className="dc-obs-legend-bar" aria-hidden="true" />
-                <span>+{indexInfo.domain[1].toFixed(2)}</span>
+                <span>{legendStops.ticks[0]}</span>
+                <span className="dc-obs-legend-bar" style={{ background: legendStops.gradient }} aria-hidden="true" />
+                <span>{legendStops.ticks[4]}</span>
               </div>
-              <small style={{ color: 'var(--ui-muted)' }}>{indexInfo.legendNote} · {indexInfo.purpose}</small>
+              <div className="dc-obs-legend-ticks" aria-label={`${layer} 固定五档刻度`}>
+                {legendStops.ticks.map((t, ti) => <span key={ti}>{t}</span>)}
+              </div>
+              <small style={{ color: 'var(--ui-muted)' }}>{indexInfo.legendNote} · {indexInfo.purpose} · 1∶1 按 10 m 真彩像元定义</small>
             </div>
           </div>
 
@@ -618,7 +646,13 @@ export function MonitoringOverview() {
               ) : (
                 <p style={{ margin: 0, fontSize: 13 }}>{error ? '遥感目录读取失败' : '正在读取像元原值…'}</p>
               )}
-              <small>初始示例点（草海 R46C36，E 262475.2, N 2766024.7 m）原值为 −0.007133；拖动卷帘或调整窗宽不改变读数。</small>
+              <small>
+                {userPicked
+                  ? `${area?.name ?? '当前样区'} 第 ${activeSample?.row1 ?? '—'} 行第 ${activeSample?.col1 ?? '—'} 列（${layer}）：拖动卷帘或调整窗宽不改变该像元原值。`
+                  : area?.name === '草海' && layer === 'FAI'
+                    ? '初始示例点（草海 R46C36，E 262475.2, N 2766024.7 m）原值为 −0.007133；点击画布可读取任意像元。'
+                    : `当前展示 ${area?.name ?? '样区'}（${layer}）初始中心像元；点击画布任意位置可切换点读，拖动卷帘不改变原值。`}
+              </small>
             </div>
 
             {result && (
@@ -628,17 +662,21 @@ export function MonitoringOverview() {
                   <strong style={{ color: 'var(--ui-accent)' }}>
                     {layerStats ? `${layerStats.validPixels.toLocaleString()} / ${layerStats.aoiPixels.toLocaleString()}` : '—'}
                   </strong>
-                  <small>覆盖率 {layerStats ? `${(layerStats.coverage * 100).toFixed(2)}%` : '—'}（缺测不补零）</small>
+                  <small>
+                    {layerStats
+                      ? `覆盖 ${(layerStats.coverage * 100).toFixed(2)}% · 缺测 ${((1 - layerStats.coverage) * 100).toFixed(2)}%（不补零）`
+                      : '—'}
+                  </small>
                 </div>
                 <div className="dc-rs-stat">
-                  <span>有效解译面积</span>
+                  <span>这片灰纹为什么不能算无藻？</span>
+                  <strong>斜纹 = 样区内缺测</strong>
+                  <small>受厚云遮蔽或无效掩膜影响未获有效光学反演，依法留空，严禁计作 0 或无藻正常。</small>
+                </div>
+                <div className="dc-rs-stat">
+                  <span>有效解译面积 / {layer} 均值</span>
                   <strong>{layerStats ? `${layerStats.validAreaKm2.toFixed(2)} km²` : '—'}</strong>
-                  <small>{result.resolutionM} m 网格 · SCL 4/6 植被与水体</small>
-                </div>
-                <div className="dc-rs-stat">
-                  <span>当前均值 / 区间</span>
-                  <strong>{layerStats?.mean != null ? formatFloat32(layerStats.mean) : '—'}</strong>
-                  <small>{layerStats?.minimum != null && layerStats?.maximum != null ? `${formatFloat32(layerStats.minimum)} ～ ${formatFloat32(layerStats.maximum)}` : '—'}</small>
+                  <small>{layerStats?.mean != null ? `均值 ${formatFloat32(layerStats.mean)}（${formatFloat32(layerStats.minimum)} ～ ${formatFloat32(layerStats.maximum)}）` : `${result.resolutionM} m 网格`}</small>
                 </div>
                 <div className="dc-rs-stat">
                   <span>数据框与坐标拟合</span>

@@ -393,6 +393,7 @@ await browserModule('agent-study',[['./brief-facts.ts','./brief-facts.js'],['./a
 await browserModule('agent-analysis',[])
 await browserModule('agent',[
   ['./agent-analysis.ts','./agent-analysis.js'],
+  ['./brief-facts.ts','./brief-facts.js'],
   ['./agent-study.ts','./agent-study.js'],['./ecology.ts','./ecology.js'],['./scientific.ts','./scientific.js'],['./workflow.ts','./snapshot-io.js'],['./agent-knowledge.ts','./agent-knowledge.js'],
   [/process\.env\.JINSHA_AGENT_MODEL\s*\?\?\s*"[^"]+"/g,'"off"'],
 ])

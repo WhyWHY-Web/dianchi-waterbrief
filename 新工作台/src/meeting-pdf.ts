@@ -700,13 +700,13 @@ import type {Filter} from '../server/recovery-types.ts'
 import {summarizeBatchGaps} from './lake-gaps.ts'
 import {compareLakeYears} from './lake-comparison.ts'
 import {isDemoClaims,isDemoLedger} from './demo-seed.ts'
-import {buildReviewSnapshot,citationKeyId,formatCitationKey,type CitationKey} from './review-snapshot.ts'
+import {buildReviewSnapshot,citationKeyId,formatCitationKey,type AiConflictSummary,type CitationKey} from './review-snapshot.ts'
 
 export function sourceDigest(cx:Context){
   return assessmentDigest({runId:cx.info.runId,frames:cx.info.frames,cells:cx.visible})
 }
 
-export async function lakeBrief(cx:Context,state:MeetingState,digest:string,fontBase64?:string){
+export async function lakeBrief(cx:Context,state:MeetingState,digest:string,fontBase64?:string,aiConflicts?:AiConflictSummary[]){
   const [{jsPDF},font]=await Promise.all([import('jspdf'),fontBase64?Promise.resolve(fontBase64):loadNotoSansScRegularBase64(new URL('fonts/NotoSerifSC-Regular.ttf.gz',document.baseURI).href)])
   const doc=new jsPDF({unit:'mm',format:'a4',compress:true,putOnlyUsedFonts:true})
   doc.addFileToVFS('Noto.ttf',font)
@@ -716,7 +716,8 @@ export async function lakeBrief(cx:Context,state:MeetingState,digest:string,font
   const {info,visible}=cx
   const batchGaps=summarizeBatchGaps(visible,info.frames)
   const stage=deliveryStage(cx,state)
-  const snapshot=buildReviewSnapshot(cx,state,digest)
+  const snapshot=buildReviewSnapshot(cx,state,digest,aiConflicts)
+  const unresolvedAi=(snapshot.aiConflicts??[]).filter(c=>!c.choice)
   const isDemo=snapshot.isDemo
   const statusTag=snapshot.status==='issued'?'签发版':snapshot.status==='reviewed'?'已复核待签发':'待审稿'
   const marginX=14
@@ -760,12 +761,14 @@ export async function lakeBrief(cx:Context,state:MeetingState,digest:string,font
   y+=4.5
 
   // Handling box (derived exclusively from current ReviewSnapshot)
-  const hasAnyRisk=snapshot.claims.some(c=>c.verdict!=='支持')
-  const handlingTitle=snapshot.status==='issued'
+  const hasAnyRisk=snapshot.claims.some(c=>c.verdict!=='支持')||unresolvedAi.length>0
+  const handlingTitle=snapshot.status==='issued'&&unresolvedAi.length===0
     ?'处理意见：已完成人工复核并签发'
-    :snapshot.status==='reviewed'
-      ?'处理意见：已完成逐句裁决，待负责人核对后签发'
-      :'处理意见：'+(hasAnyRisk?'存在未解决冲突或待补证项，建议改写或补证后再审':'已核对原句与限定范围，供内部复核')
+    :unresolvedAi.length>0
+      ?`处理意见：存在 ${unresolvedAi.length} 处 AI 与规则解析分歧，暂缓定稿`
+      :snapshot.status==='reviewed'
+        ?'处理意见：已完成逐句裁决，待负责人核对后签发'
+        :'处理意见：'+(hasAnyRisk?'存在未解决冲突或待补证项，建议改写或补证后再审':'已核对原句与限定范围，供内部复核')
   const handlingBody=isDemo
     ?'演示示例说明：仅在明确演示快照中保留。表层水华光学筛查、单格读数与断面水质月报分属不同口径；缺测保留为空。'
     :'所有核查结论均绑定本次原句对应的同格、同期或同月原始资料；缺测保持为空不填零，无匹配来源时标注待补证。'
@@ -785,7 +788,7 @@ export async function lakeBrief(cx:Context,state:MeetingState,digest:string,font
   doc.setTextColor(12,83,74)
   doc.text(snapshot.status==='issued'?'已签发简报':'拟用简报（待审稿）',marginX,y)
   y+=4.5
-  const briefText=snapshot.revisedBrief||(hasAnyRisk?'存在尚未改写或待补证的片段，暂未生成可直接发布简报。':'暂无已采纳的语句，请完成逐句核查。')
+  const briefText=(!unresolvedAi.length&&snapshot.revisedBrief)?snapshot.revisedBrief:(hasAnyRisk?'存在尚未改写、未裁决 AI 分歧或待补证的片段，暂未生成可直接发布简报。':'暂无已采纳的语句，请完成逐句核查。')
   const bLines=wrapLines(briefText,contentW,9.3)
   doc.setFontSize(9.3)
   doc.setTextColor(25,40,45)
@@ -797,17 +800,22 @@ export async function lakeBrief(cx:Context,state:MeetingState,digest:string,font
   y+=2.5
 
   // 3-column sentence verification table bound 1:1 to snapshot.claims
+  const citeCodeById=new Map(snapshot.allCitations.map(c=>[citationKeyId(c.key),c.code]))
   const sentenceNums=[...new Set(snapshot.claims.map(c=>c.sentence))]
   const tableRows=sentenceNums.map(sn=>{
     const parts=snapshot.claims.filter(c=>c.sentence===sn)
     const rawParts=state.claims.rows.filter(r=>r.sentence===sn)
+    const rowConflicts=(snapshot.aiConflicts??[]).filter(c=>c.sentence===sn)
     const sentenceOrig=state.claims.draft?state.claims.draft.slice(parts[0].span[0],parts.at(-1)!.span[1]):parts.map(p=>p.original).join('，')
-    const verdicts=[...new Set(parts.map(p=>p.uiCategory||p.verdict))].join('/')
+    const verdictsBase:string[]=[...new Set(parts.map(p=>p.uiCategory||p.verdict))]
+    if(rowConflicts.some(c=>!c.choice))verdictsBase.push('AI解析分歧')
+    const verdicts=verdictsBase.join('/')
     const uniqueRefs=new Map<string,CitationKey>()
     for(const p of parts)for(const k of p.refs)uniqueRefs.set(citationKeyId(k),k)
-    const refTexts=Array.from(uniqueRefs.values()).map(k=>{
+    const refTexts=Array.from(uniqueRefs.entries()).map(([id,k])=>{
+      const code=citeCodeById.get(id)
       const base=formatCitationKey(k)
-      return k.type==='monthly'&&k.href?`${base}（原件：${k.href}）`:base
+      return code?`[${code}] ${base}`:base
     })
     const hbTexts=rawParts.flatMap(r=>r.handbook?.citations.map(c=>`${c.code} ${c.label}（${c.pageRef}）`)??[])
     const gapTexts=parts.flatMap(p=>p.gaps).filter(Boolean)
@@ -816,7 +824,9 @@ export async function lakeBrief(cx:Context,state:MeetingState,digest:string,font
     const suggestions=parts.map(p=>p.suggestion).filter(Boolean)
     const needs=parts.flatMap(p=>p.match.kind==='missing'||p.match.kind==='overreach'||p.match.kind==='qualifier'?p.match.needs:[])
     const reasons=parts.map(p=>p.reason).filter(Boolean)
+    const conflictNotes=rowConflicts.map(c=>`规则与 AI 分歧：规则=${c.ruleVerdict} vs AI=${c.aiVerdict}（${c.aiReason}）${c.choice?` · 人工暂选 ${c.choice}`:' · 待人工确认'}`)
     const need=[
+      ...conflictNotes,
       suggestions.length?`建议改法：${suggestions.join(' ')}`:'',
       needs.length?`仍需补证：${[...new Set(needs)].join('；')}`:'',
       reasons.length?`复核意见：${reasons.join('；')}`:'',
@@ -874,9 +884,6 @@ export async function lakeBrief(cx:Context,state:MeetingState,digest:string,font
   y+=4.5
 
   // Review path + Sign-off block (single source of truth from snapshot.allCitations)
-  const pathLines=snapshot.allCitations.length
-    ? snapshot.allCitations.map(c=>`[${c.code}] ${c.text}${c.key.type==='monthly'&&c.key.href?'（'+c.key.href+'）':''}`)
-    : ['本次核查尚无已绑定的单格或单月公开原件引用（仅按锁定批次或待补证口径记录）。']
   const neededFooterH=34
   if(y+neededFooterH>maxY){doc.addPage();y=14}
 
@@ -885,13 +892,37 @@ export async function lakeBrief(cx:Context,state:MeetingState,digest:string,font
   doc.text('复核路径与交接信息',marginX,y)
   y+=4.3
   doc.setFontSize(8.1)
-  doc.setTextColor(45,63,70)
-  for(const pl of pathLines){
-    for(const l of wrapLines(pl,contentW,8.1)){
+  if(snapshot.allCitations.length){
+    for(const c of snapshot.allCitations){
+      doc.setTextColor(45,63,70)
+      for(const l of wrapLines(`[${c.code}] ${c.text}`,contentW,8.1)){
+        if(y+4.2>maxY){doc.addPage();y=14}
+        doc.text(l,marginX,y)
+        y+=3.75
+      }
+      if(c.key.type==='monthly'&&c.key.href){
+        const linkLine=`原件 PDF：${c.key.href}`
+        for(const l of wrapLines(linkLine,contentW-4,7.8)){
+          if(y+4.2>maxY){doc.addPage();y=14}
+          doc.setFontSize(7.8)
+          doc.setTextColor(14,96,110)
+          doc.text(l,marginX+4,y)
+          const tw=Math.min(contentW-4,doc.getTextWidth(l))
+          doc.link(marginX+4,y-3.1,Math.max(20,tw),4.0,{url:c.key.href})
+          y+=3.75
+        }
+        doc.setFontSize(8.1)
+      }
+    }
+  }else{
+    doc.setTextColor(45,63,70)
+    for(const l of wrapLines('本次核查尚无已绑定的单格或单月公开原件引用（仅按锁定批次或待补证口径记录）。',contentW,8.1)){
+      if(y+4.2>maxY){doc.addPage();y=14}
       doc.text(l,marginX,y)
       y+=3.75
     }
   }
+  if(y+22>maxY){doc.addPage();y=14}
   y+=2.2
   doc.setDrawColor(196,209,205)
   doc.line(marginX,y,pageWidth-marginX,y)
@@ -918,9 +949,9 @@ export async function lakeBrief(cx:Context,state:MeetingState,digest:string,font
   return new Uint8Array(doc.output('arraybuffer'))
 }
 
-export async function exportLake(cx:Context,state:MeetingState,zip=false,filter?:Filter,historical=false){
+export async function exportLake(cx:Context,state:MeetingState,zip=false,filter?:Filter,historical=false,aiConflicts?:AiConflictSummary[]){
   const digest=await sourceDigest(cx)
-  const pdf=await lakeBrief(cx,state,digest)
+  const pdf=await lakeBrief(cx,state,digest,undefined,aiConflicts)
   let bytes:Uint8Array=pdf
   if(zip){
     const [{strToU8,zipSync},{reviewTemplate},{trialCsv}]=await Promise.all([import('fflate'),import('./ReviewBatch'),import('./meeting-trial.ts')])

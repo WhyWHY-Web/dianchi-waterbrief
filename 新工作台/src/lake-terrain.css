@@ -19,7 +19,7 @@
 .dc-obs-hud-top {
   position: absolute;
   top: 14px; left: 16px; right: 16px;
-  z-index: 4;
+  z-index: 8;
   display: flex; justify-content: space-between; align-items: flex-start;
   gap: 12px; flex-wrap: wrap;
   pointer-events: none;
@@ -92,10 +92,11 @@
 }
 .dc-obs-telemetry b { color: var(--ui-accent); font-weight: 600; }
 .dc-obs-zoom-warn {
-  position: absolute; left: 16px; top: 62px; z-index: 5; max-width: 460px;
+  position: absolute; left: 16px; top: 62px; z-index: 3; max-width: 460px;
   padding: 6px 12px; border-radius: 8px;
   background: var(--ui-glass); border: 1px solid var(--ui-alert);
   color: var(--ui-ink); font-size: 12px; backdrop-filter: blur(10px);
+  pointer-events: none;
 }
 .dc-obs-timebar {
   position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 4;

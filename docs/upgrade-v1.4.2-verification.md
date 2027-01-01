@@ -70,3 +70,18 @@
 | 遥感同景卷帘（1:1） | [tab2-remote-1440x900.png](screenshots/before/tab2-remote-1440x900.png) | [rs-swipe-1440x900.png](screenshots/after/rs-swipe-1440x900.png) | `10 m` 真彩 + `20 m` Float32 同 UTM 32648 坐标系严格 1:1；R46C36 恒定 `-0.007133` |
 | 遥感同步三联图 | — | [rs-three-up-1440x900.png](screenshots/after/rs-three-up-1440x900.png) | FAI / MNDWI / NDVI 同步像元光标准星与斜纹缺测标识 |
 | 2024 vs 2025 反转对照 | — | [reversal-chart-1440x900.png](screenshots/after/reversal-chart-1440x900.png) | 同零线发散条直标 `+1.51 / -1.52 / +3.40` pp 与简报规范措辞复制 |
+| 并列分区月报对照（N03） | 并列句跨区跳match、0/108 覆盖 | [01-parallel-zones-conflict.png](screenshots/after/01-parallel-zones-conflict.png) | `草海 相符 / 外海 矛盾` 分区表格、`108/108` 双对象月报引证 |
+| AI 分歧拦截与可点击 PDF | 解析冲突未拦定稿、写「0 处未纠正」 | [02-ai-conflict-blocked.png](screenshots/after/02-ai-conflict-blocked.png) | 顶栏切至 `解析不一致 · 待人工复核`、阻断区明示分歧、PDF 含 `[E1]` 与可点击 URI |
+| 遥感色标与 104×104 点读 | 直进 `?scene=overview` 色带 0px；移动端 54 处点偏 | [03-rs-legend-pixel-readout.png](screenshots/after/03-rs-legend-pixel-readout.png) | 内容区命中（1440×900 & 390×844 均为 `0` 错点）、5 档 `colorForIndexValue` 同源色带与缺测占比卡 |
+| 三维高清近景与视野状态 | Z15+ 未按需补齐 HD；切站残留旧标签 | [04-3d-hd-closeup.png](screenshots/after/04-3d-hd-closeup.png) | `zoom >= 14.2` 叠加 `haigeng-hd`/`caohai-hd`/`xishan-hd`、`z-index` 修复、`当前视野` / `已选格网` 分离 |
+
+---
+
+## 四、Round-02（RETEST 02）复测套件专项验收（针对 `Antigravity_复测用例与验收脚本.zip`）
+
+- **`check.mjs`（32 句基础）**：**32/32**（`未满足 0/32`）。
+- **`challenge.mjs`（40 句挑战）**：基线 `35/40` → 改后 **`40/40`**（攻克 `N03`/`N04` 并列分区、`N23` 多格共有值、`N24`/`N25` 同句唯一主语省年月份继承，严守 `N38`/`N39` 不跨句借用）。
+- **`matrix.mjs`（108 句并列分区矩阵）**：基线 `错句获全支持 30`、`覆盖双对象 0/108` → 改后 **`错句获全支持 0`、`真句全支持 18/18`、`覆盖双对象 108/108`、`满足双对象+裁决 108/108`**。
+- **`repeat.mjs`（年际样本反转复算）**：26 期月报目录、2024 vs 2025 `paired=2104` / `-1.5209 pp` 与 `YearExplorer`「带出处去核查」往返重算及同年份 `持平` 防零值方向条验证全过。
+- **`pixels.mjs`（108 点遥感像元与色带）**：桌面 `1440×900` **`108/108`（`incorrect: 0`，色带 `685.3 px`）**；手机 `390×844` 由基线 `54` 处偏移降至 **`0`（`108/108`，色带 `243.6 px`）**；`--outline-control` **`108/108`**；色带起止及四分位/中点色标经实时 CSS 计算与 `colorForIndexValue()` 完全对齐。
+- **`submission/*.md` 口径同步**：按现行界面按钮名（「检查这句的含义（AI）」「确认执行 AI 结构化解析」「AI 解析示例」「带出处去核查」）、**26 期**湖体月报及 **120 句**分层评测（`dev40` / `holdout40` / `holdout2_40`）完成同步并通过 `verify_release --local-only` 与 `verify_submission_consistency.mjs`。

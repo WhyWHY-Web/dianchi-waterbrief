@@ -64,6 +64,16 @@ export type SnapshotClaim = {
   gaps: string[]
 }
 
+export type AiConflictSummary = {
+  index: number
+  sentence: number
+  quote: string
+  ruleVerdict: Verdict
+  aiVerdict: Verdict
+  aiReason: string
+  choice?: 'rule' | 'ai'
+}
+
 export type ReviewSnapshot = {
   draftId: string
   revision: number
@@ -75,6 +85,7 @@ export type ReviewSnapshot = {
   allCitations: { code: string; key: CitationKey; text: string }[]
   revisedBrief: string
   generatedAt: string
+  aiConflicts?: AiConflictSummary[]
 }
 
 export function inferUiCategory(row: ClaimRow): UiRiskCategory {
@@ -139,6 +150,7 @@ export function buildReviewSnapshot(
   cx: Context,
   stateOrClaims: MeetingState | ClaimState,
   sourceHash = '',
+  aiConflicts?: AiConflictSummary[],
 ): ReviewSnapshot {
   const isMeeting = 'claims' in stateOrClaims
   const claimsState = isMeeting ? stateOrClaims.claims : stateOrClaims
@@ -211,5 +223,6 @@ export function buildReviewSnapshot(
     allCitations,
     revisedBrief: reviewedText(claimsState),
     generatedAt: claimsState.checkedAt || new Date().toISOString(),
+    ...(aiConflicts?.length ? { aiConflicts } : {}),
   }
 }

@@ -169,7 +169,7 @@ async function lakeReader(tools:StudyTools):Promise<StudyTools['readDianchi']>{
   if(!tools.newData)return
   // A owns the package reader. Reuse one validated snapshot for the whole query.
   const modulePath='./recovery-dianchi.ts'
-  const {dianchiReader}=await import(modulePath)
+  const {dianchiReader}=await import(/* @vite-ignore */ modulePath)
   const read=dianchiReader(tools.newData)
   return (path,q)=>read(path,q,async()=>{throw Error('缺少滇池目录')})
 }

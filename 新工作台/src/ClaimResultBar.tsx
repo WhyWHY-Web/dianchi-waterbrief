@@ -1,7 +1,7 @@
-import {lazy,Suspense,useEffect,useMemo,useState} from 'react'
+import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react'
 import type {Context} from './recovery-data.ts'
 import {buildSafeRevisedDraft,checkClaims,reviewedText,rulesOnly,type ClaimRow,type ClaimState,type Decision} from './claim-review.ts'
-import {buildReviewSnapshot} from './review-snapshot.ts'
+import {buildReviewSnapshot,type AiConflictSummary} from './review-snapshot.ts'
 import {piiHint} from './pii.ts'
 
 const ReviewSheetModal=lazy(()=>import('./ReviewSheetModal.tsx'))
@@ -19,6 +19,7 @@ export default function ClaimResultBar({
   pdfPending,
   storedReviewerName,
   openSheetTrigger,
+  aiConflicts,
   onChange,
   onNotice,
   onRememberReviewer,
@@ -37,6 +38,7 @@ export default function ClaimResultBar({
   pdfPending?:boolean
   storedReviewerName:string
   openSheetTrigger?:number
+  aiConflicts?:AiConflictSummary[]
   onChange:(state:ClaimState)=>void
   onNotice:(msg:string)=>void
   onRememberReviewer:(name:string)=>void
@@ -46,12 +48,23 @@ export default function ClaimResultBar({
   const [batchReviewer,setBatchReviewer]=useState(()=>state.reviewer||storedReviewerName)
   const [copiedKey,setCopiedKey]=useState('')
   const [sheetOpen,setSheetOpen]=useState(false)
-  useEffect(()=>{if(openSheetTrigger)setSheetOpen(true)},[openSheetTrigger])
+  const lastTriggerRef=useRef(openSheetTrigger??0)
+  useEffect(()=>{
+    const next=openSheetTrigger??0
+    if(next>lastTriggerRef.current){
+      lastTriggerRef.current=next
+      setSheetOpen(true)
+    }
+  },[openSheetTrigger])
+  useEffect(()=>{
+    setSheetOpen(false)
+  },[state.draft,state.version])
 
   const finalText=reviewedText(state)
   const safeDraft=useMemo(()=>buildSafeRevisedDraft(cx,rows),[cx,rows])
+  const unresolvedAi=useMemo(()=>(aiConflicts??[]).filter(c=>!c.choice),[aiConflicts])
   const copyableRevisedText=aiBlockedByParse?'':(issuedReady&&finalText?finalText:(safeDraft.ready?safeDraft.text:''))
-  const snapshot=useMemo(()=>buildReviewSnapshot(cx,state),[cx,state])
+  const snapshot=useMemo(()=>buildReviewSnapshot(cx,state,'',aiConflicts),[cx,state,aiConflicts])
   const workgroupBriefText=copyableRevisedText
     ? `【滇池水华简报核查口径】${copyableRevisedText}（依据：${snapshot.allCitations.length?snapshot.allCitations.map(c=>c.text).join('；'):`锁定 ${cx.visible.length} 格 × ${cx.info.frames.length} 期 Sentinel-2 FAI 档案与对应月报`}；缺测不插值，表层水华不直接等同断面水质达标。）`
     : ''
@@ -101,10 +114,18 @@ export default function ClaimResultBar({
       {copyableRevisedText
         ?<p>{issuedReady&&finalText?finalText:`参考安全修订稿（待人工裁决签发）：${copyableRevisedText}`}</p>
         :<div className="claim-safe-blocked" role="status">
-          <p className="claim-issue"><strong>不能自动生成安全修订稿，请人工改写</strong>（存在 {safeDraft.blockers.length} 处未纠正的矛盾、缺证或范围不明片段，已阻断复制以免带入错误断言）：</p>
-          <ul>
-            {safeDraft.blockers.map((b,bi)=><li key={bi}>第 {b.sentence} 句「{b.text}」（{b.verdict}）：{b.reason}</li>)}
-          </ul>
+          {safeDraft.blockers.length>0&&<>
+            <p className="claim-issue"><strong>不能自动生成安全修订稿，请人工改写</strong>（存在 {safeDraft.blockers.length} 处未纠正的矛盾、缺证或范围不明片段，已阻断复制以免带入错误断言）：</p>
+            <ul>
+              {safeDraft.blockers.map((b,bi)=><li key={bi}>第 {b.sentence} 句「{b.text}」（{b.verdict}）：{b.reason}</li>)}
+            </ul>
+          </>}
+          {aiBlockedByParse&&<>
+            <p className="claim-issue"><strong>存在 {Math.max(1,unresolvedAi.length)} 处 AI 与规则解析分歧，暂缓复制定稿</strong>（请先选择采信规则或 AI 要素并完成人工复核，或导出写明分歧的一页核查单 / PDF）：</p>
+            {unresolvedAi.length>0&&<ul>
+              {unresolvedAi.map(c=><li key={c.index}>第 {c.sentence} 句「{c.quote}」：规则判定「{c.ruleVerdict}」 vs AI 解析「{c.aiVerdict}」（{c.aiReason}）</li>)}
+            </ul>}
+          </>}
         </div>}
       {!issued&&!dirty&&!anyPending&&rows.some(r=>!r.decidedAt)&&<div className="claim-batch-bar">
         <input aria-label="批量复核人代号" maxLength={60} placeholder="复核人代号（用于批量留痕）" value={batchReviewer} onChange={e=>setBatchReviewer(e.target.value)}/>
@@ -122,7 +143,7 @@ export default function ClaimResultBar({
     {sheetOpen&&<Suspense fallback={null}>
       <ReviewSheetModal open={sheetOpen} onClose={()=>setSheetOpen(false)} runName={cx.info.name}
         periodLabel={`${cx.info.event.start} 至 ${cx.info.event.end}`} version={state.version}
-        reviewer={batchReviewer||state.reviewer||storedReviewerName} rows={rows} focusedRow={selected}/>
+        reviewer={batchReviewer||state.reviewer||storedReviewerName} rows={rows} focusedRow={selected} aiConflicts={aiConflicts}/>
     </Suspense>}
   </>
 }

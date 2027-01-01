@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {CheckSquare,Copy,Download,Printer,X} from 'lucide-react'
 import {downloadText} from './assessment-export.ts'
 import type {ClaimRow} from './claim-review.ts'
-import {formatCitationKey} from './review-snapshot.ts'
+import {formatCitationKey,type AiConflictSummary} from './review-snapshot.ts'
 import './review-sheet.css'
 
 type Props={
@@ -14,6 +14,7 @@ type Props={
   reviewer:string
   rows:ClaimRow[]
   focusedRow?:ClaimRow
+  aiConflicts?:AiConflictSummary[]
 }
 
 const handoffChecks=[
@@ -22,7 +23,7 @@ const handoffChecks=[
   {id:'evidence',label:'新增事实已有证据',hint:'改写稿未夹带任何原件与观测之外的新增数值或空间外推'},
 ] as const
 
-export default function ReviewSheetModal({open,onClose,runName,periodLabel,version,reviewer,rows,focusedRow}:Props){
+export default function ReviewSheetModal({open,onClose,runName,periodLabel,version,reviewer,rows,focusedRow,aiConflicts}:Props){
   const dialogRef=useRef<HTMLDialogElement>(null)
   const [scopeMode,setScopeMode]=useState<'single'|'all'>(focusedRow?'single':'all')
   const [checks,setChecks]=useState<Record<string,boolean>>({cite:false,zero:false,evidence:false})
@@ -42,11 +43,16 @@ export default function ReviewSheetModal({open,onClose,runName,periodLabel,versi
 
   const allChecked=handoffChecks.every(c=>checks[c.id])
 
+  const conflictForRow=(r:ClaimRow)=>(aiConflicts??[]).filter(c=>c.sentence===r.sentence||r.text.includes(c.quote)||c.quote.includes(r.text))
+  const unresolvedCount=(aiConflicts??[]).filter(c=>!c.choice).length
+
   const markdown=useMemo(()=>{
     const lines=[
       '# 滇池水华简报逐句一页核查单',
+      `- 范围：${scopeMode==='single'&&focusedRow?`当前片段（第 ${focusedRow.sentence} 句）`:`整稿（全部 ${rows.length} 条片段）`}`,
       `- 批次：${runName}（${periodLabel}） · 第 ${version} 版`,
       `- 复核人：${reviewer||'待填写'} · 核查时间：${new Date().toLocaleString('zh-CN')}`,
+      ...(unresolvedCount?[`- AI 与规则解析分歧：共 ${unresolvedCount} 处未裁决（需人工确认后方可定稿）`]:[]),
       '',
       '## 交接前人工三项终检',
       ...handoffChecks.map(c=>`- [${checks[c.id]?'x':' '}] **${c.label}**：${c.hint}`),
@@ -54,8 +60,13 @@ export default function ReviewSheetModal({open,onClose,runName,periodLabel,versi
       '## 逐句核查明细',
     ]
     for(const r of items){
-      lines.push(`### 第 ${r.sentence} 句 · 判定：${r.verdict} · 人工裁决：${r.decision}`)
+      const rowConflicts=conflictForRow(r)
+      const verdictText=rowConflicts.some(c=>!c.choice)?`${r.verdict} / AI解析不一致（待人工复核）`:r.verdict
+      lines.push(`### 第 ${r.sentence} 句 · 判定：${verdictText} · 人工裁决：${r.decision}`)
       lines.push(`- **原文**：${r.text}`)
+      for(const c of rowConflicts){
+        lines.push(`- **规则与 AI 分歧**：规则判定「${c.ruleVerdict}」 vs AI 解析「${c.aiVerdict}」（${c.aiReason}）${c.choice?` · 人工已暂选：${c.choice==='ai'?'AI 要素':'规则解析'}`:' · 尚未选择'}`)
+      }
       if(r.citationKeys?.length){
         lines.push(`- **定位出处**：${r.citationKeys.map(k=>formatCitationKey(k)).join('；')}`)
       }
@@ -90,7 +101,7 @@ export default function ReviewSheetModal({open,onClose,runName,periodLabel,versi
       </div>
       <div className="claim-sheet-tools">
         {focusedRow&&rows.length>1&&<button type="button" onClick={()=>setScopeMode(m=>m==='single'?'all':'single')}>
-          {scopeMode==='single'?`查看整稿（${rows.length} 条）`:'仅看当前这一句'}
+          {scopeMode==='single'?`当前：当前片段 · 切换整稿（${rows.length} 条）`:`当前：整稿（${rows.length} 条） · 切回当前片段`}
         </button>}
         <button type="button" aria-label="关闭一页核查单" onClick={onClose}><X size={18}/></button>
       </div>
@@ -108,13 +119,19 @@ export default function ReviewSheetModal({open,onClose,runName,periodLabel,versi
         <small role="status">{allChecked?'三项人工终检已确认，可打印或随交接导出。':'请逐项核对原件、缺测留空与改写证据后勾选。'}</small>
       </section>
 
-      {items.map(r=><article key={r.start} className="claim-sheet-card">
+      {items.map(r=>{
+        const rowConflicts=conflictForRow(r)
+        const hasUnresolved=rowConflicts.some(c=>!c.choice)
+        return <article key={r.start} className="claim-sheet-card">
         <div className="claim-sheet-card-head">
           <strong>第 {r.sentence} 句</strong>
-          <span className="claim-verdict-badge" data-verdict={r.verdict}>{r.verdict}</span>
+          <span className="claim-verdict-badge" data-verdict={hasUnresolved?'待人工复核':r.verdict}>{hasUnresolved?`${r.verdict} · AI分歧`:r.verdict}</span>
           <small>裁决：{r.decision}</small>
         </div>
         <p><strong>原句：</strong>{r.text}</p>
+        {rowConflicts.map(c=><p key={c.index} className="claim-issue">
+          <strong>规则与 AI 分歧：</strong>规则判定「{c.ruleVerdict}」 vs AI 解析「{c.aiVerdict}」（{c.aiReason}）{c.choice?` · 人工暂选：${c.choice==='ai'?'AI 要素':'规则解析'}`:' · 尚未选择'}
+        </p>)}
         {r.citationKeys&&r.citationKeys.length>0&&<div className="claim-sheet-cites">
           <strong>原件与格网出处：</strong>
           {r.citationKeys.map((k,ki)=><p key={ki}>{formatCitationKey(k)}{k.type==='monthly'&&k.href?<> · <a href={k.href} target="_blank" rel="noreferrer">原件链接</a></>:null}</p>)}
@@ -141,7 +158,7 @@ export default function ReviewSheetModal({open,onClose,runName,periodLabel,versi
         {!r.handbook&&r.gaps.length>0&&<p className="claim-issue"><strong>核查要点：</strong>{r.gaps.join('；')}</p>}
         {(r.replacement||r.suggestion)&&<p><strong>最小改写：</strong>{r.replacement||r.suggestion}</p>}
         {r.reason&&<p><strong>裁决理由：</strong>{r.reason}</p>}
-      </article>)}
+      </article>})}
     </div>
 
     <footer className="claim-sheet-foot">

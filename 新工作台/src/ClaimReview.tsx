@@ -8,12 +8,13 @@ import {localOnly,privatePattern} from '../server/agent-analysis.ts'
 import {formatEvidenceLabel} from './evidence-label.ts'
 import {piiHint,piiPattern} from './pii.ts'
 import type {PendingDraft} from './brief-examples.ts'
-import {isCompleteBatch,lockBrief} from './brief-editions.ts'
+import type {lockBrief} from './brief-editions.ts'
 const prosePattern=/处处|各处|每个湖湾|各湖湾|变好|高枕无忧|一劳永逸|报平安|没拍清|过关|考核|缺测|水华|蓝藻|云遮|反弹|国考|达标|根治|全湖|整体|全面|局部|态势|走出|阴霾|成效|焕发|努力|得益|治理|好转|向好|大部分|稳固|加速|不可逆|缓过来|差不多|放心|改善|显效|功劳|基本|稳中|回暖|见效|明显/
 import type {LanguageStatus} from './LanguageInsights.tsx'
 import type {Context} from './recovery-data.ts'
 import {checkClaims,canIssue,claimInputError,demoDraft,initialClaims,reviewedText,rulesOnly,sentenceEvidence,validClaims,
   type ClaimRow,type ClaimState,type ReviewAttempt} from './claim-review.ts'
+import type {AiConflictSummary} from './review-snapshot.ts'
 import type {DraftHistoryItem} from './ClaimSecondaryDrawer.tsx'
 import {PUBLIC_DEMO_DRAFT} from './claim-state.ts'
 import {H03_DEMO_SENTENCE} from './ai-demo-replay.ts'
@@ -42,7 +43,8 @@ export type ClaimReviewProps={cx:Context;state:ClaimState;onChange:(state:ClaimS
   revisionLocked:boolean;onRevise:(state:ClaimState)=>Promise<boolean>
   pendingDraft?:PendingDraft|null;onConsumeDraft?:(accepted:boolean)=>void;issued?:boolean;onChecking?:(checking:boolean)=>void
   aiConfirmTrigger?:number;onInspectAiDemo?:()=>void;onOpen3DCell?:(cell:string,frame:number)=>void
-  onExportPdf?:()=>void;pdfPending?:boolean;isPublicMode?:boolean;isDemo?:boolean;onResetDemo?:()=>void;onStartBlank?:()=>void;onOpenDelivery?:()=>void}
+  onExportPdf?:()=>void;pdfPending?:boolean;isPublicMode?:boolean;isDemo?:boolean;onResetDemo?:()=>void;onStartBlank?:()=>void;onOpenDelivery?:()=>void
+  onAiConflictsChange?:(conflicts:AiConflictSummary[])=>void}
 
 const PERSONAL_DRAFT_KEY='dianchi-personal-draft-v1'
 const FOUR_CASES=[
@@ -110,7 +112,7 @@ function splitLongBrief(raw:string,maxLen=600){
   return out.length?out:[text.slice(0,maxLen)]
 }
 
-export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,onRevise,pendingDraft,onConsumeDraft,aiConfirmTrigger,onInspectAiDemo,onOpen3DCell,onExportPdf,pdfPending,issued,onChecking,isPublicMode,isDemo,onResetDemo,onStartBlank,onOpenDelivery}:ClaimReviewProps){
+export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,onRevise,pendingDraft,onConsumeDraft,aiConfirmTrigger,onInspectAiDemo,onOpen3DCell,onExportPdf,pdfPending,issued,onChecking,isPublicMode,isDemo,onResetDemo,onStartBlank,onOpenDelivery,onAiConflictsChange}:ClaimReviewProps){
   const [dirty,setDirty]=useState(false)
   const [revision,reset]=useState(0)
   const [index,setIndex]=useState(0)
@@ -124,6 +126,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [undoCleared,setUndoCleared]=useState<string|null>(null)
   const [undoAdopt,setUndoAdopt]=useState<{draft:string;index:number}|null>(null)
   const [recheckVerified,setRecheckVerified]=useState(false)
+  const [samplesCollapsed,setSamplesCollapsed]=useState(false)
   useEffect(()=>{onChecking?.(pending);return ()=>onChecking?.(false)},[pending,onChecking])
   const cloudAvailable=isAiConfigured()
   const [cloudPref,setCloudPref]=useState(false)
@@ -145,9 +148,14 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
   const [semanticRun,setSemanticRun]=useState('')
   const [langRetryTick,setLangRetryTick]=useState(0)
   const [progress,setProgress]=useState(0)
-  const lock=useMemo(()=>{
-    if(!isCompleteBatch(cx))return null
-    return lockBrief(cx)
+  const [lock,setLock]=useState<ReturnType<typeof lockBrief>|null>(null)
+  useEffect(()=>{
+    let live=true
+    void import('./brief-editions.ts').then(m=>{
+      if(!live)return
+      setLock(m.isCompleteBatch(cx)?m.lockBrief(cx):null)
+    }).catch(()=>{if(live)setLock(null)})
+    return ()=>{live=false}
   },[cx.info,cx.rows,cx.selection])
   useEffect(()=>{
     setProgress(0)
@@ -217,6 +225,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     setCloudPref(false);setAiConfirmOpen(false);setAiParseConfirmOpen(false)
     setAiParseState({status:'idle'});setLastConfirmedDraft(null);setConflictChoices({})
     setUndoCleared(null);setUndoAdopt(null);setRecheckVerified(false)
+    if(!cleaned.trim())setSamplesCollapsed(false)
     setActiveExampleId(fromExampleId)
     if(!fromExampleId){
       setPersonalDraft(cleaned)
@@ -291,6 +300,12 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     if((state.attempts?.length??0)>176){setNotice('本版请求记录已满，请先下载交接包，再另起修订。');return}
     const next=retry?state:{...state,draft,version:state.version+(rows.length?1:0),checkedAt:new Date().toISOString(),rows:checkClaims(cx,draft),meta:rulesOnly}
     setIndex(pickHighestRiskIndex(next.rows))
+    if(next.rows.length){
+      setSamplesCollapsed(true)
+      if(typeof window!=='undefined'&&window.innerWidth<960){
+        requestAnimationFrame(()=>document.querySelector('.claim-right-col, [aria-label="人工裁决"]')?.scrollIntoView({behavior:'smooth',block:'start'}))
+      }
+    }
     if(!retry&&next.rows.length){
       const risks=next.rows.filter(r=>r.verdict!=='支持').length
       setHistoryList(saveHistoryItem({id:next.checkedAt,at:next.checkedAt,draft,summary:`${next.rows.length} 片段 · ${risks} 处需改写/补证`}))
@@ -298,7 +313,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     if(!retry)setSemanticRun('')
     if(!send){
       if(!retry)onChange(next)
-      setNotice('本地规则已完成 · 可开启 AI 结构化解析（实验性）')
+      setNotice(cloudAvailable?'本地规则已完成 · 可开启 AI 结构化解析（实验性）':'当前版本仅本地核查（未配置 AI 代理），本地规则已完成')
       return
     }
     if(!cloudAvailable){
@@ -482,6 +497,12 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
       const traceNote=langStatus.traceId?` · ${langStatus.traceId}`:''
       return '已核对 '+aiCheckedCount+'/'+sentences.length+' 句（'+sourceNote+modelNote+timeNote+traceNote+'）'+(aiExtraTotal?' · AI 补充 '+aiExtraTotal+' 项':' · 云端已完成，未发现额外风险')
     }
+    if(!rows.length){
+      return cloudAvailable?'先粘贴一句简报，默认在本地核查':'当前版本仅本地核查（未配置 AI 代理）'
+    }
+    if(!cloudAvailable){
+      return '当前版本仅本地核查（未配置 AI 代理）'
+    }
     return '本地规则已完成 · 可开启 AI 结构化解析（实验性）'
   })()
   const toggleAi=()=>{
@@ -575,6 +596,25 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
       setNotice(`实时解析未完成（${kindLabel} · ${claimParserModel} · ${reqElapsed} ms${traceId?` · ${traceId}`:''}），规则已完成`)
     }
   }
+  const aiConflicts:AiConflictSummary[]=useMemo(()=>{
+    if(aiParseState.status!=='succeeded')return []
+    const out:AiConflictSummary[]=[]
+    for(const [k,ov] of Object.entries(aiParseState.data.overlays)){
+      const idx=Number(k),r=rows[idx]
+      if(!r||ov.parseSource!=='解析不一致')continue
+      out.push({
+        index:idx,
+        sentence:r.sentence,
+        quote:ov.quote,
+        ruleVerdict:r.verdict,
+        aiVerdict:ov.aiVerdict,
+        aiReason:ov.aiReason,
+        choice:conflictChoices[idx],
+      })
+    }
+    return out
+  },[aiParseState,rows,conflictChoices])
+  useEffect(()=>{onAiConflictsChange?.(aiConflicts)},[aiConflicts,onAiConflictsChange])
   const aiBlockedByParse=aiParseState.status==='succeeded'&&Boolean(
     aiParseState.data?.extras.length||
     Object.entries(aiParseState.data?.overlays??{}).some(([idx,ov])=>{
@@ -665,9 +705,9 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           <div className="claim-ai-controls">
             <button type="button" className="claim-action" data-testid="check-claims-btn" onClick={()=>void run()} disabled={anyPending||dirty||hasRuling||revising}>核对这句话</button>
             <button type="button" className="claim-ai-switch" aria-pressed={aiParseConfirmOpen||aiParseState.status==='succeeded'} disabled={anyPending||dirty||revising} onClick={()=>setAiParseConfirmOpen(v=>!v)}>
-              检查这句的含义（AI）
+              {cloudAvailable?'检查这句的含义（AI）':'仅本地核查（未配置 AI 代理）'}
             </button>
-            {aiParseState.status==='failed'&&lastConfirmedDraft===draft&&!hasRuling&&<button type="button" className="claim-ai-switch" disabled={anyPending||dirty||revising} onClick={()=>void confirmAiParse(lastConfirmedDraft)}>
+            {cloudAvailable&&aiParseState.status==='failed'&&lastConfirmedDraft===draft&&!hasRuling&&<button type="button" className="claim-ai-switch" disabled={anyPending||dirty||revising} onClick={()=>void confirmAiParse(lastConfirmedDraft)}>
               一键重试 AI 解析
             </button>}
           </div>
@@ -681,13 +721,15 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
           <small>本版已有人工意见。要修改原文，请先归档这版并另起修订。</small>
           <button type="button" onClick={()=>void revise()} disabled={revisionLocked||anyPending||dirty||revising}>归档并另起审稿修订</button>
         </div>:<>
-          <div>
-            <small style={{display:'block',marginBottom:6}}>试一个常见错误（独立演示，不覆盖你的草稿）</small>
-            <div className="claim-samples" role="group" aria-label="试一个常见错误">
-              {FOUR_CASES.map(c=><button type="button" key={c.id} className="claim-example-chip" aria-pressed={activeExampleId===c.id} disabled={anyPending||dirty||revising}
-                onClick={()=>loadIsolatedExample(c.id,c.text)}>{c.label}</button>)}
-            </div>
-          </div>
+          {samplesCollapsed&&rows.length>0
+            ?<div><button type="button" className="claim-import-btn" onClick={()=>setSamplesCollapsed(false)}>展开常见错误示例（4 个）</button></div>
+            :<div>
+              <small style={{display:'block',marginBottom:6}}>试一个常见错误（独立演示，不覆盖你的草稿）</small>
+              <div className="claim-samples" role="group" aria-label="试一个常见错误">
+                {FOUR_CASES.map(c=><button type="button" key={c.id} className="claim-example-chip" aria-pressed={activeExampleId===c.id} disabled={anyPending||dirty||revising}
+                  onClick={()=>loadIsolatedExample(c.id,c.text)}>{c.label}</button>)}
+              </div>
+            </div>}
           <details className="claim-secondary-drawer" onToggle={e=>setSecondaryOpen(e.currentTarget.open)}>
             <summary>更多案例、90 秒演练与核查历史</summary>
             {secondaryOpen&&<Suspense fallback={<p>正在加载演练与案例…</p>}>
@@ -796,7 +838,7 @@ export default function ClaimReview({cx,state,onChange,onPending,revisionLocked,
     {!!rows.length&&<Suspense fallback={<div className="claim-result"><small>正在准备核查摘要与导出栏…</small></div>}>
       <ClaimResultBar cx={cx} state={state} rows={rows} selected={selected} issued={issued} dirty={dirty} anyPending={anyPending}
         issuedReady={issuedReady} aiBlockedByParse={aiBlockedByParse} pdfPending={pdfPending} storedReviewerName={storedReviewer()}
-        openSheetTrigger={sheetTrigger}
+        openSheetTrigger={sheetTrigger} aiConflicts={aiConflicts}
         onChange={onChange} onNotice={setNotice} onRememberReviewer={rememberReviewer} onExportPdf={onExportPdf} onOpenDelivery={onOpenDelivery}/>
     </Suspense>}
   </section>

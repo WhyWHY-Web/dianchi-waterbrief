@@ -86,7 +86,7 @@
 .claim-verdict-badge[data-verdict="支持"]{background:var(--ui-active);color:var(--ui-accent)}
 .claim-verdict-badge[data-verdict="矛盾"]{background:var(--ui-negative-bg);color:var(--ui-negative-text,var(--ui-negative))}
 .claim-verdict-badge[data-verdict="证据不足"],.claim-verdict-badge[data-verdict="范围不明"]{background:var(--ui-warning);color:var(--ui-alert)}
-.claim-verdict-badge[data-verdict="待核源"]{background:rgba(217,119,6,.16);color:#b45309;border:1px solid rgba(217,119,6,.45)}
+.claim-verdict-badge[data-verdict="待核源"],.claim-verdict-badge[data-verdict="待人工复核"]{background:rgba(217,119,6,.16);color:#b45309;border:1px solid rgba(217,119,6,.45)}
 .claim-ruling-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .claim-sheet-btn,.claim-h04-reveal{width:auto!important;min-height:34px!important;padding:5px 12px!important;font-size:.88em!important;font-weight:600;color:var(--ui-accent)!important;border-color:var(--ui-accent-edge)!important;background:var(--ui-active)!important}
 .claim-handbook-card{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--ui-accent-edge);border-radius:10px;background:var(--ui-soft);font-size:12.5px}

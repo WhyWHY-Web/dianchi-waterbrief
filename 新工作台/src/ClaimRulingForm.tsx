@@ -106,7 +106,15 @@ export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultR
     setRulingOpen(true)
     requestAnimationFrame(()=>nameInput.current?.focus())
   }
-  return <form onChange={edit} onSubmit={e=>{
+    const hasMonthly=row.citationKeys?.some(k=>k.type==='monthly')
+    const hasGrid=row.citationKeys?.some(k=>k.type==='grid')
+    const okMsg=hasMonthly?'已对照对应月份生态环境部湖体月报原件，分区水质与原句相符。'
+      :hasGrid?'已对照同格同月遥感档案原值，数值与缺测状态均相符。'
+      :'已对照锁定档案与口径限制，未发现事实冲突；请确认语义及适用范围。'
+    const unresolvedAiConflict=aiOverlay?.parseSource==='解析不一致'&&!conflictChoice
+    const displayVerdict=unresolvedAiConflict?'解析不一致 · 待人工复核':(aiOverlay&&conflictChoice==='ai'?aiOverlay.aiVerdict:row.verdict)
+    const badgeDataVerdict=unresolvedAiConflict?'待人工复核':(aiOverlay&&conflictChoice==='ai'?aiOverlay.aiVerdict:row.verdict)
+    return <form onChange={edit} onSubmit={e=>{
     e.preventDefault()
     if(saved||blocked)return
     const accepted=acceptAI||copiesAI
@@ -114,11 +122,24 @@ export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultR
     save({...row,...(ai?{ai:{...ai,accepted}}:{}),decision,reason:reason.trim(),reviewer:name.trim(),replacement:decision==='修改'?replacement.trim():'',decidedAt:new Date().toISOString()})
   }}>
     <div className="claim-ruling-title">
-      <h4>判定结果 · <b className="claim-verdict-badge" data-verdict={row.verdict}>{row.verdict}</b></h4>
+      <h4>判定结果 · <b className="claim-verdict-badge" data-verdict={badgeDataVerdict}>{displayVerdict}</b></h4>
       {onOpenSheet&&<button type="button" className="claim-sheet-btn" onClick={onOpenSheet}>一页核查单</button>}
     </div>
     {handbook&&<Suspense fallback={null}><ClaimHandbookCard text={row.text} handbook={handbook}/></Suspense>}
-    <p className="claim-issue">{row.gaps.join(' ')||'所核数量与本次记录相符，请确认句意及范围。'}</p>
+    <p className="claim-issue">{row.gaps.join(' ')||okMsg}</p>
+    {row.zoneChecks&&row.zoneChecks.length>0&&<div className="research-table" style={{margin:'8px 0'}} role="region" aria-label="分湖区月报对照">
+      <table>
+        <thead><tr><th>区域</th><th>原句</th><th>月报原值</th><th>判定</th></tr></thead>
+        <tbody>
+          {row.zoneChecks.map((z,zi)=><tr key={zi}>
+            <td>{z.zone}</td>
+            <td>{z.claimed}</td>
+            <td>{z.actual}</td>
+            <td><b className="claim-verdict-badge" data-verdict={z.matched?'支持':'矛盾'}>{z.matched?'相符':'矛盾'}</b></td>
+          </tr>)}
+        </tbody>
+      </table>
+    </div>}
     {(row.nextStep||aiOverlay?.aiNextStep)&&<p className="claim-next-step"><strong>下一步：</strong>{aiOverlay?.aiNextStep||row.nextStep}{row.missingFields?.length?`（缺失：${row.missingFields.join('、')}）`:''}</p>}
     {aiOverlay&&<Suspense fallback={null}>
       <ClaimAiIncrementCard ruleVerdict={row.verdict} ruleGap={row.gaps[0]} aiOverlay={aiOverlay}/>
