@@ -267,6 +267,7 @@ try {
     await page.route(/^https?:/, (r) => (new URL(r.request().url()).origin === origin ? r.continue() : r.abort()))
     await page.goto(origin + '/')
     await page.locator('#claim-review-title').waitFor()
+    await page.getByTestId('check-claims-btn').waitFor()
     await page.waitForTimeout(250)
     const layoutAudit = await page.evaluate(() => {
       const overflowPx = document.documentElement.scrollWidth - document.documentElement.clientWidth

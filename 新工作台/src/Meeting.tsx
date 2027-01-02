@@ -115,7 +115,16 @@ export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,aiDemoTick,as
     select(focusTarget.cell)
     seek(focusTarget.frame)
   },[focusTarget?.tick])
-  if(!info||!rows||!catalog)return <section className="dc-paper" style={{minHeight:'680px'}}><h2>草海与外海北岸</h2>{lake.error?<p>滇池格网尚未就绪，暂不能审稿。<button onClick={lake.retry}>重新读取</button></p>:'正在读取格网和观测日期…'}</section>
+  if(!info||!rows||!catalog){
+    if(delivery)return <section className="dc-paper" style={{minHeight:'680px'}}><h2>草海与外海北岸</h2>{lake.error?<p>滇池格网尚未就绪，暂不能审稿。<button type="button" onClick={lake.retry}>重新读取</button></p>:'正在读取格网和观测日期…'}</section>
+    return <section className="claim-review dc-home-editor" style={{minHeight:'680px'}} aria-label="简报核查">
+      <div className="dc-home-copy">
+        <h1 id="claim-review-title" className="dc-home-title" tabIndex={-1}>这句话，能写进简报吗？</h1>
+        <p className="dc-home-sub">核对滇池水华简报的数字、地点和月份，找到能支持原句的证据。</p>
+      </div>
+      <p role="status" className="dc-home-status">{lake.error?<>滇池格网尚未就绪，暂不能审稿。<button type="button" onClick={lake.retry}>重新读取</button></>:'正在读取格网和观测日期…'}</p>
+    </section>
+  }
   const selected=rows.find(c=>c.id===cell)??rows[0]
   const frame=Math.min(date??info.frames.length-1,info.frames.length-1)
   const cx:Context={info,catalog,rows,visible:rows,selected,frame,selection:info.runId+'?',totals:info.totals,
@@ -242,7 +251,16 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
     const timer=window.setInterval(()=>cx.change({frame:(currentFrame+1)%frameCount}),420)
     return ()=>window.clearInterval(timer)
   },[playing,delivery,frameCount,currentFrame,cx])
-  if(!cx||!state)return <section className="dc-paper" style={{minHeight:'680px'}}><p role="status">正在恢复会审记录…</p></section>
+  if(!cx||!state){
+    if(delivery)return <section className="dc-paper" style={{minHeight:'680px'}}><p role="status">正在恢复会审记录…</p></section>
+    return <section className="claim-review dc-home-editor" style={{minHeight:'680px'}} aria-label="简报核查">
+      <div className="dc-home-copy">
+        <h1 id="claim-review-title" className="dc-home-title" tabIndex={-1}>这句话，能写进简报吗？</h1>
+        <p className="dc-home-sub">核对滇池水华简报的数字、地点和月份，找到能支持原句的证据。</p>
+      </div>
+      <p role="status" className="dc-home-status">正在恢复会审记录…</p>
+    </section>
+  }
   const {info,frame,visible}=cx
   const current=cx.selected as LakeCell
   const valid=visible.filter(c=>c.level[frame]!=null)

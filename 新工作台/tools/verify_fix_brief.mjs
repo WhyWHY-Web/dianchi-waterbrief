@@ -267,7 +267,7 @@ try {
     })
 
     await page.goto(origin + '/')
-    await page.locator('#hero-title').waitFor()
+    await page.locator('#claim-review-title').waitFor()
     const box = page.getByLabel('待审原文')
     await box.waitFor()
     const manualSentences = [
@@ -332,6 +332,8 @@ try {
       if (sentence === '2025年12月草海表层水华已消失，水质达到III类。') {
         assert.ok(panelText.includes('表层水华不能判定国考水质'))
       }
+      await page.getByRole('button', { name: '返回原句' }).click()
+      await box.waitFor()
     }
 
     // P0-4 + P1-1 Unified AI Entry Browser check:
@@ -425,7 +427,12 @@ try {
     // 4. Switch to conflicting 200 on single-cell sentence -> side-by-side conflict card & copy gate
     allowExpected502 = false
     await page.goto(origin + '/')
+    await page.locator('#claim-review-title').waitFor()
+    const backBtn = page.getByRole('button', { name: '返回原句' })
+    await backBtn.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {})
+    if (await backBtn.isVisible()) await backBtn.click()
     const freshBox = page.getByLabel('待审原文')
+    await freshBox.waitFor()
     await freshBox.fill('2021年10月，R01C10的FAI是-0.01766。')
     await page.getByRole('button', { name: '核对这句话' }).click()
     await page.locator('.claim-parts button').first().waitFor()
@@ -450,7 +457,7 @@ try {
     // Verify 375x812 mobile viewport has no horizontal overflow
     await page.setViewportSize({ width: 375, height: 812 })
     await page.goto(origin + '/')
-    await page.locator('#hero-title').waitFor()
+    await page.locator('#claim-review-title').waitFor()
     const overflow375 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     assert.equal(overflow375, 0, `375 宽存在横向滚动: ${overflow375}`)
 

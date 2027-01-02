@@ -177,18 +177,19 @@ try {
 
     // 1. Offline homepage + direct editable input + 4-issue demo + version footer
     await page.goto(origin + '/')
-    await page.locator('#hero-title').waitFor()
+    await page.locator('#claim-review-title').waitFor()
+    await page.locator('.dc-footer').waitFor()
     const draftInput = page.getByLabel('待审原文')
     await draftInput.waitFor()
     assert.equal(await draftInput.evaluate((el) => el.readOnly), false, '离线首页待审原文应默认可直接输入')
     const homeText = await page.locator('body').innerText()
     assert.ok(homeText.includes('这句话，能写进简报吗？'), '离线首页必须包含主标题')
-    assert.ok(homeText.includes('给水环境简报撰稿人'), '离线首页必须包含说明文案')
+    assert.ok(homeText.includes('核对滇池水华简报的数字、地点和月份'), '离线首页必须包含说明文案')
     assert.ok(homeText.includes(APP_VERSION), `离线首页页脚应显示 ${APP_VERSION}`)
     await page.locator('.claim-secondary-drawer > summary').click()
     await page.getByRole('button', { name: '四处越界 · 构造简报' }).click()
-    await page.getByTestId('check-claims-btn').click()
     await page.locator('.claim-parts button').first().waitFor()
+    await page.locator('[aria-label="审稿证据"] h4').waitFor()
     assert.ok((await page.locator('body').innerText()).includes('401'), '离线首页核查后应显示 401 记录')
 
     // 2. Offline 3D fallback without WebGL + bundled 7-day wind/temp snapshot

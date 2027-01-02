@@ -1,6 +1,6 @@
 {
-  "measuredAt": "2027-01-02T10:41:01.901Z",
-  "origin": "http://127.0.0.1:63202",
+  "measuredAt": "2027-01-02T11:01:22.838Z",
+  "origin": "http://127.0.0.1:52555",
   "r12c04Provenance": {
     "passed": true,
     "pixel": "R46C36",
@@ -31,45 +31,45 @@
     "waterCellCount": 281,
     "runs": 10,
     "selectionReadyMs": [
-      841,
-      612,
-      819,
-      810,
-      595,
-      813,
-      801,
-      845,
-      742,
-      635
+      643,
+      625,
+      967,
+      722,
+      607,
+      799,
+      812,
+      969,
+      804,
+      591
     ],
-    "selectionReadyP50": 801,
-    "selectionReadyP95": 841,
+    "selectionReadyP50": 722,
+    "selectionReadyP95": 967,
     "terrainReadyMs": [
-      1469,
-      1438,
-      1496,
-      1441,
-      1426,
-      1420,
-      1420,
-      1472,
-      1470,
-      1418
+      1530,
+      1445,
+      1448,
+      1305,
+      1423,
+      1413,
+      1442,
+      1457,
+      1414,
+      1410
     ],
-    "terrainReadyP50": 1438,
-    "terrainReadyP95": 1472
+    "terrainReadyP50": 1423,
+    "terrainReadyP95": 1457
   },
   "imageryReadout": {
     "runs": 5,
     "readoutMs": [
+      500,
+      486,
       504,
-      514,
-      514,
-      527,
+      507,
       493
     ],
-    "p50": 514,
-    "p95": 514,
+    "p50": 500,
+    "p95": 504,
     "stretchParityVerified": true
   },
   "dprClicks": [

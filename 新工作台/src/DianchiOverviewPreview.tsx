@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FeatureCollection } from 'geojson'
-import { loadWaterReference } from './nearby.ts'
+import { loadWaterReference } from './nearby-assets.ts'
 import type { LakeCell } from './Meeting.tsx'
 
 type Props = {

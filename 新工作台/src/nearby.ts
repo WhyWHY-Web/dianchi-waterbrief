@@ -1,12 +1,10 @@
 import { addProtocol } from 'maplibre-gl'
-import type { FeatureCollection } from 'geojson'
 import { createTileCache } from './basin-tile-cache'
-import { dianchiBasinScene, nearbyAsset, nearbyAt, nearbyPackages, nearbyVersion } from './nearby-assets'
+import { dianchiBasinScene, loadAsset, loadWaterReference, nearbyAsset, nearbyAt, nearbyPackages, nearbyVersion } from './nearby-assets'
 
-export { dianchiBasinScene, nearbyAsset, nearbyAt, nearbyPackages, nearbyVersion }
+export { dianchiBasinScene, loadWaterReference, nearbyAsset, nearbyAt, nearbyPackages, nearbyVersion }
 
 const readTile = createTileCache(6 * 1024 * 1024)
-const readAsset = createTileCache(8 * 1024 * 1024, 12)
 const LAKE_DATUM_M = 1886.0
 let cleanedBasinCache: { sha256: string; promise: Promise<{ width: number; height: number; rel: Float32Array }> } | null = null
 let zeroTileCache: Promise<Blob> | null = null
@@ -96,18 +94,6 @@ export function loadBasinDemGrid(asset: typeof dianchiBasinScene.elevation, sign
   return promise
 }
 
-function loadAsset(asset: { file: string; sha256: string }, signal: AbortSignal) {
-  return readAsset(asset.sha256, signal, async (sharedSignal) => {
-    const response = await fetch(nearbyAsset(asset.file), { signal: sharedSignal })
-    if (!response.ok) throw new Error('近景资料包读取失败')
-    const bytes = await response.arrayBuffer()
-    const digest = await crypto.subtle.digest('SHA-256', bytes)
-    const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
-    if (hash !== asset.sha256) throw new Error('近景资料包校验失败')
-    return new Blob([bytes])
-  })
-}
-
 let installed = false
 export function nearbyProtocol() {
   if (installed) return
@@ -168,14 +154,6 @@ export function nearbyProtocol() {
     })
     return { data: await tile.arrayBuffer() }
   })
-}
-
-export async function loadWaterReference(signal: AbortSignal): Promise<FeatureCollection | null> {
-  const refAsset = (dianchiBasinScene as typeof dianchiBasinScene & { waterReference?: { file: string; sha256: string } }).waterReference
-  if (!refAsset) return null
-  const blob = await loadAsset(refAsset, signal)
-  const text = await blob.text()
-  return JSON.parse(text) as FeatureCollection
 }
 
 export async function loadOverview(signal: AbortSignal): Promise<{ imageryOk: boolean; elevationOk: boolean; degraded: string[] }> {
