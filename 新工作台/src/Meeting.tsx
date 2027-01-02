@@ -18,6 +18,9 @@ import {summarizeBatchGaps,summarizeFrameGaps} from './lake-gaps.ts'
 import './meeting.css'
 
 
+import type {RemoteFocusTarget} from './MonitoringOverview.tsx'
+const DianchiOverviewPreview=lazy(()=>import('./DianchiOverviewPreview.tsx'))
+const ReviewSheetModal=lazy(()=>import('./ReviewSheetModal.tsx'))
 const ReviewLedger=lazy(()=>import('./ReviewLedger'))
 const Delivery=lazy(()=>import('./MeetingDelivery'))
 
@@ -103,7 +106,7 @@ export function useLake(area='dianchi'){
   return {catalog:catalog.value,info:valid?info:undefined,rows:valid?rows:undefined,
     error:!!(catalog.error||batch.error||catalog.value&&!meta||batch.value&&!valid),retry:()=>reload(n=>n+1)}
 }
-export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,aiDemoTick,assistantDraft,focusTarget,onOpenDelivery,onOpen3DCell,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;assistantDraft?:{id:number;text:string}|null;focusTarget?:{cell:string;frame:number;tick:number}|null;onOpenDelivery?:()=>void;onOpen3DCell?:(cell:string,frame:number)=>void;onUnsaved:(s:string)=>void;review:()=>void}){
+export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,aiDemoTick,assistantDraft,focusTarget,onOpenDelivery,onOpen3DCell,onOpenRemotePixel,onOpenReversal,onOpenSources,onUnsaved,review}:{lake:ReturnType<typeof useLake>;delivery:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;assistantDraft?:{id:number;text:string}|null;focusTarget?:{cell:string;frame:number;tick:number}|null;onOpenDelivery?:()=>void;onOpen3DCell?:(cell:string,frame:number)=>void;onOpenRemotePixel?:(target:Omit<RemoteFocusTarget,'tick'>)=>void;onOpenReversal?:()=>void;onOpenSources?:()=>void;onUnsaved:(s:string)=>void;review:()=>void}){
   const {info,rows,catalog}=lake
   const [cell,select]=useState('')
   const [date,seek]=useState<number>()
@@ -124,7 +127,7 @@ export function LakeWorkspace({lake,delivery,inspectTick,pasteTick,aiDemoTick,as
         document.querySelector('.dc-grid')?.scrollIntoView({block:'start'})
       })
     }}
-  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} assistantDraft={assistantDraft} onOpenDelivery={onOpenDelivery} onOpen3DCell={onOpen3DCell} onOpenData={review}/>
+  return <Meeting key={info.runId} cx={cx} navigation={null} onUnsaved={onUnsaved} delivery={delivery} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} assistantDraft={assistantDraft} onOpenDelivery={onOpenDelivery} onOpen3DCell={onOpen3DCell} onOpenRemotePixel={onOpenRemotePixel} onOpenReversal={onOpenReversal} onOpenSources={onOpenSources} onOpenData={review}/>
 }
 
 type GeoLayer={features:{geometry:{type:string;coordinates:unknown};properties?:Record<string,unknown>}[]}
@@ -138,13 +141,14 @@ function faiFill(t:number){
 function ringPath(ring:[number,number][],x:(v:number)=>number,y:(v:number)=>number){
   return ring.map((pt,i)=>(i?'L':'M')+x(pt[0]).toFixed(1)+','+y(pt[1]).toFixed(1)).join('')+'Z'
 }
-export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiDemoTick,assistantDraft,onOpenDelivery,onOpen3DCell,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;assistantDraft?:{id:number;text:string}|null;onOpenDelivery?:()=>void;onOpen3DCell?:(cell:string,frame:number)=>void}){
+export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiDemoTick,assistantDraft,onOpenDelivery,onOpen3DCell,onOpenRemotePixel,onOpenReversal,onOpenSources,onOpenData}:MeetingProps & {delivery?:boolean;inspectTick?:number;pasteTick?:number;aiDemoTick?:number;assistantDraft?:{id:number;text:string}|null;onOpenDelivery?:()=>void;onOpen3DCell?:(cell:string,frame:number)=>void;onOpenRemotePixel?:(target:Omit<RemoteFocusTarget,'tick'>)=>void;onOpenReversal?:()=>void;onOpenSources?:()=>void}){
   const {state,update,notice,saving}=useMeeting(cx)
   const [checking,check]=useState(false),[pending,flag]=useState(''),[task,mark]=useState<string>()
   const [busy,wait]=useState(false),[message,note]=useState('')
   const [playing,setPlaying]=useState(false)
   const [showSatBg,setShowSatBg]=useState(true)
   const [mapInView,setMapInView]=useState(false)
+  const [deliverySheetOpen,setDeliverySheetOpen]=useState(false)
   const mapFrameRef=useRef<HTMLDivElement|null>(null)
   useEffect(()=>{
     const el=mapFrameRef.current
@@ -281,24 +285,46 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
   ]
   const isPublicMode=typeof document!=='undefined'&&document.documentElement.dataset.jinshaMode==='public'
   const demoActive=isDemoClaims(state.claims)||state.claims.draft===PUBLIC_DEMO_DRAFT
+  const hasCheckedRows=state.claims.rows.length>0
   return <div className="meeting">
     {warning&&<p role="status">{warning}</p>}
     <Suspense fallback={<div className="dc-paper" style={{minHeight:'680px'}}><p role="status">正在加载会审工具…</p></div>}>
-    {delivery?<><Delivery cx={cx} state={state} update={update} pending={warning} resume={()=>onOpenData?.()} locked={locked}/>
+    {delivery?<>
+      <section className="dc-paper dc-sheet-entry" aria-label="一页核查单入口">
+        <div className="dc-row">
+          <div>
+            <h3>一页核查单（改前原句 · 复查稿 · 出处与签发状态）</h3>
+            <small>{state.claims.rows.length?`当前草稿共 ${state.claims.rows.length} 条核查片段 · 第 ${state.claims.version} 版 · ${state.issued?`已签发 ${state.issued.slice(0,10)}`:'未签发（仅内部核对）'}`:'尚未在简报核查中执行核对，可先返回核查一句简报。'}</small>
+          </div>
+          <div className="dc-row" style={{gap:8}}>
+            {state.claims.rows.length>0&&<button type="button" className="claim-action" onClick={()=>setDeliverySheetOpen(true)}>打开一页核查单</button>}
+            <button type="button" onClick={()=>onOpenData?.()}>返回简报核查</button>
+          </div>
+        </div>
+      </section>
+      {deliverySheetOpen&&<ReviewSheetModal open={deliverySheetOpen} onClose={()=>setDeliverySheetOpen(false)} runName={info.name}
+        periodLabel={`${info.event.start} 至 ${info.event.end}`} version={state.claims.version}
+        reviewer={state.claims.reviewer||state.signer} rows={state.claims.rows} aiConflicts={aiConflicts} issued={state.issued}/>}
+      <Delivery cx={cx} state={state} update={update} pending={warning} resume={()=>onOpenData?.()} locked={locked}/>
       {state.ledger.tasks.length>0&&<ReviewLedger cx={cx} state={state.ledger} onPending={mark} disabled={!!state.issued} onChange={ledger=>update({...state,ledger})}/>}</>:
       <>
-        <div className="dc-split">
-        <div><fieldset disabled={!!state.issued}><ClaimReview cx={cx} state={state.claims} issued={!!state.issued} onChecking={check} onPending={flag}
-          revisionLocked={locked} isPublicMode={isPublicMode} isDemo={demoActive}
-          aiConfirmTrigger={aiConfirmTrigger} onInspectAiDemo={activateAiDemo} onOpen3DCell={onOpen3DCell}
-          onResetDemo={()=>update({...state,claims:demoClaimState(cx)})}
-          onStartBlank={()=>update({...state,claims:{...state.claims,version:state.claims.version+1,draft:'',checkedAt:'',rows:[],attempts:[],meta:{...state.claims.meta,notice:''}}})}
-          onOpenDelivery={onOpenDelivery}
-          onChange={claims=>update({...state,claims})} onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}
-          onAiConflictsChange={setAiConflicts}
-          onExportPdf={locked?undefined:pdf} pdfPending={busy}/></fieldset>
-          <p role="status">{message}</p></div>
-        <details className="dc-grid-details" open={typeof window==='undefined'||window.innerWidth>=960}>
+        <div className={hasCheckedRows?'dc-result-wrap':'dc-home-split'}>
+          <div><fieldset disabled={!!state.issued}><ClaimReview cx={cx} state={state.claims} issued={!!state.issued} onChecking={check} onPending={flag}
+            revisionLocked={locked} isPublicMode={isPublicMode} isDemo={demoActive}
+            aiConfirmTrigger={aiConfirmTrigger} onInspectAiDemo={activateAiDemo} onOpen3DCell={onOpen3DCell} onOpenRemotePixel={onOpenRemotePixel}
+            onOpenReversal={onOpenReversal} onOpenSources={onOpenSources}
+            onResetDemo={()=>update({...state,claims:demoClaimState(cx)})}
+            onStartBlank={()=>update({...state,claims:{...state.claims,version:state.claims.version+1,draft:'',checkedAt:'',rows:[],attempts:[],meta:{...state.claims.meta,notice:''}}})}
+            onOpenDelivery={onOpenDelivery}
+            onChange={claims=>update({...state,claims})} onRevise={claims=>update({...state,revision:state.revision+1,claims},true)}
+            onAiConflictsChange={setAiConflicts}
+            onExportPdf={locked?undefined:pdf} pdfPending={busy}/></fieldset>
+            {message&&<p role="status">{message}</p>}</div>
+          {!hasCheckedRows&&<div className="dc-home-map-col">
+            <DianchiOverviewPreview cells={visible} highlightedCellId={current?.id} onOpen3D={()=>onOpen3DCell?.(current?.id??'R12C04',frame)}/>
+          </div>}
+        </div>
+        <details className="dc-grid-details">
           <summary>草海与外海北岸 · 250 m 格网实测对照（{visible.length} 格 × {info.frames.length} 月）</summary>
         <section className="dc-paper dc-grid" style={{border:0,padding:0,background:'transparent',boxShadow:'none'}}>
           <div className="dc-row"><h2>草海与外海北岸</h2><select aria-label="观测月份" value={frame} onChange={e=>{setPlaying(false);cx.change({frame:+e.target.value})}}>{info.frames.map((p,i)=><option key={p.start} value={i}>{p.start.slice(0,7)}</option>)}</select></div>
@@ -365,7 +391,7 @@ export default function Meeting({cx,onUnsaved,delivery,inspectTick,pasteTick,aiD
           <p>{info.event.start} 至 {info.event.end} · {(info as LakeInfo).sample?'联调样例，未校准水华阈值。':'研究性观测。'}FAI 不能判定水质类别。</p>
         </section>
         </details>
-      </div></>}
+      </>}
     </Suspense>
   </div>
 }

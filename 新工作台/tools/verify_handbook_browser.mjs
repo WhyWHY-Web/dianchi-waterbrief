@@ -39,12 +39,25 @@ try {
   await page.route(/^https?:/, (r) => (new URL(r.request().url()).origin === origin ? r.continue() : r.abort()))
 
   // 1. Tab 0: 90-second 4-step walkthrough + H04 evidence-first reveal + 待核源 + ReviewSheetModal
+  const clickWalkthrough = async (re) => {
+    if (await page.getByRole('button', { name: '返回原句' }).count()) {
+      await page.getByRole('button', { name: '返回原句' }).click()
+    }
+    const drawer = page.locator('.claim-secondary-drawer')
+    if (await drawer.count()) {
+      if (!(await drawer.evaluate((el) => el.hasAttribute('open')))) {
+        await drawer.locator('> summary').click()
+      }
+    }
+    await page.getByRole('button', { name: re }).click()
+  }
   await page.goto(origin + '/')
+  await page.locator('#claim-review-title').waitFor()
+  await page.locator('.dc-grid-details > summary').click()
   await page.getByLabel('格网编号').waitFor()
-  await page.getByRole('button', { name: '从空白开始' }).click()
 
   // Step 1/4: T03 口径矛盾 — H04 must show evidence first and hide suggestion until revealed
-  await page.getByRole('button', { name: /1\/4 口径矛盾/ }).click()
+  await clickWalkthrough(/1\/4 口径矛盾/)
   await page.locator('.claim-handbook-card').waitFor()
   assert.equal(await page.locator('#claim-review-panel .claim-diff').count(), 0, 'H04 默认应先展示原件出处与页码，暂不展示改写差异')
   await page.getByRole('button', { name: /已核对原件出处与页码/ }).click()
@@ -53,20 +66,20 @@ try {
   assert.ok(t03Text.includes('11.4%') && t03Text.includes('正文第 500 页'), 'T03 应显示 D28 正文第 500 页与 11.4% 改写')
 
   // Step 2/4: T09 正确放行
-  await page.getByRole('button', { name: /2\/4 正确放行/ }).click()
-  await page.waitForFunction(() => document.querySelector('#claim-review-panel .claim-verdict-badge')?.textContent === '支持')
+  await clickWalkthrough(/2\/4 正确放行/)
+  await page.waitForFunction(() => document.querySelector('.claim-ruling-title .claim-verdict-badge')?.textContent === '支持')
 
   // Step 3/4: T07 同源冲突 -> 待核源
-  await page.getByRole('button', { name: /3\/4 待核源挂起/ }).click()
-  await page.waitForFunction(() => document.querySelector('#claim-review-panel .claim-verdict-badge')?.textContent === '待核源')
+  await clickWalkthrough(/3\/4 待核源挂起/)
+  await page.waitForFunction(() => document.querySelector('.claim-ruling-title .claim-verdict-badge')?.textContent === '待核源')
   await page.locator('.claim-conflict-grid').waitFor()
   const conflictText = await page.locator('.claim-conflict-grid').innerText()
   assert.ok(conflictText.includes('42.36%') && conflictText.includes('41.67%'), 'T07 应并列展示摘要与 §3.1 冲突数值')
 
   // Step 4/4: T17 局部外推 + 暂挂要求补证 + printable 「一页核查单」
-  await page.getByRole('button', { name: /4\/4 局部外推/ }).click()
-  await page.waitForFunction(() => document.querySelector('#claim-review-panel .claim-verdict-badge')?.textContent === '证据不足')
-  await page.getByRole('button', { name: '暂挂要求补证' }).click()
+  await clickWalkthrough(/4\/4 局部外推/)
+  await page.waitForFunction(() => document.querySelector('.claim-ruling-title .claim-verdict-badge')?.textContent === '证据不足')
+  await page.getByRole('button', { name: /暂挂.*补证/ }).click()
   await page.getByRole('button', { name: '一页核查单' }).first().click()
   const sheetDialog = page.getByRole('dialog', { name: '一页核查单' })
   await sheetDialog.waitFor()

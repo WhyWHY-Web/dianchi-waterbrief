@@ -39,37 +39,37 @@
 }
 
 :root[data-ui="v2"][data-theme="light"] {
-  --ui-ground: #F4F6F2;
+  --ui-ground: #FAFBF7;
   --ui-paper: #FFFFFF;
-  --ui-soft: #EBF0EC;
-  --ui-deep: #E3EBE6;
-  --ui-glass: rgba(21, 46, 49, 0.92);
+  --ui-soft: #F1F5F3;
+  --ui-deep: #E6F0EB;
+  --ui-glass: rgba(15, 50, 58, 0.94);
 
-  --ui-ink: #152E31;
-  --ui-ink-2: #264346;
-  --ui-muted: #506769;
+  --ui-ink: #0F323A;
+  --ui-ink-2: #24474E;
+  --ui-muted: #496268;
 
-  --ui-line: rgba(21, 46, 49, 0.14);
-  --ui-edge: rgba(21, 46, 49, 0.24);
-  --ui-edge-strong: rgba(21, 46, 49, 0.36);
+  --ui-line: #D3DDDA;
+  --ui-edge: #BDCEC9;
+  --ui-edge-strong: #92ADA6;
 
-  --ui-accent: #006C5B;
-  --ui-action: #006C5B;
-  --ui-action-hover: #005749;
+  --ui-accent: #006557;
+  --ui-action: #0F323A;
+  --ui-action-hover: #145960;
   --ui-on-accent: #FFFFFF;
-  --ui-focus: #006C5B;
-  --ui-active: rgba(0, 108, 91, 0.10);
-  --ui-accent-edge: rgba(0, 108, 91, 0.44);
-  --ui-hover: rgba(21, 46, 49, 0.06);
+  --ui-focus: #C16529;
+  --ui-active: #E6F0EB;
+  --ui-accent-edge: rgba(0, 101, 87, 0.44);
+  --ui-hover: rgba(15, 50, 58, 0.06);
 
-  --ui-blue: #0369A1;
+  --ui-blue: #0F5D75;
   --ui-alert: #9A4212;
-  --ui-negative: #AC401C;
-  --ui-negative-text: #8B2B0E;
-  --ui-negative-bg: rgba(172, 64, 28, 0.10);
-  --ui-warning: rgba(154, 66, 18, 0.10);
-  --ui-warning-line: rgba(154, 66, 18, 0.38);
-  --ui-shadow: 0 8px 24px rgba(21, 46, 49, 0.10);
+  --ui-negative: #9D371C;
+  --ui-negative-text: #9D371C;
+  --ui-negative-bg: #FAE9DD;
+  --ui-warning: #FAE9DD;
+  --ui-warning-line: rgba(157, 55, 28, 0.38);
+  --ui-shadow: 0 8px 24px rgba(15, 50, 58, 0.08);
 }
 
 :root[data-ui="v2"][data-theme="light"] body:has(.dc-app) {
@@ -586,9 +586,18 @@
 }
 
 :root[data-ui="v2"][data-theme="light"] .dc-app .dc-ai {
-  background: #E3EBE6;
-  color: #152E31;
-  border-color: rgba(21, 46, 49, 0.36);
+  background: #E6F0EB;
+  color: #0F323A;
+  border-color: #BDCEC9;
+}
+
+:root[data-ui="v2"][data-theme="light"] .dc-head {
+  background: rgba(250, 251, 247, 0.94);
+}
+
+:root[data-ui="v2"] .dc-app :is(button, select, input, textarea, a, summary):focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 2px;
 }
 
 @media (max-width: 1040px) {

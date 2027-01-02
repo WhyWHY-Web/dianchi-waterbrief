@@ -46,13 +46,23 @@
   border: 1px solid var(--ui-edge); background: var(--ui-paper); color: var(--ui-ink); font-size: 12.5px;
 }
 .dc-obs-layer-popover {
-  position: absolute; top: 48px; left: 0; z-index: 12; min-width: 240px;
+  position: absolute; top: 52px; left: 0; z-index: 18; min-width: 260px; max-width: min(340px, calc(100vw - 32px));
+  max-height: 70dvh; overflow-y: auto;
   display: grid; gap: 8px; padding: 12px; border-radius: 10px;
   background: var(--ui-paper); border: 1px solid var(--ui-edge);
   box-shadow: var(--ui-shadow); font-size: 12.5px; color: var(--ui-ink);
 }
-.dc-obs-layer-popover label { display: flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; }
+.dc-obs-pop-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding-bottom: 6px; border-bottom: 1px solid var(--ui-line);
+}
+.dc-obs-pop-close {
+  min-width: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 8px; flex-shrink: 0;
+}
+.dc-obs-layer-popover label { display: flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; min-height: 36px; }
 .dc-obs-pop-actions { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 6px; border-top: 1px solid var(--ui-line); }
+.dc-obs-pop-actions button { min-height: 40px; }
 .dc-obs-measure-pill {
   position: absolute; left: 16px; top: 68px; z-index: 5;
   display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px;
@@ -76,13 +86,15 @@
 }
 .dc-obs-tools {
   position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
-  z-index: 4; display: grid; gap: 6px;
+  z-index: 6; display: grid; gap: 6px;
 }
 .dc-obs-tools button {
-  width: 36px; height: 36px; padding: 0; border-radius: 10px;
+  width: 44px; height: 44px; padding: 0; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   background: var(--ui-glass); backdrop-filter: blur(14px);
   border: 1px solid var(--ui-edge); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
 }
+.dc-obs-tools button svg { width: 18px; height: 18px; flex-shrink: 0; }
 .dc-obs-telemetry {
   position: absolute; left: 16px; bottom: 14px; z-index: 4;
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
@@ -130,7 +142,7 @@
 .dc-obs-val b { color: var(--ui-accent); font-size: 16px; }
 .dc-obs-warn-note { color: var(--ui-alert); font-size: 12px; line-height: 1.45; }
 .dc-obs-legend-inline { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ui-muted); font-variant-numeric: tabular-nums; }
-.dc-obs-legend-bar { flex: 1; height: 8px; border-radius: 999px; background: linear-gradient(90deg, #155e63 0%, #1f9d8b 38%, #e59a3c 72%, #d95b38 100%); }
+.dc-obs-legend-bar { flex: 1; height: 8px; border-radius: 999px; background: linear-gradient(90deg, #165574 0%, #539dae 25%, #ecf2df 50%, #f2ac62 75%, #b33b20 100%); }
 .dc-obs-legend-swatches { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--ui-ink-2); align-items: center; }
 .dc-hatch-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--ui-line); vertical-align: -2px; background: repeating-linear-gradient(45deg, rgba(80,103,105,0.12) 0 3px, rgba(80,103,105,0.58) 3px 5px); }
 .dc-obs-degraded { display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px; background: var(--ui-warning); border-left: 3px solid var(--ui-alert); color: var(--ui-ink); }
@@ -139,15 +151,30 @@
 .dc-obs-2d-svg { width: 100%; height: 100%; max-height: 100%; border: 1px solid var(--ui-line); border-radius: 10px; background: var(--ui-paper); }
 .dc-obs-2d-svg polygon { cursor: pointer; }
 
-@media (max-width: 1040px) {
+@media (max-width: 880px) {
   .dc-obs-shell { grid-template-columns: 1fr; }
   .dc-obs-panel { border-left: 0; border-top: 1px solid var(--ui-line); max-height: none; }
 }
 @media (max-width: 700px) {
-  .dc-obs-stage { height: 470px; min-height: 440px; }
+  .dc-obs-stage { height: 500px; min-height: 460px; }
   .dc-obs-hud-top { top: 8px; left: 8px; right: 8px; gap: 6px; }
-  .dc-obs-tools { top: auto; bottom: 56px; right: 8px; transform: none; gap: 4px; }
-  .dc-obs-tools button { width: 32px; height: 32px; border-radius: 8px; }
-  .dc-obs-telemetry { left: 8px; bottom: 52px; padding: 4px 8px; gap: 6px 8px; font-size: 11px; }
-  .dc-obs-timebar { left: 8px; right: 8px; bottom: 8px; transform: none; width: auto; }
+  .dc-obs-pill-group { padding: 4px 6px; gap: 4px; }
+  .dc-obs-pill-group button { min-height: 44px; padding: 6px 10px; }
+  .dc-obs-layer-popover {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    top: auto;
+    max-width: none;
+    max-height: 62dvh;
+    z-index: 40;
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .dc-obs-tools { top: auto; bottom: 118px; right: 8px; transform: none; gap: 6px; }
+  .dc-obs-tools button { width: 44px; height: 44px; border-radius: 10px; }
+  .dc-obs-telemetry { left: 8px; right: 60px; bottom: 64px; padding: 5px 9px; gap: 6px 8px; font-size: 11.5px; }
+  .dc-obs-timebar { left: 8px; right: 8px; bottom: 8px; transform: none; width: auto; min-height: 48px; padding: 4px 8px; }
+  .dc-obs-timebar button { min-height: 44px; min-width: 44px; flex-shrink: 0; }
 }

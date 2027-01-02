@@ -1,7 +1,7 @@
 import type { Context } from './recovery-data.ts'
-import type { ClaimRow, ClaimState, Verdict } from './claim-review.ts'
-import { reviewedText } from './claim-review.ts'
+import { buildSafeRevisedDraft, reviewedText, type ClaimRow, type ClaimState, type Verdict, type ZoneCheck } from './claim-review.ts'
 import { isDemoClaims, isDemoLedger } from './demo-seed.ts'
+import type { LakeAiOverlay } from './lake-claim-ai.ts'
 import type { MeetingState } from './meeting-state.ts'
 
 export type UiRiskCategory = '事实冲突' | '推理越界' | '待补证' | '相符' | '范围说明' | '待核源'
@@ -47,6 +47,27 @@ export type CitationKey =
       href: string
     }
 
+export type EvidenceIdentity = {
+  draftVersion: number
+  span: [number, number]
+  runId: string
+  ym: string
+  zone: string
+  metric: string
+  objectKind: 'grid_250m' | 'pixel_20m' | 'monthly_report' | 'batch'
+  objectId: string
+  sourceType: 'rule' | 'ai' | 'conflict'
+  sceneId?: string
+  reportPageRef?: string
+}
+
+export type PreviousRevisionInfo = {
+  draft: string
+  version: number
+  whyWrong: string
+  revisedAt: string
+}
+
 export type SnapshotClaim = {
   id: string
   sentence: number
@@ -56,6 +77,9 @@ export type SnapshotClaim = {
   uiCategory: UiRiskCategory
   match: ClaimMatch
   refs: CitationKey[]
+  zoneChecks?: ZoneCheck[]
+  identity: EvidenceIdentity
+  aiIncrement?: string
   suggestion: string
   decision: string
   reason: string
@@ -80,7 +104,9 @@ export type ReviewSnapshot = {
   sourceHash: string
   run: string
   status: 'draft' | 'reviewed' | 'issued'
+  signoffStatus: 'unsigned' | 'reviewed' | 'issued'
   isDemo: boolean
+  previousRevision?: PreviousRevisionInfo
   claims: SnapshotClaim[]
   allCitations: { code: string; key: CitationKey; text: string }[]
   revisedBrief: string
@@ -146,11 +172,78 @@ export function formatCitationKey(k: CitationKey): string {
   return `生态环境部 ${k.ym} 全国地表水水质月报（${k.publishedAt} 发布${pageInfo ? ' · ' + pageInfo : ''}）：${k.zone}${k.field}为「${k.value}」`
 }
 
+export function extractEvidenceIdentity(
+  cx: Context,
+  row: ClaimRow,
+  draftVersion: number,
+  refs: CitationKey[],
+  aiOverlay?: LakeAiOverlay,
+): EvidenceIdentity {
+  const gridRef = refs.find((r): r is Extract<CitationKey, { type: 'grid' }> => r.type === 'grid')
+  const monthlyRef = refs.find((r): r is Extract<CitationKey, { type: 'monthly' }> => r.type === 'monthly')
+  const frameObj = gridRef ? cx.info.frames[gridRef.frame] : undefined
+  const sceneId = frameObj && 'itemId' in frameObj ? String((frameObj as { itemId?: string }).itemId ?? '') : undefined
+  const sourceType: EvidenceIdentity['sourceType'] =
+    aiOverlay?.parseSource === '解析不一致'
+      ? 'conflict'
+      : aiOverlay?.parseSource === 'AI 解析'
+        ? 'ai'
+        : 'rule'
+
+  if (gridRef) {
+    const cellObj = cx.visible.find((c) => c.id === gridRef.cell) as { sector?: string } | undefined
+    return {
+      draftVersion,
+      span: [row.start, row.end],
+      runId: cx.info.runId,
+      ym: gridRef.ym,
+      zone: cellObj?.sector === 'caohai' ? '草海' : cellObj?.sector === 'waihai_north' ? '外海北岸' : '滇池研究格网',
+      metric: gridRef.metric,
+      objectKind: 'grid_250m',
+      objectId: gridRef.cell,
+      sourceType,
+      ...(sceneId ? { sceneId } : {}),
+    }
+  }
+  if (monthlyRef) {
+    return {
+      draftVersion,
+      span: [row.start, row.end],
+      runId: cx.info.runId,
+      ym: monthlyRef.ym,
+      zone: monthlyRef.zone,
+      metric: monthlyRef.field,
+      objectKind: 'monthly_report',
+      objectId: `${monthlyRef.docId}:${monthlyRef.zone}`,
+      sourceType,
+      reportPageRef: [monthlyRef.printPage, monthlyRef.pdfPage, monthlyRef.section].filter(Boolean).join(' / '),
+    }
+  }
+  return {
+    draftVersion,
+    span: [row.start, row.end],
+    runId: cx.info.runId,
+    ym: row.period || `${cx.info.event.start.slice(0, 7)}..${cx.info.event.end.slice(0, 7)}`,
+    zone: row.subject || cx.info.name,
+    metric: String(cx.info.spec.index),
+    objectKind: 'batch',
+    objectId: row.understanding.cells[0] ?? cx.info.runId.slice(0, 12),
+    sourceType,
+  }
+}
+
+export type BuildSnapshotOptions = {
+  previousRevision?: PreviousRevisionInfo
+  aiOverlays?: Record<number, LakeAiOverlay>
+  conflictChoices?: Record<number, 'rule' | 'ai'>
+}
+
 export function buildReviewSnapshot(
   cx: Context,
   stateOrClaims: MeetingState | ClaimState,
   sourceHash = '',
   aiConflicts?: AiConflictSummary[],
+  options?: BuildSnapshotOptions,
 ): ReviewSnapshot {
   const isMeeting = 'claims' in stateOrClaims
   const claimsState = isMeeting ? stateOrClaims.claims : stateOrClaims
@@ -162,6 +255,7 @@ export function buildReviewSnapshot(
   const rows = claimsState.rows ?? []
   const allReviewed = rows.length > 0 && rows.every((r) => Boolean(r.decidedAt))
   const status: ReviewSnapshot['status'] = issued ? 'issued' : allReviewed ? 'reviewed' : 'draft'
+  const signoffStatus: ReviewSnapshot['signoffStatus'] = issued ? 'issued' : allReviewed ? 'reviewed' : 'unsigned'
 
   const citeMap = new Map<string, CitationKey>()
   const snapshotClaims: SnapshotClaim[] = rows.map((row, idx) => {
@@ -188,6 +282,11 @@ export function buildReviewSnapshot(
       const key = citationKeyId(k)
       if (!citeMap.has(key)) citeMap.set(key, k)
     }
+    const aiOv = options?.aiOverlays?.[idx]
+    const identity = extractEvidenceIdentity(cx, row, claimsState.version, refs, aiOv)
+    const aiIncrement = aiOv && aiOv.aiVerdict !== row.verdict
+      ? `${aiOv.quote} → ${aiOv.aiVerdict}：${aiOv.aiReason}`
+      : undefined
     return {
       id: `c-${claimsState.version}-${idx + 1}-${row.start}`,
       sentence: row.sentence,
@@ -197,6 +296,9 @@ export function buildReviewSnapshot(
       uiCategory: inferUiCategory(row),
       match: inferClaimMatch(row),
       refs,
+      ...(row.zoneChecks?.length ? { zoneChecks: row.zoneChecks } : {}),
+      identity,
+      ...(aiIncrement ? { aiIncrement } : {}),
       suggestion: row.replacement.trim() || row.suggestion || '',
       decision: row.decision,
       reason: row.reason,
@@ -212,16 +314,28 @@ export function buildReviewSnapshot(
     text: formatCitationKey(key),
   }))
 
+  const hasUnresolvedConflict = Boolean(aiConflicts?.some((c) => !c.choice))
+  const safe = buildSafeRevisedDraft(cx, rows)
+  const revisedBrief = hasUnresolvedConflict
+    ? ''
+    : status === 'issued'
+      ? reviewedText(claimsState)
+      : safe.ready
+        ? safe.text
+        : ''
+
   return {
     draftId: `${cx.info.runId}:v${revision}:${claimsState.checkedAt || 'unchecked'}`,
     revision,
     sourceHash,
     run: cx.info.runId,
     status,
+    signoffStatus,
     isDemo,
+    ...(options?.previousRevision ? { previousRevision: options.previousRevision } : {}),
     claims: snapshotClaims,
     allCitations,
-    revisedBrief: reviewedText(claimsState),
+    revisedBrief,
     generatedAt: claimsState.checkedAt || new Date().toISOString(),
     ...(aiConflicts?.length ? { aiConflicts } : {}),
   }

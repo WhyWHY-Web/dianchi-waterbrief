@@ -1,0 +1,154 @@
+{
+  "measuredAt": "2027-01-02T10:41:01.901Z",
+  "origin": "http://127.0.0.1:63202",
+  "r12c04Provenance": {
+    "passed": true,
+    "pixel": "R46C36",
+    "val": "-0.007133",
+    "gridVal": "-0.0070173",
+    "zoomPxRes": "1.25 米 / 屏幕像素"
+  },
+  "p4FourClauseWorkflow": {
+    "passed": true,
+    "initialVerdicts": [
+      "矛盾",
+      "矛盾",
+      "矛盾",
+      "矛盾"
+    ],
+    "postAdoptUnsigned": true
+  },
+  "terrain3d": {
+    "presetsTested": [
+      "north",
+      "xishan",
+      "basin",
+      "topdown",
+      "cell"
+    ],
+    "rapidMonthSwitches": 20,
+    "shoreCellCount": 63,
+    "waterCellCount": 281,
+    "runs": 10,
+    "selectionReadyMs": [
+      841,
+      612,
+      819,
+      810,
+      595,
+      813,
+      801,
+      845,
+      742,
+      635
+    ],
+    "selectionReadyP50": 801,
+    "selectionReadyP95": 841,
+    "terrainReadyMs": [
+      1469,
+      1438,
+      1496,
+      1441,
+      1426,
+      1420,
+      1420,
+      1472,
+      1470,
+      1418
+    ],
+    "terrainReadyP50": 1438,
+    "terrainReadyP95": 1472
+  },
+  "imageryReadout": {
+    "runs": 5,
+    "readoutMs": [
+      504,
+      514,
+      514,
+      527,
+      493
+    ],
+    "p50": 514,
+    "p95": 514,
+    "stretchParityVerified": true
+  },
+  "dprClicks": [
+    {
+      "dpr": 1,
+      "passed": true
+    },
+    {
+      "dpr": 1.25,
+      "passed": true
+    },
+    {
+      "dpr": 2,
+      "passed": true
+    }
+  ],
+  "viewports": [
+    {
+      "width": 320,
+      "height": 740,
+      "overflowPx": 0,
+      "occludedCount": 0,
+      "ctaBottom": 659
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0,
+      "occludedCount": 0,
+      "ctaBottom": 574
+    },
+    {
+      "width": 414,
+      "height": 896,
+      "overflowPx": 0,
+      "occludedCount": 0,
+      "ctaBottom": 574
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0,
+      "occludedCount": 0,
+      "ctaBottom": 472
+    },
+    {
+      "width": 834,
+      "height": 1112,
+      "overflowPx": 0,
+      "occludedCount": 0,
+      "ctaBottom": 472
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "overflowPx": 0,
+      "occludedCount": 0,
+      "ctaBottom": 469
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0,
+      "occludedCount": 0,
+      "ctaBottom": 430
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "occludedCount": 0,
+      "ctaBottom": 435
+    }
+  ],
+  "faultInjection": {
+    "overviewAbortRetryOk": true,
+    "aiAbortFallbackOk": true,
+    "webglDisabledFallback281Ok": true
+  },
+  "consoleErrors": [],
+  "pageErrors": []
+}

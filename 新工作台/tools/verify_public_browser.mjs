@@ -49,9 +49,10 @@ if(process.env.DIANCHI_SITE){
         for(const query of ['','?scene=overview','?pane=years','?scene=methods&demo=1']){
           await page.goto(origin+(hasRootBase?'/deep/read':'/')+query)
           if(!query){
-            await page.locator('#hero-title').waitFor()
+            await page.locator('#claim-review-title').waitFor()
             await page.getByLabel('待审原文').waitFor()
-            await page.getByText('助手',{exact:true}).first().click()
+            await page.getByRole('button',{name:'工具菜单'}).click()
+            await page.getByRole('menuitem',{name:'打开证据助手'}).click()
             const input=page.getByLabel('向助手提问')
             await input.fill('明年夏天滇池水华暴发概率是多少？')
             await input.press('Enter')
@@ -71,7 +72,7 @@ if(process.env.DIANCHI_SITE){
           }else if(query.includes('years')){
             await page.waitForFunction(()=>document.querySelectorAll('.dc-trends > section.dc-paper svg').length===4)
             await page.locator('canvas.maplibregl-canvas').waitFor()
-            const toggle=page.getByRole('button',{name:/三维地形 34°|俯视读数 0°/})
+            const toggle=page.getByRole('button',{name:/切到俯视 0°|三维地形 34°|俯视读数 0°/})
             for(let i=0;i<6;i++)await toggle.click()
             await page.waitForTimeout(900)
             assert.equal(await page.getByRole('alert').count(),0)

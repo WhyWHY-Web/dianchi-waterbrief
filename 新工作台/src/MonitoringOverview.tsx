@@ -6,6 +6,7 @@ import { remoteArtifact } from './remote-results'
 import { FieldDataPanel } from './FieldDataPanel'
 import { useRecovery } from './recovery-data'
 import { nearbyAsset } from './nearby-assets'
+import { lonLatToUtm48N } from './same-scene-provenance'
 import {
   colorForIndexValue,
   computeScaleBar,
@@ -58,15 +59,19 @@ function buildIndexCanvas(
   f32: Float32Array,
   aoiMask: Uint8Array,
   meta: RasterMeta,
-  index: RemoteIndexName
-): HTMLCanvasElement {
+  index: RemoteIndexName,
+  domainOverride?: [number, number]
+): { canvas: HTMLCanvasElement; saturatedCount: number; validCount: number } {
   const { width, height, nodata } = meta
+  const [domLo, domHi] = domainOverride ?? INDEX_RAMP_INFO[index].domain
   const c = document.createElement('canvas')
   c.width = width
   c.height = height
   const ctx = c.getContext('2d')!
   const img = ctx.createImageData(width, height)
   const d = img.data
+  let saturatedCount = 0
+  let validCount = 0
   for (let r = 0; r < height; r++) {
     for (let col = 0; col < width; col++) {
       const i = r * width + col
@@ -84,12 +89,29 @@ function buildIndexCanvas(
         d[p + 3] = stripe ? 235 : 150
         continue
       }
-      const [rr, gg, bb] = colorForIndexValue(index, val)
+      validCount++
+      if (val < domLo || val > domHi) saturatedCount++
+      const [rr, gg, bb] = colorForIndexValue(index, val, domainOverride)
       d[p] = rr; d[p + 1] = gg; d[p + 2] = bb; d[p + 3] = 242
     }
   }
   ctx.putImageData(img, 0, 0)
-  return c
+  return { canvas: c, saturatedCount, validCount }
+}
+
+function computeP2P98Domain(f32: Float32Array, aoiMask: Uint8Array, nodata: number): [number, number] | null {
+  const vals: number[] = []
+  for (let i = 0; i < f32.length; i++) {
+    if (aoiMask[i] !== 1) continue
+    const v = f32[i]
+    if (Number.isFinite(v) && Math.abs(v - nodata) >= 1e-3) vals.push(v)
+  }
+  if (vals.length < 10) return null
+  vals.sort((a, b) => a - b)
+  const p2 = vals[Math.floor((vals.length - 1) * 0.02)]
+  const p98 = vals[Math.floor((vals.length - 1) * 0.98)]
+  if (!(p98 > p2)) return [p2 - 0.005, p98 + 0.005]
+  return [p2, p98]
 }
 
 function formatFloat32(v: number | null): string {
@@ -98,14 +120,25 @@ function formatFloat32(v: number | null): string {
   return v < 0 ? '−' + s.slice(1) : s
 }
 
-export function MonitoringOverview() {
+export type RemoteFocusTarget = {
+  areaName?: string
+  cellId?: string
+  col?: number
+  row?: number
+  zoomMode?: 'fit' | 'native' | 'x2' | 'x8'
+  tick: number
+}
+
+export function MonitoringOverview({ remoteTarget }: { remoteTarget?: RemoteFocusTarget | null } = {}) {
   const { value, retry, error } = useRecovery<RemoteStatus>('/api/remote-sensing')
   const [selectedId, setSelectedId] = useState('')
   const [layer, setLayer] = useState<RemoteIndexName>('FAI')
   const [leftBase, setLeftBase] = useState<'tci' | 'eox'>('tci')
   const [compareAll, setCompareAll] = useState(false)
   const [splitPct, setSplitPct] = useState(50)
-  const [zoomMode, setZoomMode] = useState<'fit' | 'native' | 'x2' | 'custom'>('fit')
+  const [zoomMode, setZoomMode] = useState<'fit' | 'native' | 'x2' | 'x8' | 'custom'>('fit')
+  const [showGridOverlay, setShowGridOverlay] = useState(true)
+  const [stretchMode, setStretchMode] = useState<'fixed' | 'scene_p2_p98'>('fixed')
   const [viewTransform, setViewTransform] = useState<ViewTransform | null>(null)
   const [cursorGrid, setCursorGrid] = useState<{ col: number; row: number }>({ col: 35, row: 45 })
   const [bundle, setBundle] = useState<LoadedAreaBundle | null>(null)
@@ -114,13 +147,21 @@ export function MonitoringOverview() {
   const [notice, setNotice] = useState('')
   const [userPicked, setUserPicked] = useState(false)
   const [stageSize, setStageSize] = useState({ w: 540, h: 540 })
+  const [threeUpSize, setThreeUpSize] = useState(260)
+  const [gridCells, setGridCells] = useState<{ id: string; utmPoly: [number, number][]; centerUtm: [number, number] }[]>([])
+  const [highlightedCellId, setHighlightedCellId] = useState<string>('R12C04')
 
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const threeGridRef = useRef<HTMLDivElement>(null)
   const threeCanvasRefs = useRef<Partial<Record<RemoteIndexName, HTMLCanvasElement | null>>>({})
   const reqSeqRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
   const bundleCacheRef = useRef<Map<string, LoadedAreaBundle>>(new Map())
+  const offscreenCacheRef = useRef<Map<string, { canvas: HTMLCanvasElement; saturatedCount: number; validCount: number }>>(new Map())
+  const rafSplitRef = useRef<number>(0)
+  const pendingSplitRef = useRef<number | null>(null)
+  const lastTargetTickRef = useRef<number>(0)
   const dragRef = useRef<{ mode: 'pan' | 'split'; startX: number; startY: number; startCenterE: number; startCenterN: number } | null>(null)
 
   const areas = useMemo(
@@ -161,6 +202,76 @@ export function MonitoringOverview() {
   }, [compareAll, areas.length])
 
   useEffect(() => {
+    const el = threeGridRef.current
+    if (!el || !compareAll) return
+    const update = () => {
+      const firstCanvas = threeCanvasRefs.current.FAI
+      const target = firstCanvas ?? el.querySelector('article')
+      if (!target) return
+      const w = Math.max(200, Math.round(target.getBoundingClientRect().width))
+      setThreeUpSize((prev) => (Math.abs(prev - w) <= 1 ? prev : w))
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    window.addEventListener('resize', update)
+    return () => { ro.disconnect(); window.removeEventListener('resize', update) }
+  }, [compareAll])
+
+  useEffect(() => {
+    if (!showGridOverlay || gridCells.length) return
+    const ctrl = new AbortController()
+    void fetch('/api/recovery/catalog?area=dianchi', { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cat) => {
+        const runId = cat?.areas?.find((a: { area?: string }) => a.area === 'dianchi')?.defaultRun
+        if (!runId) return null
+        return fetch(`/api/recovery/runs/${encodeURIComponent(runId)}/export`, { signal: ctrl.signal }).then((r) => (r.ok ? r.json() : null))
+      })
+      .then((exp) => {
+        if (ctrl.signal.aborted || !Array.isArray(exp?.cells)) return
+        const mapped = exp.cells
+          .filter((c: { polygon?: [number, number][] }) => Array.isArray(c.polygon) && c.polygon.length >= 3)
+          .map((c: { id: string; polygon: [number, number][] }) => {
+            const utmPoly = c.polygon.map(([lon, lat]) => lonLatToUtm48N(lon, lat))
+            const centerUtm: [number, number] = [
+              utmPoly.reduce((s, p) => s + p[0], 0) / utmPoly.length,
+              utmPoly.reduce((s, p) => s + p[1], 0) / utmPoly.length,
+            ]
+            return { id: String(c.id), utmPoly, centerUtm }
+          })
+        setGridCells(mapped)
+      })
+      .catch(() => {})
+    return () => ctrl.abort()
+  }, [showGridOverlay, gridCells.length])
+
+  useEffect(() => {
+    if (!remoteTarget?.tick || remoteTarget.tick === lastTargetTickRef.current) return
+    if (remoteTarget.areaName) {
+      const hit = areas.find((a) => a.name === remoteTarget.areaName)
+      if (hit) setSelectedId(hit.id)
+    }
+    if (remoteTarget.cellId) setHighlightedCellId(remoteTarget.cellId)
+    if (remoteTarget.zoomMode) setZoomMode(remoteTarget.zoomMode)
+    if (remoteTarget.col != null && remoteTarget.row != null) {
+      lastTargetTickRef.current = remoteTarget.tick
+      setCursorGrid({ col: remoteTarget.col, row: remoteTarget.row })
+      setUserPicked(true)
+    } else if (remoteTarget.cellId && bundle?.meta) {
+      const cell = gridCells.find((c) => c.id === remoteTarget.cellId)
+      if (cell) {
+        const idx = utmToGridIndex(cell.centerUtm[0], cell.centerUtm[1], bundle.meta.gridTransform, bundle.meta.width, bundle.meta.height)
+        if (idx.inBounds) {
+          lastTargetTickRef.current = remoteTarget.tick
+          setCursorGrid({ col: idx.col, row: idx.row })
+          setUserPicked(true)
+        }
+      }
+    }
+  }, [remoteTarget, areas, bundle?.meta, gridCells])
+
+  useEffect(() => {
     if (!result?.artifactId) return
     const artId = result.artifactId
     const areaName = area?.name ?? ''
@@ -183,11 +294,7 @@ export function MonitoringOverview() {
           if (!metaRes.ok || !maskRes.ok) throw new Error('像元元数据或掩膜加载失败')
           const meta = (await metaRes.json()) as RasterMeta
           const aoiMask = new Uint8Array(await maskRes.arrayBuffer())
-          let eoxImage: HTMLImageElement | null = null
-          try {
-            eoxImage = await loadHtmlImage(nearbyAsset(meta.eoxReference.file), ctrl.signal)
-          } catch {}
-          entry = { artifactId: artId, meta, aoiMask, tciImage: tciImg, eoxImage, buffers: {} }
+          entry = { artifactId: artId, meta, aoiMask, tciImage: tciImg, eoxImage: null, buffers: {} }
           bundleCacheRef.current.set(artId, entry)
         }
 
@@ -205,7 +312,7 @@ export function MonitoringOverview() {
         if (ctrl.signal.aborted || seq !== reqSeqRef.current) return
         setBundle({ ...entry, buffers: { ...entry.buffers } })
         setLoadingRaster(false)
-        if (areaName === '草海' && !bundle) {
+        if (areaName === '草海' && !bundle && !remoteTarget?.tick) {
           setCursorGrid({ col: 35, row: 45 })
         }
       } catch (e) {
@@ -219,8 +326,23 @@ export function MonitoringOverview() {
   }, [result?.artifactId, layer, compareAll])
 
   useEffect(() => {
+    if (leftBase !== 'eox' || !bundle || bundle.eoxImage) return
+    const ctrl = new AbortController()
+    void loadHtmlImage(nearbyAsset(bundle.meta.eoxReference.file), ctrl.signal)
+      .then((img) => {
+        if (ctrl.signal.aborted) return
+        const cached = bundleCacheRef.current.get(bundle.artifactId)
+        if (cached) cached.eoxImage = img
+        setBundle((prev) => (prev && prev.artifactId === bundle.artifactId ? { ...prev, eoxImage: img } : prev))
+      })
+      .catch(() => {})
+    return () => ctrl.abort()
+  }, [leftBase, bundle?.artifactId, bundle?.eoxImage])
+
+  useEffect(() => {
     if (!bundle?.meta) return
     const fit = createFitViewTransform(bundle.meta, stageSize.w, stageSize.h, 1.04)
+    const [focusE, focusN] = gridCenterToUtm(cursorGrid.col, cursorGrid.row, bundle.meta.gridTransform)
     if (zoomMode === 'fit') {
       setViewTransform(fit)
     } else if (zoomMode === 'native') {
@@ -232,13 +354,21 @@ export function MonitoringOverview() {
         cssH: stageSize.h,
       }))
     } else if (zoomMode === 'x2') {
-      setViewTransform((prev) => ({
-        centerE: prev?.centerE ?? fit.centerE,
-        centerN: prev?.centerN ?? fit.centerN,
+      setViewTransform({
+        centerE: focusE,
+        centerN: focusN,
         metersPerCssPx: 5,
         cssW: stageSize.w,
         cssH: stageSize.h,
-      }))
+      })
+    } else if (zoomMode === 'x8') {
+      setViewTransform({
+        centerE: focusE,
+        centerN: focusN,
+        metersPerCssPx: 1.25,
+        cssW: stageSize.w,
+        cssH: stageSize.h,
+      })
     } else {
       setViewTransform((prev) => (prev ? { ...prev, cssW: stageSize.w, cssH: stageSize.h } : fit))
     }
@@ -256,11 +386,40 @@ export function MonitoringOverview() {
     return computeScaleBar(viewTransform.metersPerCssPx, 108)
   }, [viewTransform])
 
+  const sceneP2P98 = useMemo(() => {
+    if (!bundle || bundle.artifactId !== result?.artifactId) return null
+    const f32 = bundle.buffers[layer]
+    if (!f32) return null
+    return computeP2P98Domain(f32, bundle.aoiMask, bundle.meta.nodata)
+  }, [bundle, result?.artifactId, layer])
+
+  const activeDomain = useMemo<[number, number]>(
+    () => (stretchMode === 'scene_p2_p98' && sceneP2P98 ? sceneP2P98 : INDEX_RAMP_INFO[layer].domain),
+    [stretchMode, sceneP2P98, layer]
+  )
+
+  const cachedIndexLayer = useMemo(() => {
+    if (!bundle || bundle.artifactId !== result?.artifactId) return null
+    const f32 = bundle.buffers[layer]
+    if (!f32) return null
+    const key = `${bundle.artifactId}:${layer}:${stretchMode}:${activeDomain[0].toFixed(5)}:${activeDomain[1].toFixed(5)}`
+    let cached = offscreenCacheRef.current.get(key)
+    if (!cached) {
+      cached = buildIndexCanvas(
+        f32,
+        bundle.aoiMask,
+        bundle.meta,
+        layer,
+        stretchMode === 'scene_p2_p98' ? activeDomain : undefined
+      )
+      offscreenCacheRef.current.set(key, cached)
+    }
+    return cached
+  }, [bundle, result?.artifactId, layer, stretchMode, activeDomain])
+
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas || !bundle || !viewTransform || bundle.artifactId !== result?.artifactId) return
-    const f32 = bundle.buffers[layer]
-    if (!f32) return
+    if (!canvas || !bundle || !viewTransform || bundle.artifactId !== result?.artifactId || !cachedIndexLayer) return
 
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     canvas.width = Math.round(viewTransform.cssW * dpr)
@@ -310,7 +469,6 @@ export function MonitoringOverview() {
     }
     ctx.restore()
 
-    const offscreen = buildIndexCanvas(f32, bundle.aoiMask, bundle.meta, layer)
     ctx.save()
     ctx.beginPath()
     ctx.rect(dividerX, 0, viewTransform.cssW - dividerX, viewTransform.cssH)
@@ -319,8 +477,40 @@ export function MonitoringOverview() {
     ctx.drawImage(bundle.tciImage, tciRect.x, tciRect.y, tciRect.w, tciRect.h)
     ctx.globalAlpha = 1
     ctx.imageSmoothingEnabled = false
-    ctx.drawImage(offscreen, gridRect.x, gridRect.y, gridRect.w, gridRect.h)
+    ctx.drawImage(cachedIndexLayer.canvas, gridRect.x, gridRect.y, gridRect.w, gridRect.h)
     ctx.restore()
+
+    if (showGridOverlay && gridCells.length > 0) {
+      const [e0, n0] = gridCenterToUtm(0, 0, bundle.meta.gridTransform)
+      const [e1, n1] = gridCenterToUtm(bundle.meta.width - 1, bundle.meta.height - 1, bundle.meta.gridTransform)
+      const boxMinE = Math.min(e0, e1) - 300
+      const boxMaxE = Math.max(e0, e1) + 300
+      const boxMinN = Math.min(n0, n1) - 300
+      const boxMaxN = Math.max(n0, n1) + 300
+      for (const cell of gridCells) {
+        if (cell.centerUtm[0] < boxMinE || cell.centerUtm[0] > boxMaxE || cell.centerUtm[1] < boxMinN || cell.centerUtm[1] > boxMaxN) continue
+        const isHi = cell.id === highlightedCellId
+        ctx.beginPath()
+        cell.utmPoly.forEach(([eu, nu], pi) => {
+          const [sx, sy] = utmToScreen(eu, nu, viewTransform)
+          if (pi === 0) ctx.moveTo(sx, sy)
+          else ctx.lineTo(sx, sy)
+        })
+        ctx.closePath()
+        ctx.strokeStyle = isHi ? '#fbbf24' : 'rgba(255, 255, 255, 0.34)'
+        ctx.lineWidth = isHi ? 2 : 0.85
+        ctx.stroke()
+        if (isHi) {
+          const [lx, ly] = utmToScreen(cell.centerUtm[0], cell.centerUtm[1], viewTransform)
+          ctx.font = '600 11px "Segoe UI", system-ui, sans-serif'
+          ctx.fillStyle = '#fef3c7'
+          ctx.strokeStyle = 'rgba(15, 27, 32, 0.9)'
+          ctx.lineWidth = 3
+          ctx.strokeText(`250 m ${cell.id}`, lx + 6, ly - 6)
+          ctx.fillText(`250 m ${cell.id}`, lx + 6, ly - 6)
+        }
+      }
+    }
 
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)'
     ctx.lineWidth = 1
@@ -345,11 +535,11 @@ export function MonitoringOverview() {
     ctx.stroke()
     const boxSz = 20 / Math.max(0.25, viewTransform.metersPerCssPx)
     ctx.strokeRect(cx - boxSz / 2, cy - boxSz / 2, boxSz, boxSz)
-  }, [bundle, result?.artifactId, layer, leftBase, splitPct, viewTransform, cursorGrid])
+  }, [bundle, result?.artifactId, cachedIndexLayer, leftBase, splitPct, viewTransform, cursorGrid, showGridOverlay, gridCells, highlightedCellId])
 
   useEffect(() => {
     if (!compareAll || !bundle || bundle.artifactId !== result?.artifactId) return
-    const size = 260
+    const size = threeUpSize
     const fit = createFitViewTransform(bundle.meta, size, size, 1.04)
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     for (const idxName of INDICES) {
@@ -367,9 +557,14 @@ export function MonitoringOverview() {
       ctx.drawImage(bundle.tciImage, tciRect.x, tciRect.y, tciRect.w, tciRect.h)
       ctx.globalAlpha = 1
       const gridRect = rasterScreenRect(bundle.meta.width, bundle.meta.height, bundle.meta.gridTransform, fit)
-      const offscreen = buildIndexCanvas(f32, bundle.aoiMask, bundle.meta, idxName)
+      const threeKey = `${bundle.artifactId}:${idxName}:fixed:default`
+      let cached = offscreenCacheRef.current.get(threeKey)
+      if (!cached) {
+        cached = buildIndexCanvas(f32, bundle.aoiMask, bundle.meta, idxName)
+        offscreenCacheRef.current.set(threeKey, cached)
+      }
       ctx.imageSmoothingEnabled = false
-      ctx.drawImage(offscreen, gridRect.x, gridRect.y, gridRect.w, gridRect.h)
+      ctx.drawImage(cached.canvas, gridRect.x, gridRect.y, gridRect.w, gridRect.h)
       const [utE, utN] = gridCenterToUtm(cursorGrid.col, cursorGrid.row, bundle.meta.gridTransform)
       const [cx, cy] = utmToScreen(utE, utN, fit)
       ctx.strokeStyle = '#fbbf24'
@@ -379,7 +574,7 @@ export function MonitoringOverview() {
       ctx.moveTo(cx, cy - 8); ctx.lineTo(cx, cy + 8)
       ctx.stroke()
     }
-  }, [compareAll, bundle, result?.artifactId, cursorGrid])
+  }, [compareAll, bundle, result?.artifactId, cursorGrid, threeUpSize])
 
   function pickAtClientPos(clientX: number, clientY: number) {
     if (!canvasRef.current || !viewTransform || !bundle) return
@@ -412,28 +607,39 @@ export function MonitoringOverview() {
 
   const indexInfo = INDEX_RAMP_INFO[layer]
   const legendStops = useMemo(() => {
-    const [lo, hi] = indexInfo.domain
+    const [lo, hi] = activeDomain
     const fracs = [0, 0.25, 0.5, 0.75, 1]
     const stops = fracs.map((f) => {
       const val = lo + (hi - lo) * f
-      const [r, g, b] = colorForIndexValue(layer, val)
+      const [r, g, b] = colorForIndexValue(layer, val, stretchMode === 'scene_p2_p98' ? activeDomain : undefined)
       return { f, val, color: `rgb(${r}, ${g}, ${b})` }
     })
     return {
       gradient: `linear-gradient(90deg, ${stops.map((s) => `${s.color} ${(s.f * 100).toFixed(0)}%`).join(', ')})`,
-      ticks: stops.map((s) => (s.val >= 0 ? `+${s.val.toFixed(2)}` : `−${Math.abs(s.val).toFixed(2)}`)),
+      ticks: stops.map((s) => (s.val >= 0 ? `+${s.val.toFixed(3)}` : `−${Math.abs(s.val).toFixed(3)}`)),
     }
-  }, [layer, indexInfo.domain])
+  }, [layer, activeDomain, stretchMode])
+
+  const buildFixedLegendGradient = (idxName: RemoteIndexName) => {
+    const [lo, hi] = INDEX_RAMP_INFO[idxName].domain
+    return `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((f) => {
+      const [r, g, b] = colorForIndexValue(idxName, lo + (hi - lo) * f)
+      return `rgb(${r}, ${g}, ${b}) ${(f * 100).toFixed(0)}%`
+    }).join(', ')})`
+  }
 
   return <>
     <section className="dc-paper" aria-label="多源遥感解译实验室">
-      <div className="dc-rs-caliber-strip" role="note" aria-label="多尺度分辨率分工说明">
-        <strong>三尺度证据边界：</strong>
-        <span><b>10 m</b> 同景真彩（2025-12-31 辨认地物，不反推指数）</span>
-        <span><b>20 m</b> 单景 Float32 原值（EPSG:32648，不为 2025-10 简报背书）</span>
-        <span><b>250 m</b> 审稿格网（跨月统计）</span>
-        <span><b>月报</b> 行政分区等级</span>
-      </div>
+      <details className="dc-rs-caliber-details" open>
+        <summary>三尺度证据边界（10 m 真彩 / 20 m 原值 / 250 m 格网 / 月报等级）</summary>
+        <div className="dc-rs-caliber-strip" role="note" aria-label="多尺度分辨率分工说明">
+          <strong>三尺度证据边界：</strong>
+          <span><b>10 m</b> 同景真彩（2025-12-31 辨认地物，不反推指数）</span>
+          <span><b>20 m</b> 单景 Float32 原值（EPSG:32648，不为 2025-10 简报背书）</span>
+          <span><b>250 m</b> 审稿格网（跨月统计）</span>
+          <span><b>月报</b> 行政分区等级</span>
+        </div>
+      </details>
 
       <div className="dc-row" style={{ marginTop: 10 }}>
         <div>
@@ -478,12 +684,13 @@ export function MonitoringOverview() {
       )}
 
       {compareAll ? (
-        <div className="dc-lab-grid" data-testid="rs-three-up">
+        <div ref={threeGridRef} className="dc-lab-grid" data-testid="rs-three-up">
           {INDICES.map((idxName) => {
             const st = result?.layers?.[idxName]?.statistics ?? (result?.index === idxName ? result?.statistics : undefined)
             const curBundle = bundle?.artifactId === result?.artifactId ? bundle : null
             const f32 = curBundle?.buffers[idxName]
             const s = curBundle && f32 ? samplePixel(f32, curBundle.aoiMask, curBundle.meta, cursorGrid.col, cursorGrid.row) : null
+            const [dLo, dHi] = INDEX_RAMP_INFO[idxName].domain
             return (
               <article className="dc-lab-shot" key={idxName}>
                 <div className="dc-row">
@@ -505,6 +712,11 @@ export function MonitoringOverview() {
                     if (idx.inBounds) setCursorGrid({ col: idx.col, row: idx.row })
                   }}
                 />
+                <div className="dc-obs-legend-inline">
+                  <span>{dLo >= 0 ? `+${dLo.toFixed(2)}` : `−${Math.abs(dLo).toFixed(2)}`}</span>
+                  <span className="dc-obs-legend-bar" style={{ background: buildFixedLegendGradient(idxName) }} aria-hidden="true" />
+                  <span>{dHi >= 0 ? `+${dHi.toFixed(2)}` : `−${Math.abs(dHi).toFixed(2)}`}</span>
+                </div>
                 <small style={{ color: 'var(--ui-muted)' }}>
                   均值 {st?.mean != null ? st.mean.toFixed(4) : '—'} · 有效 {st ? `${st.validPixels.toLocaleString()} / ${st.aoiPixels.toLocaleString()}` : '—'}
                 </small>
@@ -550,8 +762,14 @@ export function MonitoringOverview() {
                   if (!dragRef.current) return
                   const rect = e.currentTarget.getBoundingClientRect()
                   if (dragRef.current.mode === 'split') {
-                    const pct = Math.max(2, Math.min(98, ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100))
-                    setSplitPct(Math.round(pct))
+                    const pct = Math.max(2, Math.min(98, Math.round(((e.clientX - rect.left) / Math.max(1, rect.width)) * 100)))
+                    pendingSplitRef.current = pct
+                    if (!rafSplitRef.current) {
+                      rafSplitRef.current = requestAnimationFrame(() => {
+                        rafSplitRef.current = 0
+                        if (pendingSplitRef.current != null) setSplitPct(pendingSplitRef.current)
+                      })
+                    }
                   } else if (dragRef.current.mode === 'pan' && viewTransform) {
                     const dx = e.clientX - dragRef.current.startX
                     const dy = e.clientY - dragRef.current.startY
@@ -586,6 +804,9 @@ export function MonitoringOverview() {
                       <b>{scaleBar.label}</b>
                     </span>
                   )}
+                  {viewTransform && (
+                    <span className="dc-rs-chip" data-testid="rs-px-res">{viewTransform.metersPerCssPx.toFixed(2)} 米 / 屏幕像素</span>
+                  )}
                   <span className="dc-rs-chip">右：20 m Float32（斜纹 = 样区内缺测，不补零）</span>
                 </div>
               </div>
@@ -606,6 +827,11 @@ export function MonitoringOverview() {
                 <button type="button" aria-pressed={zoomMode === 'fit'} onClick={() => setZoomMode('fit')}>适应</button>
                 <button type="button" aria-pressed={zoomMode === 'native'} title="按 10 m 同景真彩原始分辨率 1∶1 显示" onClick={() => setZoomMode('native')}>1∶1</button>
                 <button type="button" aria-pressed={zoomMode === 'x2'} onClick={() => setZoomMode('x2')}>2×</button>
+                <button type="button" aria-pressed={zoomMode === 'x8'} title="按 1.25 m/px 细看选中 20 m 像元" onClick={() => setZoomMode('x8')}>细看 8×</button>
+                <button type="button" aria-pressed={showGridOverlay} onClick={() => setShowGridOverlay((v) => !v)}>格网边界</button>
+                <button type="button" aria-pressed={stretchMode === 'scene_p2_p98'} onClick={() => setStretchMode((m) => (m === 'fixed' ? 'scene_p2_p98' : 'fixed'))}>
+                  {stretchMode === 'fixed' ? '本景拉伸 (P2–P98)' : '切回固定色标'}
+                </button>
                 <button type="button" aria-pressed={leftBase === 'eox'} onClick={() => setLeftBase((b) => (b === 'tci' ? 'eox' : 'tci'))}>
                   {leftBase === 'tci' ? '切 2024 EOX 底图' : '切回 10 m 同景真彩'}
                 </button>
@@ -618,10 +844,14 @@ export function MonitoringOverview() {
                 <span className="dc-obs-legend-bar" style={{ background: legendStops.gradient }} aria-hidden="true" />
                 <span>{legendStops.ticks[4]}</span>
               </div>
-              <div className="dc-obs-legend-ticks" aria-label={`${layer} 固定五档刻度`}>
+              <div className="dc-obs-legend-ticks" aria-label={`${layer} 五档刻度`}>
                 {legendStops.ticks.map((t, ti) => <span key={ti}>{t}</span>)}
               </div>
-              <small style={{ color: 'var(--ui-muted)' }}>{indexInfo.legendNote} · {indexInfo.purpose} · 1∶1 按 10 m 真彩像元定义</small>
+              <small style={{ color: 'var(--ui-muted)' }}>
+                {stretchMode === 'scene_p2_p98'
+                  ? `当前使用本景 P2–P98 动态拉伸展示对比，仅供参考；不用于跨月或跨区比较，右侧点读仍为原始 Float32。`
+                  : `${indexInfo.legendNote} · ${indexInfo.purpose} · 1∶1 按 10 m 真彩像元定义`}
+              </small>
             </div>
           </div>
 
@@ -679,9 +909,13 @@ export function MonitoringOverview() {
                   <small>{layerStats?.mean != null ? `均值 ${formatFloat32(layerStats.mean)}（${formatFloat32(layerStats.minimum)} ～ ${formatFloat32(layerStats.maximum)}）` : `${result.resolutionM} m 网格`}</small>
                 </div>
                 <div className="dc-rs-stat">
-                  <span>数据框与坐标拟合</span>
-                  <strong>104 × 104</strong>
-                  <small>EOX 仿射最大残差 &lt; 0.004 个 20 m 像元</small>
+                  <span>数据框与超限像元</span>
+                  <strong>
+                    {cachedIndexLayer
+                      ? `${cachedIndexLayer.saturatedCount} / ${cachedIndexLayer.validCount}（${cachedIndexLayer.validCount ? ((cachedIndexLayer.saturatedCount / cachedIndexLayer.validCount) * 100).toFixed(1) : '0.0'}%）`
+                      : '104 × 104'}
+                  </strong>
+                  <small>104 × 104 · EOX 残差 &lt; 0.004 px · 超出{stretchMode === 'fixed' ? '固定色标' : '当前显示域'}像元图面饱和，点读仍返未截断 Float32</small>
                 </div>
               </div>
             )}

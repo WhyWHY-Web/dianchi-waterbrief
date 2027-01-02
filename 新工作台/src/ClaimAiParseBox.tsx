@@ -82,20 +82,24 @@ export function ClaimAiIncrementCard({
   ruleVerdict,
   ruleGap,
   aiOverlay,
+  droppedCount = 0,
 }:{
   ruleVerdict:Verdict
   ruleGap?:string
   aiOverlay:LakeAiOverlay
+  droppedCount?:number
 }){
   const agree=aiOverlay.parseSource!=='解析不一致'&&aiOverlay.aiVerdict===ruleVerdict
   const sourceBadge=aiOverlay.parseSource==='解析不一致'?'规则与 AI 分歧（人工裁决）':agree?'与本地规则一致 · 无额外越界':`AI 语义补充 · ${aiOverlay.parseSource}`
   return <div className="claim-ai-box" role="region" aria-label="规则与 AI 语义对照增量">
     <div className="claim-ai-head">
-      <strong>规则 vs AI 语义对照</strong>
+      <strong>AI 新增了什么 / 哪里不同（规则 vs AI 语义对照）</strong>
       <span className="claim-ai-badge">{sourceBadge}</span>
     </div>
     <p style={{margin:'4px 0'}}><small>本地规则已检出：</small><b>{ruleVerdict}</b> · {ruleGap||'未触发规则矛盾'}</p>
     <p style={{margin:'4px 0'}}><small>AI 语义补充（关联片段「{aiOverlay.quote}」）：</small>{agree?'未发现规则之外的新增越界；保留本地规则结论。':`${aiOverlay.aiVerdict} — ${aiOverlay.aiReason}`}</p>
+    {aiOverlay.extracted.relation_spans&&<p style={{margin:'4px 0'}}><small>跨句关联识别：</small>由「{aiOverlay.extracted.relation_spans[0]}」推至「{aiOverlay.extracted.relation_spans[1]}」</p>}
+    {droppedCount>0&&<p style={{margin:'4px 0'}}><small>校验防线：已丢弃 {droppedCount} 条未通过原文子串 / 白名单校验的 AI 输出。</small></p>}
   </div>
 }
 

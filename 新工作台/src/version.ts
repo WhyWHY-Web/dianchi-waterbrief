@@ -1,7 +1,7 @@
-export const APP_VERSION = 'v1.4.0'
-export const RELEASE_TAG = 'v1.4.0'
+export const APP_VERSION = 'v2.0.0'
+export const RELEASE_TAG = 'v2.0.0'
 export const RELEASE_ZIP_URL =
-  'https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.4.0'
+  'https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v2.0.0'
 
 export const DATA_WINDOW = {
   start: '2015-01',

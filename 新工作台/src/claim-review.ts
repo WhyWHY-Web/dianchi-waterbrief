@@ -3,7 +3,7 @@ import {hasTrueCaution,lakeCaution,lakeLimits,lakeRisks,type LakeRisk} from '../
 import {hasLakeOutcomes,isDianchiRun,lakeSummary,lakeStatusNames,lakeStep,type LakeCell} from '../server/brief-facts.ts'
 import {findLakeReport,lakeReportCatalogSummary} from './lake-reports.ts'
 import type {CitationKey,ClaimMatch,UiRiskCategory} from './review-snapshot.ts'
-import {matchHandbookSentence,type HandbookMatch} from './handbook-rules.ts'
+import {getHandbookCitation,matchHandbookSentence,type HandbookMatch} from './handbook-rules.ts'
 import {initialClaims,rulesOnly} from './claim-state.ts'
 export {demoDraft,initialClaims,rulesOnly} from './claim-state.ts'
 import {claimModel,claimPromptVersion,parseHints,splitDraft,structuredClaims,structuredScopes,validExtractedClaims,
@@ -686,6 +686,7 @@ type LakeSentenceContext={
   metric:'FAI'|'NDVI'|'MNDWI'|null
   metricAmbiguous?:boolean
   comparisonYears?:[number,number]|null
+  zones:('全湖'|'外海'|'草海')[]
   period:number|null
   frame:number
 }
@@ -852,15 +853,15 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
     })
   }
   if(period!==null&&frame<0)return unknown('期次不在已锁定的随访窗口。',['请核对第 1–132 期时间窗口'])
-  function buildMonthlyCites(report:NonNullable<ReturnType<typeof findLakeReport>>,zones:('全湖'|'外海'|'草海')[]):CitationKey[]{
+  function buildMonthlyCites(report:NonNullable<ReturnType<typeof findLakeReport>>,zones:('全湖'|'外海'|'草海')[],field:'水质等级'|'营养状态'='水质等级'):CitationKey[]{
     const docId=report.pages?.code??`MEE-${report.month}`
     return zones.map(b=>({
       type:'monthly',
       docId,
       ym:report.month,
       zone:b,
-      field:'水质等级',
-      value:report.conditions[b],
+      field,
+      value:field==='水质等级'?report.conditions[b]:(report.trophicByZone?.[b]??report.trophic),
       publishedAt:report.publishedAt,
       printPage:report.pages?.print??'第 3.1 节',
       pdfPage:report.pages?.pdf??'',
@@ -868,21 +869,168 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
       href:report.sourceUrl,
     }))
   }
-  const hb=handbookHit===undefined?matchHandbookSentence(sentenceText||raw):handbookHit
+  if(isPureLakeContextPrefix(raw,sentencePartsCount,partIdx)){
+    const prefixFrame=frame>=0?[frame]:[frames.length-1]
+    return row('boundary_caution','支持','',raw,cells,prefixFrame,undefined,{uiCategory:'范围说明'})
+  }
+  // Concrete verifiable facts & contradictions MUST be checked before handbook/boundary_caution short-circuits.
+  // 1. Official MEE monthly water quality & trophic status check (per-clause atomic assertions, negation scope, dynamic catalog).
+  const clauseZonesExplicit=[...s.matchAll(/(全湖|外海|草海)/g)]
+    .map(m=>({body:m[1] as '全湖'|'外海'|'草海',index:m.index??0,end:(m.index??0)+m[0].length}))
+  const inheritedZones=!clauseZonesExplicit.length&&sentenceCtx.zones.length
+    ?sentenceCtx.zones.map((z,zi)=>({body:z,index:zi,end:zi}))
+    :[]
+  const zoneMatches=clauseZonesExplicit.length?clauseZonesExplicit:inheritedZones
+  const hasMonthlyQualityTerms=/(?:水质|评价|等级|月报|污染|良好|达标|优)/.test(s)
+  const hasMonthlyTrophicTerms=/(?:营养状态|富营养|贫营养|中营养)/.test(s)
+  const skipForSpecialHandbook=/总氮|大观河/.test(s)
+  if(!codes.length&&!skipForSpecialHandbook&&zoneMatches.length&&(hasMonthlyQualityTerms||hasMonthlyTrophicTerms)){
+    const hasExplicitGrade=/(?:优|良好|轻度污染|中度污染|重度污染|贫营养|中营养|轻度富营养|中度富营养|重度富营养)/.test(s)
+    if(ymList.length===0&&hasExplicitGrade&&!hasTrueCaution(raw)&&!lakeCaution(raw)){
+      return row('unit_overclaim','证据不足','缺少具体年月，无法对应生态环境部湖体月报。请补充观测月份后重新核对。','',[],undefined,undefined,{
+        uiCategory:'待补证',
+        match:{kind:'missing',reason:'缺少具体年月',needs:['补充需要核对的年月（如 2025年10月）']},
+      })
+    }
+    if(ymList.length===1){
+      const clausePrefixNeg=/(?:不能说|不可说|不能认为|不能断定|不宜说|不应说|不是说|不可认为|并不认为|未见得|切不可说|绝不能说|并非(?=\s*(?:不能|不可|20\d{2}|滇池|全湖|外海|草海)))/.test(s)
+      const doubleNegInline=/(?:并非不能|不是不能|并非不是|并非不|不是不|并非未|未尝不|不是没有)/.test(s)
+      const gradeMatches=[...s.matchAll(/(并非|不是|不为|不属于|未达到?|未呈|非(?!常))?\s*(优|良好|轻度污染|中度污染|重度污染)/g)]
+        .map(m=>({negated:Boolean(m[1]),grade:m[2],index:m.index??0,end:(m.index??0)+m[0].length}))
+      const trophicExpanded=s.replace(/分别为(轻度|中度|重度)和(轻度|中度|重度)富营养/g,'分别为$1富营养和$2富营养')
+      const trophicMatches=[...trophicExpanded.matchAll(/(并非|不是|不为|不属于|未达到?|未呈|非(?!常))?\s*(贫营养|中营养|轻度富营养|中度富营养|重度富营养)/g)]
+        .map(m=>({negated:Boolean(m[1]),grade:m[2],index:m.index??0,end:(m.index??0)+m[0].length}))
+      if(doubleNegInline||(clausePrefixNeg&&(gradeMatches.some(g=>g.negated)||trophicMatches.some(g=>g.negated)))){
+        return row('unit_overclaim','证据不足','存在双重或歧义否定，请明确表述水质或营养状态后重新核对。','',[],undefined,undefined,{
+          uiCategory:'待补证',
+          match:{kind:'qualifier',reason:'双重否定语义不清',needs:['请明确写出所属区域与水质或营养状态等级']},
+        })
+      }
+      type PairedFieldAssertion={body:'全湖'|'外海'|'草海';field:'水质等级'|'营养状态';negated:boolean;grade:string}
+      const pairItems=(
+        zones:{body:'全湖'|'外海'|'草海';index:number;end:number}[],
+        levels:{negated:boolean;grade:string;index:number;end:number}[],
+        field:'水质等级'|'营养状态',
+        allowInherited:boolean
+      ):{items:PairedFieldAssertion[];mismatch:boolean}=>{
+        if(!levels.length)return {items:[],mismatch:false}
+        if(/分别/.test(s)&&zones.length>=2){
+          if(levels.length===zones.length){
+            return {items:zones.map((z,i)=>({body:z.body,field,negated:clausePrefixNeg!==levels[i].negated,grade:levels[i].grade})),mismatch:false}
+          }
+          return {items:[],mismatch:true}
+        }
+        if(zones.length>=1&&levels.length===1){
+          const uniqueZones=[...new Map(zones.map(z=>[z.body,z])).values()]
+          const comparative=/不同|区别|差异|不像|相比/.test(s)
+          if(allowInherited||uniqueZones.length===1||(!comparative&&uniqueZones.every(z=>z.index<levels[0].index))){
+            return {items:uniqueZones.map(z=>({body:z.body,field,negated:clausePrefixNeg!==levels[0].negated,grade:levels[0].grade})),mismatch:false}
+          }
+          return {items:[],mismatch:true}
+        }
+        if(zones.length===1&&levels.length>=2){
+          return {items:levels.map(g=>({body:zones[0].body,field,negated:clausePrefixNeg!==g.negated,grade:g.grade})),mismatch:false}
+        }
+        if(zones.length>=2&&levels.length===zones.length){
+          const monotonic=allowInherited||zones.every((z,i)=>z.index<levels[i].index&&(i===0||levels[i-1].end<=z.index))
+          if(monotonic){
+            return {items:zones.map((z,i)=>({body:z.body,field,negated:clausePrefixNeg!==levels[i].negated,grade:levels[i].grade})),mismatch:false}
+          }
+          return {items:[],mismatch:true}
+        }
+        return {items:[],mismatch:true}
+      }
+      const qPaired=pairItems(zoneMatches,gradeMatches,'水质等级',clauseZonesExplicit.length===0)
+      const tPaired=pairItems(zoneMatches,trophicMatches,'营养状态',clauseZonesExplicit.length===0)
+      const paired=[...qPaired.items,...tPaired.items]
+      const respectiveMismatch=qPaired.mismatch||tPaired.mismatch
+      const report=findLakeReport(ymList[0])
+      const targetFrames=frame>=0?[frame]:[frames.length-1]
+      const catSummary=lakeReportCatalogSummary()
+      if(respectiveMismatch){
+        return row('unit_overclaim','证据不足','同一句中多个分区与等级对应关系不明确（如“分别”数量或次序不匹配），请拆分为独立分句后重新核对。','',[],targetFrames,undefined,{
+          uiCategory:'待补证',
+          match:{kind:'qualifier',reason:'多分区与多等级配对不明确',needs:['请按“分区+水质或营养状态等级”逐项拆分核对']},
+        })
+      }
+      if(paired.length){
+        if(!report){
+          return row('unit_overclaim','证据不足',`${catSummary.description}；未收录 ${ymList[0]} 月报，请补充原件核对。`,'',[],targetFrames,undefined,{
+            uiCategory:'待补证',
+            match:{kind:'missing',reason:`本地未收录 ${ymList[0]} 月报`,needs:[`补充生态环境部 ${ymList[0]} 全国地表水水质月报原件`]},
+          })
+        }
+        const docId=report.pages?.code??`MEE-${report.month}`
+        const monthlyCites:CitationKey[]=[]
+        const seenCite=new Set<string>()
+        for(const p of paired){
+          const ck=`${p.body}:${p.field}`
+          if(seenCite.has(ck))continue
+          seenCite.add(ck)
+          monthlyCites.push(...buildMonthlyCites(report,[p.body],p.field))
+        }
+        const zoneChecks:ZoneCheck[]=paired.map(p=>{
+          const actual=p.field==='水质等级'?report.conditions[p.body]:(report.trophicByZone?.[p.body]??report.trophic)
+          const matched=p.negated?actual!==p.grade:actual===p.grade
+          return {zone:p.body,claimed:(p.negated?'并非':'')+p.grade,negated:p.negated,actual,matched}
+        })
+        const mismatches=zoneChecks.filter(z=>!z.matched)
+        const ok=mismatches.length===0
+        const pageTag=report.pages?`（${report.publishedAt} 发布 · ${report.pages.print} / ${report.pages.pdf} ${report.pages.section}）`:`（${report.publishedAt} 发布）`
+        const citedSummary=[...new Set(paired.map(p=>p.field==='水质等级'?`${p.body}${report.conditions[p.body]}`:`${p.body}营养状态为${report.trophicByZone?.[p.body]??report.trophic}`))].join('、')
+        const cite=`生态环境部 ${report.month} 湖体月报${pageTag}：${citedSummary}`
+        const detailText=zoneChecks.length>1
+          ?`${cite}；逐项核对：${zoneChecks.map((z,zi)=>z.matched?`${z.zone}${paired[zi].field==='营养状态'?'营养状态':''}为${z.actual}（相符）`:`${z.zone}${paired[zi].field==='营养状态'?'营养状态':''}实为${z.actual}，与原句“${z.claimed}”矛盾`).join('；')}。`
+          :`生态环境部 ${report.month} 湖体月报${pageTag}：全湖${report.conditions['全湖']}、外海${report.conditions['外海']}、草海${report.conditions['草海']}，与原句“${mismatches.map(m=>m.zone+m.claimed).join('、')}”矛盾。`
+        const firstBadIdx=zoneChecks.findIndex(z=>!z.matched)
+        const firstBad=mismatches[0]
+        const fixParts=[...new Set(paired.map(p=>p.field==='水质等级'?`${p.body}水质为${report.conditions[p.body]}`:`${p.body}营养状态为${report.trophicByZone?.[p.body]??report.trophic}`))]
+        const fixText=`${report.month}生态环境部月报载明${fixParts.join('，')}。`
+        const hbCite=report.pages?.code?getHandbookCitation(report.pages.code):undefined
+        const monthlyHb:HandbookMatch|undefined=hbCite?{
+          ruleId:report.pages!.code,
+          category:ok?'月报核实':'月报分区/等级核查',
+          verdict:ok?'支持':'矛盾',
+          issue:ok?'':detailText,
+          suggestion:ok?raw:fixText,
+          triggerWords:paired.map(p=>p.body),
+          missingEvidence:[],
+          atomicFacts:{
+            time:report.month,
+            space:[...new Set(paired.map(p=>p.body))].join('/'),
+            metric:[...new Set(paired.map(p=>p.field))].join('、'),
+            stat:citedSummary,
+            denominator:`${report.pages!.code} ${report.pages!.print}`,
+          },
+          citations:[hbCite],
+          recheckStep:ok?'与生态环境部月报一致，予以放行。':'按生态环境部月报原文分区与等级改写。',
+        }:undefined
+        return row(
+          'unit_overclaim',
+          ok?'支持':'矛盾',
+          ok?'':detailText,
+          ok?raw:fixText,
+          cells,
+          targetFrames,
+          monthlyHb,
+          {
+            uiCategory:ok?'相符':'事实冲突',
+            citationKeys:monthlyCites,
+            zoneChecks,
+            match:ok
+              ?{kind:'match',evidenceId:docId,field:paired[0].field,sourceValue:citedSummary,statedValue:raw}
+              :{kind:'conflict',evidenceId:docId,field:`${firstBad.zone}${paired[firstBadIdx]?.field??'水质等级'}`,sourceValue:firstBad.actual,statedValue:firstBad.claimed},
+          }
+        )
+      }
+    }
+  }
+  const hb=handbookHit===undefined?matchHandbookSentence(raw):handbookHit
   if(hb&&!codes.length){
     const fallbackFrame=[frames.length-1]
-    const hbZones=[...new Set(Array.from(s.matchAll(/(全湖|外海|草海)/g),m=>m[1] as '全湖'|'外海'|'草海'))]
-    const hbGrades=[...s.matchAll(/(并非|不是|不为|不属于|未达到?|未呈|非(?!常))?\s*(优|良好|轻度污染|中度污染|重度污染)/g)]
-    const hbReport=ymList.length===1?findLakeReport(ymList[0]):undefined
-    const hbCites=hbReport&&hbZones.length?buildMonthlyCites(hbReport,hbZones):undefined
-    const hbZoneChecks=hbReport&&hbZones.length&&hbGrades.length===1&&!/分别|不同|区别|差异/.test(s)
-      ?hbZones.map(z=>({zone:z,claimed:(hbGrades[0][1]?'并非':'')+hbGrades[0][2],negated:Boolean(hbGrades[0][1]),actual:hbReport.conditions[z],matched:hbGrades[0][1]?hbReport.conditions[z]!==hbGrades[0][2]:hbReport.conditions[z]===hbGrades[0][2]}))
-      :undefined
     if(hb.verdict==='支持'){
       return row('boundary_caution','支持','',raw,cells,fallbackFrame,partIdx===0?hb:undefined,{
         uiCategory:'相符',
-        ...(hbCites?{citationKeys:hbCites}:{}),
-        ...(hbZoneChecks?{zoneChecks:hbZoneChecks}:{}),
       })
     }
     if(sentencePartsCount>1&&isPureHandbookContextPrefix(raw)){
@@ -894,186 +1042,7 @@ function lakeClaim(cx:Context,part:Fragment,sentenceCtx:LakeSentenceContext,sent
     const reasonText=`${hb.issue}${citeSummary?' 出处：'+citeSummary:''}`
     return row(claimType,hb.verdict,reasonText,isPrimary?hb.suggestion:'',cells,fallbackFrame,hb,{
       uiCategory:hb.verdict==='待核源'?'待核源':hb.verdict==='矛盾'?'事实冲突':hb.missingEvidence.length?'待补证':'推理越界',
-      ...(hbCites?{citationKeys:hbCites}:{}),
-      ...(hbZoneChecks?{zoneChecks:hbZoneChecks}:{}),
     })
-  }
-  if(isPureLakeContextPrefix(raw,sentencePartsCount,partIdx)){
-    const prefixFrame=frame>=0?[frame]:[frames.length-1]
-    return row('boundary_caution','支持','',raw,cells,prefixFrame,undefined,{uiCategory:'范围说明'})
-  }
-  // Concrete verifiable facts & contradictions MUST be checked before boundary_caution short-circuit.
-  // 1. Official MEE monthly water quality report check (with explicit negation polarity & dynamic catalog).
-  if(!codes.length&&/(?:水质|评价|等级|月报|污染|良好|达标|优)/.test(s)&&/(全湖|外海|草海)/.test(s)){
-    if(ymList.length===0&&/(?:优|良好|轻度污染|中度污染|重度污染)/.test(s)&&!hasTrueCaution(raw)&&!lakeCaution(raw)){
-      return row('unit_overclaim','证据不足','缺少具体年月，无法对应生态环境部湖体月报。请补充观测月份后重新核对。','',[],undefined,undefined,{
-        uiCategory:'待补证',
-        match:{kind:'missing',reason:'缺少具体年月',needs:['补充需要核对的年月（如 2025年10月）']},
-      })
-    }
-    if(ymList.length===1){
-      if(/(?:并非不|不是不|并非未|未尝不|不是没有)/.test(s)){
-        return row('unit_overclaim','证据不足','存在双重或歧义否定，请明确表述水质等级后重新核对。','',[],undefined,undefined,{
-          uiCategory:'待补证',
-          match:{kind:'qualifier',reason:'双重否定语义不清',needs:['请明确写出所属区域与水质等级']},
-        })
-      }
-      const zoneMatches=[...s.matchAll(/(全湖|外海|草海)/g)]
-        .map(m=>({body:m[1] as '全湖'|'外海'|'草海',index:m.index??0,end:(m.index??0)+m[0].length}))
-      const gradeMatches=[...s.matchAll(/(并非|不是|不为|不属于|未达到?|未呈|非(?!常))?\s*(优|良好|轻度污染|中度污染|重度污染)/g)]
-        .map(m=>({negated:Boolean(m[1]),grade:m[2],index:m.index??0,end:(m.index??0)+m[0].length}))
-      type PairedAssertion={body:'全湖'|'外海'|'草海';negated:boolean;grade:string}
-      let paired:PairedAssertion[]=[]
-      let respectiveMismatch=false
-      if(/分别/.test(s)&&zoneMatches.length>=2){
-        if(gradeMatches.length===zoneMatches.length){
-          paired=zoneMatches.map((z,i)=>({body:z.body,negated:gradeMatches[i].negated,grade:gradeMatches[i].grade}))
-        }else if(gradeMatches.length>0){
-          respectiveMismatch=true
-        }
-      }else if(zoneMatches.length>=1&&gradeMatches.length===1){
-        const uniqueZones=[...new Map(zoneMatches.map(z=>[z.body,z])).values()]
-        const comparative=/不同|区别|差异|不像|相比/.test(s)
-        if(uniqueZones.length===1||(!comparative&&uniqueZones.every(z=>z.index<gradeMatches[0].index))){
-          paired=uniqueZones.map(z=>({body:z.body,negated:gradeMatches[0].negated,grade:gradeMatches[0].grade}))
-        }else if(uniqueZones.length>=2){
-          respectiveMismatch=true
-        }
-      }else if(zoneMatches.length===1&&gradeMatches.length>=2){
-        paired=gradeMatches.map(g=>({body:zoneMatches[0].body,negated:g.negated,grade:g.grade}))
-      }else if(zoneMatches.length>=2&&gradeMatches.length===zoneMatches.length){
-        const monotonic=zoneMatches.every((z,i)=>z.index<gradeMatches[i].index&&(i===0||gradeMatches[i-1].end<=z.index))
-        if(monotonic){
-          paired=zoneMatches.map((z,i)=>({body:z.body,negated:gradeMatches[i].negated,grade:gradeMatches[i].grade}))
-        }else{
-          respectiveMismatch=true
-        }
-      }else if(zoneMatches.length>=2&&gradeMatches.length>=2){
-        respectiveMismatch=true
-      }
-      const report=findLakeReport(ymList[0])
-      const targetFrames=frame>=0?[frame]:[frames.length-1]
-      const catSummary=lakeReportCatalogSummary()
-      if(respectiveMismatch){
-        return row('unit_overclaim','证据不足','同一句中多个分区与等级对应关系不明确（如“分别”数量或次序不匹配），请拆分为独立分句后重新核对。','',[],targetFrames,undefined,{
-          uiCategory:'待补证',
-          match:{kind:'qualifier',reason:'多分区与多等级配对不明确',needs:['请按“分区+水质等级”逐项拆分核对']},
-        })
-      }
-      if(paired.length){
-        if(!report){
-          return row('unit_overclaim','证据不足',`${catSummary.description}；未收录 ${ymList[0]} 月报，请补充原件核对。`,'',[],targetFrames,undefined,{
-            uiCategory:'待补证',
-            match:{kind:'missing',reason:`本地未收录 ${ymList[0]} 月报`,needs:[`补充生态环境部 ${ymList[0]} 全国地表水水质月报原件`]},
-          })
-        }
-        const docId=report.pages?.code??`MEE-${report.month}`
-        const citedBodies=[...new Set(paired.map(p=>p.body))]
-        const monthlyCites:CitationKey[]=citedBodies.map(b=>({
-          type:'monthly',
-          docId,
-          ym:report.month,
-          zone:b,
-          field:'水质等级',
-          value:report.conditions[b],
-          publishedAt:report.publishedAt,
-          printPage:report.pages?.print??'第 3.1 节',
-          pdfPage:report.pages?.pdf??'',
-          section:report.pages?.section??'§3.1',
-          href:report.sourceUrl,
-        }))
-        const zoneChecks:ZoneCheck[]=paired.map(p=>{
-          const actual=report.conditions[p.body]
-          const matched=p.negated?actual!==p.grade:actual===p.grade
-          return {zone:p.body,claimed:(p.negated?'并非':'')+p.grade,negated:p.negated,actual,matched}
-        })
-        const mismatches=zoneChecks.filter(z=>!z.matched)
-        const ok=mismatches.length===0
-        const pageTag=report.pages?`（${report.publishedAt} 发布 · ${report.pages.print} / ${report.pages.pdf} ${report.pages.section}）`:`（${report.publishedAt} 发布）`
-        const cite=`生态环境部 ${report.month} 湖体月报${pageTag}：${citedBodies.map(b=>`${b}${report.conditions[b]}`).join('、')}`
-        const detailText=zoneChecks.length>1
-          ?`${cite}；逐项核对：${zoneChecks.map(z=>z.matched?`${z.zone}为${z.actual}（相符）`:`${z.zone}实为${z.actual}，与原句“${z.claimed}”矛盾`).join('；')}。`
-          :`生态环境部 ${report.month} 湖体月报${pageTag}：全湖${report.conditions['全湖']}、外海${report.conditions['外海']}、草海${report.conditions['草海']}，与原句“${mismatches.map(m=>m.zone+m.claimed).join('、')}”矛盾。`
-        const firstBad=mismatches[0]
-        const fixText=citedBodies.length>1
-          ?`${report.month}生态环境部月报载明${citedBodies.map(b=>`${b}水质为${report.conditions[b]}`).join('，')}。`
-          :`${report.month}生态环境部月报载明${citedBodies[0]}${report.conditions[citedBodies[0]]}。`
-        return row(
-          'unit_overclaim',
-          ok?'支持':'矛盾',
-          ok?'':detailText,
-          ok?raw:fixText,
-          cells,
-          targetFrames,
-          undefined,
-          {
-            uiCategory:ok?'相符':'事实冲突',
-            citationKeys:monthlyCites,
-            zoneChecks,
-            match:ok
-              ?{kind:'match',evidenceId:docId,field:'水质等级',sourceValue:citedBodies.map(b=>b+report.conditions[b]).join('、'),statedValue:raw}
-              :{kind:'conflict',evidenceId:docId,field:`${firstBad.zone}水质等级`,sourceValue:firstBad.actual,statedValue:firstBad.claimed},
-          }
-        )
-      }
-      const bodies=Array.from(s.matchAll(/(全湖|外海|草海)/g),m=>m[1] as '全湖'|'外海'|'草海')
-      const uniqueBodies=[...new Set(bodies)]
-      const singleNeg=s.match(/(并非|不是|不为|不属于|未达到?|未呈|非(?!常))\s*(优|良好|轻度污染|中度污染|重度污染)/)
-      const singlePos=s.match(/(?:均已达到?|均达|达到?|评价为?|等级为?|均为|为|是|属|呈)(?:到)?(优|良好|轻度污染|中度污染|重度污染)/)
-      const negated=Boolean(singleNeg)
-      const claimedGrade=singleNeg?.[2]??singlePos?.[1]??''
-      if(uniqueBodies.length&&claimedGrade){
-        if(!report){
-          return row('unit_overclaim','证据不足',`${catSummary.description}；未收录 ${ymList[0]} 月报，请补充原件核对。`,'',[],targetFrames,undefined,{
-            uiCategory:'待补证',
-            match:{kind:'missing',reason:`本地未收录 ${ymList[0]} 月报`,needs:[`补充生态环境部 ${ymList[0]} 全国地表水水质月报原件`]},
-          })
-        }
-        const docId=report.pages?.code??`MEE-${report.month}`
-        const monthlyCites:CitationKey[]=uniqueBodies.map(b=>({
-          type:'monthly',
-          docId,
-          ym:report.month,
-          zone:b,
-          field:'水质等级',
-          value:report.conditions[b],
-          publishedAt:report.publishedAt,
-          printPage:report.pages?.print??'第 3.1 节',
-          pdfPage:report.pages?.pdf??'',
-          section:report.pages?.section??'§3.1',
-          href:report.sourceUrl,
-        }))
-        const zoneChecks:ZoneCheck[]=uniqueBodies.map(b=>{
-          const actual=report.conditions[b]
-          const matched=negated?actual!==claimedGrade:actual===claimedGrade
-          return {zone:b,claimed:(negated?'并非':'')+claimedGrade,negated,actual,matched}
-        })
-        const mismatches=zoneChecks.filter(z=>!z.matched)
-        const ok=mismatches.length===0
-        const pageTag=report.pages?`（${report.publishedAt} 发布 · ${report.pages.print} / ${report.pages.pdf} ${report.pages.section}）`:`（${report.publishedAt} 发布）`
-        const cite=`生态环境部 ${report.month} 湖体月报${pageTag}：全湖${report.conditions['全湖']}、外海${report.conditions['外海']}、草海${report.conditions['草海']}`
-        const fixText=uniqueBodies.length>1
-          ?`${report.month}生态环境部月报载明${uniqueBodies.map(b=>`${b}水质为${report.conditions[b]}`).join('，')}。`
-          :`${report.month}生态环境部月报载明${uniqueBodies[0]}${report.conditions[uniqueBodies[0]]}。`
-        return row(
-          'unit_overclaim',
-          ok?'支持':'矛盾',
-          ok?'':`${cite}，与原句“${mismatches[0].zone}${negated?'并非':''}${claimedGrade}”矛盾。`,
-          ok?raw:fixText,
-          cells,
-          targetFrames,
-          undefined,
-          {
-            uiCategory:ok?'相符':'事实冲突',
-            citationKeys:monthlyCites,
-            zoneChecks,
-            match:ok
-              ?{kind:'match',evidenceId:docId,field:'水质等级',sourceValue:uniqueBodies.map(b=>b+report.conditions[b]).join('、'),statedValue:raw}
-              :{kind:'conflict',evidenceId:docId,field:`${mismatches[0].zone}水质等级`,sourceValue:mismatches[0].actual,statedValue:(negated?'并非':'')+claimedGrade},
-          }
-        )
-      }
-    }
   }
   // 2. Concrete single-cell numeric reading or missing-as-zero check (metric & key check FIRST!).
   const preNumBody=stripLakeNumericPrefixes(rawNfkc)
@@ -1440,8 +1409,10 @@ export function checkClaims(cx:Context,draft:string,meta:ClaimAnalysis=rulesOnly
       const list=mergedBySentence.get(part.sentence)??[part]
       const fullSentence=draft.slice(list[0].start,list.at(-1)!.end)
       const partIdx=list.indexOf(part)
-      const hb=matchHandbookSentence(fullSentence)
-      const ctx=contexts.get(part.sentence)??{cells:[],cellsAmbiguous:false,ym:null,year:null,yearAmbiguous:false,metric:null,metricAmbiguous:false,comparisonYears:comparisonYearsCtx,period:null,frame:-1}
+      const clauseHb=matchHandbookSentence(part.text)
+      const fullHb=clauseHb??matchHandbookSentence(fullSentence)
+      const hb=clauseHb||(fullHb&&!/T11B?|T13|T15B?/.test(fullHb.ruleId)?fullHb:null)
+      const ctx=contexts.get(part.sentence)??{cells:[],cellsAmbiguous:false,ym:null,year:null,yearAmbiguous:false,metric:null,metricAmbiguous:false,comparisonYears:comparisonYearsCtx,zones:[],period:null,frame:-1}
       const row=lakeClaim(cx,part,ctx,fullSentence,partIdx,list.length,hb)
       const nfkc=part.text.normalize('NFKC')
       const explicitCells=extractLakeCellCodes(nfkc)
@@ -1456,6 +1427,8 @@ export function checkClaims(cx:Context,draft:string,meta:ClaimAnalysis=rulesOnly
       const metricSet=new Set([...(ctx.metric?[ctx.metric]:[]),...explicitMetrics])
       const nextMetricAmbiguous=Boolean(ctx.metricAmbiguous)||metricSet.size>1
       const nextMetric=nextMetricAmbiguous?null:(explicitMetrics[0]??ctx.metric)
+      const explicitZones=[...new Set(Array.from(nfkc.matchAll(/(全湖|外海|草海)/g),m=>m[1] as '全湖'|'外海'|'草海'))]
+      const nextZones=explicitZones.length?explicitZones:ctx.zones
       const cellSet=new Set([...ctx.cells,...explicitCells])
       const nextCellsAmbiguous=Boolean(ctx.cellsAmbiguous)||(explicitCells.length>0&&ctx.cells.length>0&&cellSet.size>1)
       const explicitSteps=Array.from(normalizeNaturalCounts(nfkc).matchAll(/第(\d+)期/g),m=>Number(m[1]))
@@ -1479,6 +1452,7 @@ export function checkClaims(cx:Context,draft:string,meta:ClaimAnalysis=rulesOnly
         metric:nextMetric,
         metricAmbiguous:nextMetricAmbiguous,
         comparisonYears:comparisonYearsCtx,
+        zones:nextZones,
         period:nextPeriod,
         frame:nextFrame,
       })

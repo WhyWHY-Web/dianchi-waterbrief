@@ -1,12 +1,20 @@
+.dc-rs-caliber-details {
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-soft);
+  border: 1px solid var(--ui-line);
+  padding: 6px 12px;
+}
+.dc-rs-caliber-details > summary {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-ink-2);
+}
 .dc-rs-caliber-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
-  padding: 8px 12px;
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-soft);
-  border: 1px solid var(--ui-line);
+  padding: 6px 0 2px;
   font-size: 12.5px;
   color: var(--ui-ink-2);
 }

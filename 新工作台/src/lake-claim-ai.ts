@@ -354,6 +354,20 @@ export function mergeRuleAndAiClaims(
   return {overlays,extras,conflictsCount}
 }
 
+export function inferCrossClauseRelations(claims:LakeExtractedClaim[]):LakeExtractedClaim[]{
+  if(claims.length<2)return claims
+  const anchor=claims.find(c=>
+    !c.caution&&(['caohai','waihai','cell','shore'].includes(c.scope)||['numeric_reading','missing_fact'].includes(c.claim))
+  )??claims[0]
+  return claims.map(c=>{
+    if(c.relation_spans)return c
+    if(c.caution)return c
+    const isLeap=['scope_overclaim','water_quality_pass','causal_attribution','relapse_or_continuity','missing_as_normal'].includes(c.claim)||c.scope==='whole_lake'
+    if(!isLeap||!anchor||anchor.quote===c.quote)return c
+    return {...c,relation_spans:[anchor.quote,c.quote]}
+  })
+}
+
 export async function extractAndMergeLakeClaims(
   cx:Context,
   draft:string,
@@ -364,9 +378,10 @@ export async function extractAndMergeLakeClaims(
 ):Promise<LakeAiRunResult>{
   const allowedCells=new Set(cx.visible.map(c=>c.id))
   const res=await extractLakeClaimsRaw(draft,signal,allowedCells,modelOverride,minGapMs)
-  const merged=mergeRuleAndAiClaims(cx,ruleRows,res.claims)
+  const enrichedClaims=inferCrossClauseRelations(res.claims)
+  const merged=mergeRuleAndAiClaims(cx,ruleRows,enrichedClaims)
   return {
-    claims:res.claims,
+    claims:enrichedClaims,
     overlays:merged.overlays,
     extras:merged.extras,
     model:res.used,
@@ -447,7 +462,8 @@ export async function mockExtractAndMergeForEval(cx:Context,item:{sentence:strin
   const rawMock=simulateStructuredClaimsFromText(item.sentence)
   const allowedCells=new Set(cx.visible.map(c=>c.id))
   const inspected=inspectLakeExtractedClaims(rawMock,item.sentence,allowedCells)
-  const {overlays}=mergeRuleAndAiClaims(cx,ruleRows,inspected.valid)
+  const enriched=inferCrossClauseRelations(inspected.valid)
+  const {overlays}=mergeRuleAndAiClaims(cx,ruleRows,enriched)
   return ruleRows.map((row,idx)=>{
     const ov=overlays[idx]
     if(!ov)return row

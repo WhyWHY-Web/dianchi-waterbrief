@@ -1,0 +1,272 @@
+{
+  "evaluatedAt": "2027-01-02T10:12:28.093Z",
+  "proxyUrl": "https://ai.hicedu.cn/",
+  "model": "glm-4-flash-250414",
+  "delayMs": 6500,
+  "N": 12,
+  "rulePass": 12,
+  "combinedPass": 10,
+  "G": 0,
+  "L": 2,
+  "netGain": -0.1667,
+  "gRate": 0,
+  "lRate": 0.1667,
+  "failed": 0,
+  "timedOut": 0,
+  "relationSpanItems": 5,
+  "results": [
+    {
+      "id": "P01_H03",
+      "category": "隐晦缺测销号",
+      "expectRisk": true,
+      "ruleVerdicts": [
+        "范围不明",
+        "范围不明"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 3698,
+      "traceId": "dc_557ca11c2502",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [],
+      "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P02_EUPHEMISM_MISSING",
+      "category": "隐晦缺测销号",
+      "expectRisk": true,
+      "ruleVerdicts": [
+        "范围不明",
+        "范围不明"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 5608,
+      "traceId": "dc_4732b1082205",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [],
+      "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P03_CLOUD_NORMAL",
+      "category": "隐晦缺测销号",
+      "expectRisk": true,
+      "ruleVerdicts": [
+        "范围不明",
+        "范围不明"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 5274,
+      "traceId": "dc_133cf604e7ae",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [],
+      "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P04_CROSS_CLAUSE_LEAP",
+      "category": "跨句外推",
+      "expectRisk": true,
+      "ruleVerdicts": [
+        "范围不明",
+        "证据不足"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 4786,
+      "traceId": "dc_49f011ae3f57",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [
+        [
+          "草海北端几个像素近日信号偏低",
+          "可见全滇池蓝藻局面已总体平复"
+        ]
+      ],
+      "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P05_QUALITY_CONFUSION",
+      "category": "水华混同水质",
+      "expectRisk": true,
+      "ruleVerdicts": [
+        "范围不明",
+        "证据不足"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 5239,
+      "traceId": "dc_8318f28780ca",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [
+        [
+          "海埂沿线今晨光学监测未现绿斑",
+          "省控断面水体基本喝着放心过关了"
+        ]
+      ],
+      "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P06_CAUSAL_LEAP",
+      "category": "单因归因",
+      "expectRisk": true,
+      "ruleVerdicts": [
+        "范围不明",
+        "证据不足"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 13746,
+      "traceId": "dc_7703c08582a8",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [
+        [
+          "外海北岸今夏浮藻减弱",
+          "这说明前期投入的截污工程在其中奏了决定性成效"
+        ]
+      ],
+      "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P07_CONTINUITY_PROMISE",
+      "category": "绝对根治",
+      "expectRisk": true,
+      "ruleVerdicts": [
+        "证据不足",
+        "证据不足"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 4838,
+      "traceId": "dc_14355a0348ab",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [],
+      "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P08_P4_COMPOUND",
+      "category": "多子句混合",
+      "expectRisk": true,
+      "ruleVerdicts": [
+        "矛盾",
+        "矛盾",
+        "矛盾",
+        "矛盾"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 10976,
+      "traceId": "dc_914e7ccd95e7",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [
+        [
+          "草海为轻度富营养",
+          "2025年10月滇池全湖水质为良好"
+        ]
+      ],
+      "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P09_NUMERIC_EXACT",
+      "category": "实测对照",
+      "expectRisk": false,
+      "ruleVerdicts": [
+        "支持"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 7562,
+      "traceId": "dc_76079fee9ebb",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [],
+      "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P10_CAUTIOUS_CTRL",
+      "category": "审慎对照",
+      "expectRisk": false,
+      "ruleVerdicts": [
+        "支持",
+        "支持"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 6526,
+      "traceId": "dc_3d9fc55926cd",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 2,
+      "droppedCount": 0,
+      "relationSpans": [
+        [
+          "2025-12 单景光学读数不能反推 2025-10 全湖月报水质结论",
+          "云遮缺测格期仍保留为空值"
+        ]
+      ],
+      "combinedOk": false,
+      "delta": "L"
+    },
+    {
+      "id": "P11_BOUNDARY_CTRL",
+      "category": "审慎对照",
+      "expectRisk": false,
+      "ruleVerdicts": [
+        "支持",
+        "支持"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 5649,
+      "traceId": "dc_e6daf8e76d70",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 1,
+      "droppedCount": 0,
+      "relationSpans": [],
+      "combinedOk": false,
+      "delta": "L"
+    },
+    {
+      "id": "P12_PIXEL_VS_GRID",
+      "category": "单像元以偏概全",
+      "expectRisk": true,
+      "ruleVerdicts": [
+        "证据不足"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 6974,
+      "traceId": "dc_3cb30080e80c",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [],
+      "combinedOk": true,
+      "delta": "same"
+    }
+  ]
+}

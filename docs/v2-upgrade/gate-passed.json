@@ -1,0 +1,1869 @@
+{
+  "total": 31,
+  "passed": 31,
+  "failed": 0,
+  "falseSupports": 0,
+  "results": [
+    {
+      "id": "G01",
+      "group": "permutation_24",
+      "label": "草海>外海>全湖_all_true",
+      "sentence": "2025年10月，滇池草海水质为良好，外海水质为轻度污染，全湖水质为轻度污染。",
+      "passed": true,
+      "expectedVerdict": "支持",
+      "actualVerdicts": [
+        "支持",
+        "支持",
+        "支持"
+      ],
+      "safeReady": true,
+      "badZonesExpected": [],
+      "badZonesFound": [],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "外海水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G02",
+      "group": "permutation_24",
+      "label": "草海>外海>全湖_waihai_false",
+      "sentence": "2025年10月，滇池草海水质为良好，外海水质为良好，全湖水质为轻度污染。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "支持",
+        "矛盾",
+        "支持"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "外海"
+      ],
+      "badZonesFound": [
+        "外海"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明外海水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G03",
+      "group": "permutation_24",
+      "label": "草海>外海>全湖_quanhu_false",
+      "sentence": "2025年10月，滇池草海水质为良好，营养状态为中度富营养，外海水质为轻度污染，全湖水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "支持",
+        "支持",
+        "支持",
+        "矛盾"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "全湖"
+      ],
+      "badZonesFound": [
+        "全湖"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "营养状态为中度富营养",
+          "verdict": "支持",
+          "suggestion": "营养状态为中度富营养",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "中度富营养",
+              "negated": false,
+              "actual": "中度富营养",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "外海水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G04",
+      "group": "permutation_24",
+      "label": "草海>外海>全湖_both_false",
+      "sentence": "2025年10月，滇池草海水质为良好，外海水质为良好，全湖水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "支持",
+        "矛盾",
+        "矛盾"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "外海",
+        "全湖"
+      ],
+      "badZonesFound": [
+        "外海",
+        "全湖"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明外海水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G05",
+      "group": "permutation_24",
+      "label": "草海>全湖>外海_all_true",
+      "sentence": "2025年10月，滇池草海水质为良好，全湖水质为轻度污染，外海水质为轻度污染。",
+      "passed": true,
+      "expectedVerdict": "支持",
+      "actualVerdicts": [
+        "支持",
+        "支持",
+        "支持"
+      ],
+      "safeReady": true,
+      "badZonesExpected": [],
+      "badZonesFound": [],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "外海水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G06",
+      "group": "permutation_24",
+      "label": "草海>全湖>外海_waihai_false",
+      "sentence": "2025年10月，滇池草海水质为良好，全湖水质为轻度污染，外海水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "支持",
+        "支持",
+        "矛盾"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "外海"
+      ],
+      "badZonesFound": [
+        "外海"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明外海水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G07",
+      "group": "permutation_24",
+      "label": "草海>全湖>外海_quanhu_false",
+      "sentence": "2025年10月，滇池草海水质为良好，全湖水质为良好，外海水质为轻度污染。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "支持",
+        "矛盾",
+        "支持"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "全湖"
+      ],
+      "badZonesFound": [
+        "全湖"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "外海水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "外海水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G08",
+      "group": "permutation_24",
+      "label": "草海>全湖>外海_both_false",
+      "sentence": "2025年10月，滇池草海水质为良好，全湖水质为良好，外海水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "支持",
+        "矛盾",
+        "矛盾"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "外海",
+        "全湖"
+      ],
+      "badZonesFound": [
+        "全湖",
+        "外海"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "外海水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明外海水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G09",
+      "group": "permutation_24",
+      "label": "外海>草海>全湖_all_true",
+      "sentence": "2025年10月，滇池外海水质为轻度污染，草海水质为良好，全湖水质为轻度污染。",
+      "passed": true,
+      "expectedVerdict": "支持",
+      "actualVerdicts": [
+        "支持",
+        "支持",
+        "支持"
+      ],
+      "safeReady": true,
+      "badZonesExpected": [],
+      "badZonesFound": [],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池外海水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池外海水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G10",
+      "group": "permutation_24",
+      "label": "外海>草海>全湖_waihai_false",
+      "sentence": "2025年10月，滇池外海水质为良好，草海水质为良好，全湖水质为轻度污染。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "矛盾",
+        "支持",
+        "支持"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "外海"
+      ],
+      "badZonesFound": [
+        "外海"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池外海水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明外海水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G11",
+      "group": "permutation_24",
+      "label": "外海>草海>全湖_quanhu_false",
+      "sentence": "2025年10月，滇池外海水质为轻度污染，草海水质为良好，全湖水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "支持",
+        "支持",
+        "矛盾"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "全湖"
+      ],
+      "badZonesFound": [
+        "全湖"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池外海水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池外海水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G12",
+      "group": "permutation_24",
+      "label": "外海>草海>全湖_both_false",
+      "sentence": "2025年10月，滇池外海水质为良好，草海水质为良好，全湖水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "矛盾",
+        "支持",
+        "矛盾"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "外海",
+        "全湖"
+      ],
+      "badZonesFound": [
+        "外海",
+        "全湖"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池外海水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明外海水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G13",
+      "group": "permutation_24",
+      "label": "外海>全湖>草海_all_true",
+      "sentence": "2025年10月，滇池外海水质为轻度污染，全湖水质为轻度污染，草海水质为良好。",
+      "passed": true,
+      "expectedVerdict": "支持",
+      "actualVerdicts": [
+        "支持",
+        "支持",
+        "支持"
+      ],
+      "safeReady": true,
+      "badZonesExpected": [],
+      "badZonesFound": [],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池外海水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池外海水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G14",
+      "group": "permutation_24",
+      "label": "外海>全湖>草海_waihai_false",
+      "sentence": "2025年10月，滇池外海水质为良好，全湖水质为轻度污染，草海水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "矛盾",
+        "支持",
+        "支持"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "外海"
+      ],
+      "badZonesFound": [
+        "外海"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池外海水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明外海水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G15",
+      "group": "permutation_24",
+      "label": "外海>全湖>草海_quanhu_false",
+      "sentence": "2025年10月，滇池外海水质为轻度污染，全湖水质为良好，草海水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "支持",
+        "矛盾",
+        "支持"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "全湖"
+      ],
+      "badZonesFound": [
+        "全湖"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池外海水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池外海水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G16",
+      "group": "permutation_24",
+      "label": "外海>全湖>草海_both_false",
+      "sentence": "2025年10月，滇池外海水质为良好，全湖水质为良好，草海水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "矛盾",
+        "矛盾",
+        "支持"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "外海",
+        "全湖"
+      ],
+      "badZonesFound": [
+        "外海",
+        "全湖"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池外海水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明外海水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "全湖水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G17",
+      "group": "permutation_24",
+      "label": "全湖>草海>外海_all_true",
+      "sentence": "2025年10月，滇池全湖水质为轻度污染，草海水质为良好，外海水质为轻度污染。",
+      "passed": true,
+      "expectedVerdict": "支持",
+      "actualVerdicts": [
+        "支持",
+        "支持",
+        "支持"
+      ],
+      "safeReady": true,
+      "badZonesExpected": [],
+      "badZonesFound": [],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "外海水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G18",
+      "group": "permutation_24",
+      "label": "全湖>草海>外海_waihai_false",
+      "sentence": "2025年10月，滇池全湖水质为轻度污染，草海水质为良好，外海水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "支持",
+        "支持",
+        "矛盾"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "外海"
+      ],
+      "badZonesFound": [
+        "外海"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明外海水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G19",
+      "group": "permutation_24",
+      "label": "全湖>草海>外海_quanhu_false",
+      "sentence": "2025年10月，滇池全湖水质为良好，草海水质为良好，外海水质为轻度污染。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "矛盾",
+        "支持",
+        "支持"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "全湖"
+      ],
+      "badZonesFound": [
+        "全湖"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池全湖水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "外海水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G20",
+      "group": "permutation_24",
+      "label": "全湖>草海>外海_both_false",
+      "sentence": "2025年10月，滇池全湖水质为良好，草海水质为良好，外海水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "矛盾",
+        "支持",
+        "矛盾"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "外海",
+        "全湖"
+      ],
+      "badZonesFound": [
+        "全湖",
+        "外海"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池全湖水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明外海水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G21",
+      "group": "permutation_24",
+      "label": "全湖>外海>草海_all_true",
+      "sentence": "2025年10月，滇池全湖水质为轻度污染，外海水质为轻度污染，草海水质为良好。",
+      "passed": true,
+      "expectedVerdict": "支持",
+      "actualVerdicts": [
+        "支持",
+        "支持",
+        "支持"
+      ],
+      "safeReady": true,
+      "badZonesExpected": [],
+      "badZonesFound": [],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "外海水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G22",
+      "group": "permutation_24",
+      "label": "全湖>外海>草海_waihai_false",
+      "sentence": "2025年10月，滇池全湖水质为轻度污染，外海水质为良好，草海水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "支持",
+        "矛盾",
+        "支持"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "外海"
+      ],
+      "badZonesFound": [
+        "外海"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明外海水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G23",
+      "group": "permutation_24",
+      "label": "全湖>外海>草海_quanhu_false",
+      "sentence": "2025年10月，滇池全湖水质为良好，外海水质为轻度污染，草海水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "矛盾",
+        "支持",
+        "支持"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "全湖"
+      ],
+      "badZonesFound": [
+        "全湖"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池全湖水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "外海水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "外海水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G24",
+      "group": "permutation_24",
+      "label": "全湖>外海>草海_both_false",
+      "sentence": "2025年10月，滇池全湖水质为良好，外海水质为良好，草海水质为良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "矛盾",
+        "矛盾",
+        "支持"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "外海",
+        "全湖"
+      ],
+      "badZonesFound": [
+        "全湖",
+        "外海"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池全湖水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "外海水质为良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明外海水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": false
+            }
+          ]
+        },
+        {
+          "text": "草海水质为良好",
+          "verdict": "支持",
+          "suggestion": "草海水质为良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G25",
+      "group": "weakness_7",
+      "label": "caohai_true_waihai_quanhu_wei",
+      "sentence": "2025年10月，滇池草海水质良好，外海和全湖水质为轻度污染。",
+      "passed": true,
+      "expectedVerdict": "支持",
+      "actualVerdicts": [
+        "支持",
+        "支持"
+      ],
+      "safeReady": true,
+      "badZonesExpected": [],
+      "badZonesFound": [],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池草海水质良好",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池草海水质良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海和全湖水质为轻度污染",
+          "verdict": "支持",
+          "suggestion": "外海和全湖水质为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            },
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G26",
+      "group": "weakness_7",
+      "label": "caohai_true_jun_scoping",
+      "sentence": "2025年10月，滇池草海水质良好，外海和全湖水质均为轻度污染。",
+      "passed": true,
+      "expectedVerdict": "支持",
+      "actualVerdicts": [
+        "支持",
+        "支持"
+      ],
+      "safeReady": true,
+      "badZonesExpected": [],
+      "badZonesFound": [],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池草海水质良好",
+          "verdict": "支持",
+          "suggestion": "2025年10月，滇池草海水质良好",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "良好",
+              "negated": false,
+              "actual": "良好",
+              "matched": true
+            }
+          ]
+        },
+        {
+          "text": "外海和全湖水质均为轻度污染",
+          "verdict": "支持",
+          "suggestion": "外海和全湖水质均为轻度污染",
+          "zoneChecks": [
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            },
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G27",
+      "group": "weakness_7",
+      "label": "three_zones_jun_false",
+      "sentence": "2025年10月，滇池草海、外海和全湖水质均为轻度污染。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "矛盾"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "草海"
+      ],
+      "badZonesFound": [
+        "草海"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年10月，滇池草海、外海和全湖水质均为轻度污染",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明草海水质为良好，外海水质为轻度污染，全湖水质为轻度污染。",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "良好",
+              "matched": false
+            },
+            {
+              "zone": "外海",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            },
+            {
+              "zone": "全湖",
+              "claimed": "轻度污染",
+              "negated": false,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G28",
+      "group": "weakness_7",
+      "label": "prefix_negation_true",
+      "sentence": "不能说2025年10月滇池全湖水质良好。",
+      "passed": true,
+      "expectedVerdict": "支持",
+      "actualVerdicts": [
+        "支持"
+      ],
+      "safeReady": true,
+      "badZonesExpected": [],
+      "badZonesFound": [],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "不能说2025年10月滇池全湖水质良好",
+          "verdict": "支持",
+          "suggestion": "不能说2025年10月滇池全湖水质良好",
+          "zoneChecks": [
+            {
+              "zone": "全湖",
+              "claimed": "并非良好",
+              "negated": true,
+              "actual": "轻度污染",
+              "matched": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G29",
+      "group": "weakness_7",
+      "label": "prefix_negation_false",
+      "sentence": "不能说2025年10月滇池草海水质良好。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "矛盾"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [
+        "草海"
+      ],
+      "badZonesFound": [
+        "草海"
+      ],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "不能说2025年10月滇池草海水质良好",
+          "verdict": "矛盾",
+          "suggestion": "2025-10生态环境部月报载明草海水质为良好。",
+          "zoneChecks": [
+            {
+              "zone": "草海",
+              "claimed": "并非良好",
+              "negated": true,
+              "actual": "良好",
+              "matched": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G30",
+      "group": "weakness_7",
+      "label": "double_negation_uncertain",
+      "sentence": "并非不能说2025年10月滇池全湖水质良好。",
+      "passed": true,
+      "expectedVerdict": "证据不足",
+      "actualVerdicts": [
+        "证据不足"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [],
+      "badZonesFound": [],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "并非不能说2025年10月滇池全湖水质良好",
+          "verdict": "证据不足",
+          "suggestion": "",
+          "zoneChecks": null
+        }
+      ]
+    },
+    {
+      "id": "G31",
+      "group": "weakness_7",
+      "label": "pixel_vs_cell_r12c04_mismatch",
+      "sentence": "2025年12月，草海 R12C04 的 FAI 为 -0.007133。",
+      "passed": true,
+      "expectedVerdict": "矛盾",
+      "actualVerdicts": [
+        "矛盾"
+      ],
+      "safeReady": false,
+      "badZonesExpected": [],
+      "badZonesFound": [],
+      "suggestionClean": true,
+      "snapshotConsistent": true,
+      "rows": [
+        {
+          "text": "2025年12月，草海 R12C04 的 FAI 为 -0.007133",
+          "verdict": "矛盾",
+          "suggestion": "R12C04 第 132 期（2025-12）FAI 原值为 -0.0070173。",
+          "zoneChecks": null
+        }
+      ]
+    }
+  ]
+}

@@ -2,8 +2,16 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {CheckSquare,Copy,Download,Printer,X} from 'lucide-react'
 import {downloadText} from './assessment-export.ts'
 import type {ClaimRow} from './claim-review.ts'
-import {formatCitationKey,type AiConflictSummary} from './review-snapshot.ts'
+import {formatCitationKey,type AiConflictSummary,type PreviousRevisionInfo,type ReviewSnapshot} from './review-snapshot.ts'
 import './review-sheet.css'
+
+export type AiRunMeta={
+  model:string
+  traceId:string
+  elapsedMs:number
+  dropped:{index:number;reason:string}[]
+  conflictsCount:number
+}
 
 type Props={
   open:boolean
@@ -15,6 +23,10 @@ type Props={
   rows:ClaimRow[]
   focusedRow?:ClaimRow
   aiConflicts?:AiConflictSummary[]
+  aiRunMeta?:AiRunMeta
+  snapshot?:ReviewSnapshot
+  previousRevision?:PreviousRevisionInfo
+  issued?:string
 }
 
 const handoffChecks=[
@@ -23,7 +35,7 @@ const handoffChecks=[
   {id:'evidence',label:'新增事实已有证据',hint:'改写稿未夹带任何原件与观测之外的新增数值或空间外推'},
 ] as const
 
-export default function ReviewSheetModal({open,onClose,runName,periodLabel,version,reviewer,rows,focusedRow,aiConflicts}:Props){
+export default function ReviewSheetModal({open,onClose,runName,periodLabel,version,reviewer,rows,focusedRow,aiConflicts,aiRunMeta,snapshot,previousRevision,issued}:Props){
   const dialogRef=useRef<HTMLDialogElement>(null)
   const [scopeMode,setScopeMode]=useState<'single'|'all'>(focusedRow?'single':'all')
   const [checks,setChecks]=useState<Record<string,boolean>>({cite:false,zero:false,evidence:false})
@@ -42,30 +54,54 @@ export default function ReviewSheetModal({open,onClose,runName,periodLabel,versi
   },[scopeMode,focusedRow,rows])
 
   const allChecked=handoffChecks.every(c=>checks[c.id])
+  const effectiveConflicts=snapshot?.aiConflicts??aiConflicts??[]
+  const effectivePrev=snapshot?.previousRevision??previousRevision
+  const signoffText=issued?`已签发（${issued.slice(0,10)}）`:snapshot?.signoffStatus==='reviewed'?'已人工复核 · 未签发':'未签发（仅作内部核对）'
 
-  const conflictForRow=(r:ClaimRow)=>(aiConflicts??[]).filter(c=>c.sentence===r.sentence||r.text.includes(c.quote)||c.quote.includes(r.text))
-  const unresolvedCount=(aiConflicts??[]).filter(c=>!c.choice).length
+  const conflictForRow=(r:ClaimRow)=>effectiveConflicts.filter(c=>c.sentence===r.sentence||r.text.includes(c.quote)||c.quote.includes(r.text))
+  const unresolvedCount=effectiveConflicts.filter(c=>!c.choice).length
+  const hasBlockingRisk=rows.some(r=>r.verdict!=='支持')||unresolvedCount>0
 
   const markdown=useMemo(()=>{
     const lines=[
       '# 滇池水华简报逐句一页核查单',
       `- 范围：${scopeMode==='single'&&focusedRow?`当前片段（第 ${focusedRow.sentence} 句）`:`整稿（全部 ${rows.length} 条片段）`}`,
-      `- 批次：${runName}（${periodLabel}） · 第 ${version} 版`,
+      `- 批次：${runName}（${periodLabel}） · 第 ${version} 版${snapshot?` · 批次号 ${snapshot.run.slice(0,12)}`:''}`,
+      `- 签发状态：${signoffText}`,
       `- 复核人：${reviewer||'待填写'} · 核查时间：${new Date().toLocaleString('zh-CN')}`,
       ...(unresolvedCount?[`- AI 与规则解析分歧：共 ${unresolvedCount} 处未裁决（需人工确认后方可定稿）`]:[]),
+      ...(aiRunMeta?[`- AI 结构化解析元数据：${aiRunMeta.model} · 追踪 ${aiRunMeta.traceId||'—'} · 耗时 ${aiRunMeta.elapsedMs} ms · 校验丢弃 ${aiRunMeta.dropped.length} 条${aiRunMeta.dropped.length?`（${aiRunMeta.dropped.map(d=>d.reason).join('、')}）`:''}`]:[]),
+      ...(hasBlockingRisk?[`- 安全修订稿状态：存在未解决冲突或未裁决 AI 分歧，阻断定稿复制`]:[]),
       '',
-      '## 交接前人工三项终检',
-      ...handoffChecks.map(c=>`- [${checks[c.id]?'x':' '}] **${c.label}**：${c.hint}`),
-      '',
-      '## 逐句核查明细',
     ]
+    if(effectivePrev){
+      lines.push('## 改前原句与修订对照')
+      lines.push(`- **改前原句（第 ${effectivePrev.version} 版）**：${effectivePrev.draft}`)
+      lines.push(`- **改前为什么错**：${effectivePrev.whyWrong}`)
+      lines.push(`- **当前复查稿（第 ${version} 版）**：${rows.map(r=>r.text).join('，')}`)
+      lines.push('')
+    }
+    lines.push('## 交接前人工三项终检')
+    lines.push(...handoffChecks.map(c=>`- [${checks[c.id]?'x':' '}] **${c.label}**：${c.hint}`))
+    lines.push('', '## 逐句核查明细')
     for(const r of items){
       const rowConflicts=conflictForRow(r)
+      const snapClaim=snapshot?.claims.find(c=>c.sentence===r.sentence&&c.span[0]===r.start)
       const verdictText=rowConflicts.some(c=>!c.choice)?`${r.verdict} / AI解析不一致（待人工复核）`:r.verdict
       lines.push(`### 第 ${r.sentence} 句 · 判定：${verdictText} · 人工裁决：${r.decision}`)
       lines.push(`- **原文**：${r.text}`)
+      if(snapClaim?.identity){
+        const id=snapClaim.identity
+        lines.push(`- **证据标识**：${id.objectKind} ${id.objectId} · ${id.ym} · ${id.zone} · ${id.metric}${id.sceneId?` · 场景 ${id.sceneId}`:''}${id.reportPageRef?` · ${id.reportPageRef}`:''}`)
+      }
+      if(r.zoneChecks?.length){
+        lines.push(`- **分区核对**：${r.zoneChecks.map(z=>`${z.zone}（原句:${z.claimed} / 月报:${z.actual} / ${z.matched?'相符':'矛盾'}）`).join('；')}`)
+      }
       for(const c of rowConflicts){
         lines.push(`- **规则与 AI 分歧**：规则判定「${c.ruleVerdict}」 vs AI 解析「${c.aiVerdict}」（${c.aiReason}）${c.choice?` · 人工已暂选：${c.choice==='ai'?'AI 要素':'规则解析'}`:' · 尚未选择'}`)
+      }
+      if(snapClaim?.aiIncrement){
+        lines.push(`- **AI 增量补充**：${snapClaim.aiIncrement}`)
       }
       if(r.citationKeys?.length){
         lines.push(`- **定位出处**：${r.citationKeys.map(k=>formatCitationKey(k)).join('；')}`)
@@ -89,7 +125,7 @@ export default function ReviewSheetModal({open,onClose,runName,periodLabel,versi
       lines.push('')
     }
     return lines.join('\n')
-  },[runName,periodLabel,version,reviewer,checks,items])
+  },[runName,periodLabel,version,reviewer,checks,items,effectivePrev,signoffText,snapshot,unresolvedCount,hasBlockingRisk,aiRunMeta])
 
   if(!open)return null
 
@@ -97,7 +133,7 @@ export default function ReviewSheetModal({open,onClose,runName,periodLabel,versi
     <header className="claim-sheet-head">
       <div>
         <h3>一页核查单（交接签发对照页）</h3>
-        <small>{runName} · {periodLabel} · 第 {version} 版 · 复核人：{reviewer||'待填写'}</small>
+        <small>{runName} · {periodLabel} · 第 {version} 版 · 复核人：{reviewer||'待填写'} · <b>{signoffText}</b></small>
       </div>
       <div className="claim-sheet-tools">
         {focusedRow&&rows.length>1&&<button type="button" onClick={()=>setScopeMode(m=>m==='single'?'all':'single')}>
@@ -108,6 +144,24 @@ export default function ReviewSheetModal({open,onClose,runName,periodLabel,versi
     </header>
 
     <div className="claim-sheet-body">
+      {aiRunMeta&&<section className="claim-sheet-card" aria-label="AI 结构化解析运行记录">
+        <div className="claim-sheet-card-head">
+          <strong>AI 结构化解析与防幻觉校验记录</strong>
+          <small>{aiRunMeta.model} · {aiRunMeta.elapsedMs} ms · 追踪 {aiRunMeta.traceId||'—'}</small>
+        </div>
+        <p>冲突数：{aiRunMeta.conflictsCount} 处 · 校验拦截/丢弃：{aiRunMeta.dropped.length} 条{aiRunMeta.dropped.length?`（原因：${aiRunMeta.dropped.map(d=>`#${d.index + 1} ${d.reason}`).join('；')}）`:'（全部通过原文子串与白名单校验）'}</p>
+      </section>}
+
+      {effectivePrev&&<section className="claim-sheet-card" aria-label="改前原句与改写对照">
+        <div className="claim-sheet-card-head">
+          <strong>改前为什么错（第 {effectivePrev.version} 版 → 第 {version} 版复查）</strong>
+          <small>{signoffText}</small>
+        </div>
+        <p><strong>改前原句：</strong>{effectivePrev.draft}</p>
+        <p className="claim-issue"><strong>改前问题：</strong>{effectivePrev.whyWrong}</p>
+        <p><strong>当前复查稿：</strong>{rows.map(r=>r.text).join('，')}</p>
+      </section>}
+
       <section className="claim-sheet-checklist" aria-label="交接前人工三项终检">
         <h4><CheckSquare size={16}/> 交接前人工三项终检（须全部勾选确认）</h4>
         <div className="claim-sheet-checks">
@@ -122,16 +176,25 @@ export default function ReviewSheetModal({open,onClose,runName,periodLabel,versi
       {items.map(r=>{
         const rowConflicts=conflictForRow(r)
         const hasUnresolved=rowConflicts.some(c=>!c.choice)
+        const snapClaim=snapshot?.claims.find(c=>c.sentence===r.sentence&&c.span[0]===r.start)
         return <article key={r.start} className="claim-sheet-card">
         <div className="claim-sheet-card-head">
           <strong>第 {r.sentence} 句</strong>
           <span className="claim-verdict-badge" data-verdict={hasUnresolved?'待人工复核':r.verdict}>{hasUnresolved?`${r.verdict} · AI分歧`:r.verdict}</span>
-          <small>裁决：{r.decision}</small>
+          <small>裁决：{r.decision} · {signoffText}</small>
         </div>
         <p><strong>原句：</strong>{r.text}</p>
+        {snapClaim?.identity&&<p><small>证据标识：{snapClaim.identity.objectKind} {snapClaim.identity.objectId} · {snapClaim.identity.ym} · {snapClaim.identity.zone} · {snapClaim.identity.metric}{snapClaim.identity.sceneId?` · 场景 ${snapClaim.identity.sceneId}`:''}{snapClaim.identity.reportPageRef?` · ${snapClaim.identity.reportPageRef}`:''}</small></p>}
+        {r.zoneChecks&&r.zoneChecks.length>0&&<div className="research-table" style={{margin:'6px 0'}}>
+          <table>
+            <thead><tr><th>区域</th><th>原句</th><th>月报原值</th><th>核对</th></tr></thead>
+            <tbody>{r.zoneChecks.map((z,zi)=><tr key={zi}><td>{z.zone}</td><td>{z.claimed}</td><td>{z.actual}</td><td>{z.matched?'相符':'矛盾'}</td></tr>)}</tbody>
+          </table>
+        </div>}
         {rowConflicts.map(c=><p key={c.index} className="claim-issue">
           <strong>规则与 AI 分歧：</strong>规则判定「{c.ruleVerdict}」 vs AI 解析「{c.aiVerdict}」（{c.aiReason}）{c.choice?` · 人工暂选：${c.choice==='ai'?'AI 要素':'规则解析'}`:' · 尚未选择'}
         </p>)}
+        {snapClaim?.aiIncrement&&<p><strong>AI 增量补充：</strong>{snapClaim.aiIncrement}</p>}
         {r.citationKeys&&r.citationKeys.length>0&&<div className="claim-sheet-cites">
           <strong>原件与格网出处：</strong>
           {r.citationKeys.map((k,ki)=><p key={ki}>{formatCitationKey(k)}{k.type==='monthly'&&k.href?<> · <a href={k.href} target="_blank" rel="noreferrer">原件链接</a></>:null}</p>)}

@@ -89,6 +89,10 @@ function make(
   }
 }
 
+export function getHandbookCitation(code: string): HandbookCitation | undefined {
+  return CITES[code]
+}
+
 export function matchHandbookSentence(sentence: string): HandbookMatch | null {
   const raw = sentence.trim()
   const s = raw.normalize('NFKC').replace(/\s+/g, '')
@@ -110,12 +114,12 @@ export function matchHandbookSentence(sentence: string): HandbookMatch | null {
     return ok('T05', '月覆盖率核算', ['144', '119', '82.64%', '覆盖率'], { time: '2014–2025', space: '滇池', metric: '多源月覆盖率', stat: '82.64%（119/144）', denominator: '144 个月' }, ['D01'])
   if (/2025年?1月|2025-01/.test(s) && /草海/.test(s) && /良好/.test(s) && /轻度富营养/.test(s) && (!/总氮/.test(s) || /劣[ⅤV5五]类/.test(s)))
     return ok('T09', '六格月报复核', ['2025年1月', '草海', '良好', '轻度富营养'], { time: '2025-01', space: '草海', metric: '水质+营养状态', stat: '良好 / 轻度富营养', denominator: 'G05 §3.1–3.2' }, ['G05'])
-  if (/2025年?10月|2025-10/.test(s) && (/大观河/.test(s) && /定性描述/.test(s) && /未见公开数值/.test(s) || /草海水质为良好/.test(s) && /中度富营养/.test(s) && /轻度污染/.test(s)))
-    return ok('T11B', '2025-10 月报边界复核', ['2025年10月', '草海', '良好', '中度富营养'], { time: '2025-10', space: '草海/外海/河流', metric: 'G06 边界', stat: '符合原件未填补无据数值', denominator: 'G06 第 27 页' }, ['G06'])
-  if (/2026年?8月|2026-08/.test(s) && /草海/.test(s) && /外海/.test(s) && /轻度污染/.test(s) && /(?:轻度(?:富营养)?和中度富营养|轻度富营养.*中度富营养)/.test(s))
+  if (/2025年?10月|2025-10/.test(s) && /大观河/.test(s) && /定性描述/.test(s) && /未见公开数值/.test(s))
+    return ok('T11B', '2025-10 月报边界复核', ['2025年10月', '大观河', '定性描述'], { time: '2025-10', space: '大观河', metric: 'G06 边界', stat: '符合原件未填补无据数值', denominator: 'G06 第 27 页' }, ['G06'])
+  if (/2026年?8月|2026-08/.test(s) && /(?:草海|外海)[、和与及](?:草海|外海)(?:水质)?(?:均|都)?轻度污染/.test(s) && /(?:轻度(?:富营养)?和中度富营养|轻度富营养.*中度富营养)/.test(s))
     return ok('T13', '跨页六格月报复核', ['2026年8月', '草海', '外海', '轻度污染'], { time: '2026-08', space: '草海/外海', metric: '六格评价', stat: '均轻度污染；草海轻度/外海中度富营养', denominator: 'G07 第 14–15 页' }, ['G07'])
-  if (/2026年?10月|2026-10/.test(s) && (/本段未列|不填零|只能记未列/.test(s) || /草海(?:为)?轻度污染/.test(s) && /(?:全湖与外海|全湖整体).*中度污染/.test(s)))
-    return ok('T15B', '2026-10 月报边界复核', ['2026年10月', '草海', '本段未列'], { time: '2026-10', space: '全湖/外海/草海', metric: 'G08 六格及总氮留空', stat: '分区与留空均合原件', denominator: 'G08 第 14–15 页' }, ['G08'])
+  if (/2026年?10月|2026-10/.test(s) && /本段未列|不填零|只能记未列/.test(s))
+    return ok('T15B', '2026-10 月报边界复核', ['2026年10月', '本段未列'], { time: '2026-10', space: '全湖/外海/草海', metric: 'G08 总氮留空', stat: '未单列留空符合原件', denominator: 'G08 第 14–15 页' }, ['G08'])
   if (/(?:10个点|国控点|国家月报)/.test(s) && /(?:33个点|地方公布|地方报道|点位数量不同)/.test(s) && /监测网络/.test(s))
     return ok('T31', '不同监测网对照', ['国家月报', '地方报道', '点位数量不同', '监测网络'], { time: '同期', space: '10 点 vs 33 点', metric: '网络口径差异', stat: '先对齐监测网络', denominator: 'G06 / C03' }, ['G06', 'C03'])
   if (/DB\s*5301\/?T?\s*56[-—–]2021/i.test(s) && /废止|不再作为现行|2026年3月1日/.test(s) && !/现行有效|依据现行/.test(s))
@@ -199,7 +203,7 @@ export function matchHandbookSentence(sentence: string): HandbookMatch | null {
       pick(raw, ['月报', '主要入湖河流', '大观河', '总磷']), ['大观河 2025-10 断面 TP 实测记录'],
       { time: '2025-10', space: '大观河入湖口', metric: 'TP 浓度', stat: '原文填具体数值（月报未列）', denominator: 'G06' }, ['G06'], '删除无据数字并补查断面台账。')
   }
-  if (/2025年?10月|2025-10/.test(s) && /草海/.test(s) && /外海/.test(s) && /(?:均|都).*轻度污染/.test(s)) {
+  if (/2025年?10月|2025-10/.test(s) && /(?:草海|外海)[、和与及](?:草海|外海)(?:水质)?(?:均|都).*轻度污染/.test(s)) {
     return make('T11', '草海/外海分区混淆', '矛盾',
       '2025-10 月报中草海水质为「良好」（中度富营养），外海与全湖为「轻度污染」（轻度富营养）。',
       '2025年10月草海水质为良好（中度富营养），外海与全湖均为轻度污染（轻度富营养）。',
@@ -214,7 +218,7 @@ export function matchHandbookSentence(sentence: string): HandbookMatch | null {
         pick(raw, ['2026年10月', '未单列', '总氮', '0']), ['2026-10 断面总氮实测记录'],
         { time: '2026-10', space: '滇池', metric: '总氮', stat: '原文填 0（实为未单列）', denominator: 'G08 §3.1' }, ['G08'], '将 0 改为「本段未列」。')
     }
-    if (/草海/.test(s) && /全湖/.test(s) && /(?:均|都).*中度污染/.test(s)) {
+    if (/(?:草海|全湖)(?:整体)?[、和与及](?:草海|全湖)(?:整体)?(?:水质)?(?:均|都).*中度污染/.test(s)) {
       return make('T15', '全湖覆盖分区错误', '矛盾',
         '2026-10 月报全湖与外海为中度污染，草海为「轻度污染」，不可用全湖覆盖草海。',
         '2026年10月滇池全湖与外海为中度污染，草海为轻度污染，三区均为中度富营养。',

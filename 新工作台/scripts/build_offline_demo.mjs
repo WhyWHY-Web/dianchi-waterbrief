@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 const workbench = fileURLToPath(new URL('../', import.meta.url))
 const demoDir = resolve(workbench, 'releases', '离线演示包')
 const siteDir = join(demoDir, 'site')
-const pdfOut = join(demoDir, '示例会审简报-石鼓南侧.pdf')
+const pdfOut = join(demoDir, '示例会审简报-滇池-v2.0.0.pdf')
 
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -263,18 +263,18 @@ async function main() {
     await rm(siteDir, { recursive: true, force: true })
     await mkdir(demoDir, { recursive: true })
 
-    console.log('1/4 启动临时本地数据服务并导出静态站点...')
+    console.log('1/4 启动临时本地数据服务并导出滇池 v2.0.0 静态站点...')
     backend = await startBackend(scratch)
     const exp = spawnSync(
       process.execPath,
-      ['scripts/export_web.mjs', '--origin', backend.origin, '--output', siteDir],
+      ['--max-old-space-size=4096', 'scripts/export_web.mjs', '--dianchi', '--origin', backend.origin, '--output', siteDir],
       { cwd: workbench, stdio: 'inherit' }
     )
     if (exp.status !== 0) throw new Error(`export_web.mjs 退出码 ${exp.status}`)
     await backend.stop()
     backend = undefined
 
-    console.log('2/4 启动临时静态站点并打印石鼓南侧示例简报 PDF...')
+    console.log('2/4 启动临时静态站点并打印滇池 v2.0.0 核查页 PDF...')
     staticServer = await startStaticSiteServer(siteDir)
     const chrome = await findChrome()
     if (!chrome) throw new Error('未找到 Chrome 或 Edge，可执行文件缺失，无法打印示例 PDF')

@@ -19,11 +19,13 @@ export type LakeExtractedClaim={
   negated:boolean
   caution:boolean
   needs_human:boolean
+  relation_spans?:[string,string]|null
 }
 
 const lakeExtractedKeys=[
   'quote','scope','cells','period','metric','value','claim','negated','caution','needs_human',
 ] as const
+const lakeAllowedKeys=new Set<string>([...lakeExtractedKeys,'relation_spans'])
 const forbiddenJudgementKeys=new Set(['verdict','evidence','rewrite','confidence','suggestion','gaps'])
 
 function normalizeLakePeriod(raw:unknown):string|null|false{
@@ -65,7 +67,7 @@ export function inspectLakeExtractedClaims(
     if(keys.some(k=>forbiddenJudgementKeys.has(k))){
       dropped.push({index,reason:'forbidden_verdict_or_evidence'});continue
     }
-    if(keys.length!==lakeExtractedKeys.length||lakeExtractedKeys.some(k=>!Object.hasOwn(row,k))){
+    if(lakeExtractedKeys.some(k=>!Object.hasOwn(row,k))||keys.some(k=>!lakeAllowedKeys.has(k))){
       dropped.push({index,reason:'schema_keys_mismatch'});continue
     }
     if(typeof row.quote!=='string'||row.quote.trim().length<2||row.quote.length>240||!sentence.includes(row.quote)){
@@ -119,6 +121,25 @@ export function inspectLakeExtractedClaims(
     if(typeof row.negated!=='boolean'||typeof row.caution!=='boolean'||typeof row.needs_human!=='boolean'){
       dropped.push({index,reason:'invalid_boolean'});continue
     }
+    let relationSpans:[string,string]|null|undefined=undefined
+    if(Object.hasOwn(row,'relation_spans')){
+      if(row.relation_spans===null){
+        relationSpans=null
+      }else if(
+        Array.isArray(row.relation_spans)&&
+        row.relation_spans.length===2&&
+        typeof row.relation_spans[0]==='string'&&
+        typeof row.relation_spans[1]==='string'&&
+        row.relation_spans[0].trim().length>=2&&
+        row.relation_spans[1].trim().length>=2&&
+        sentence.includes(row.relation_spans[0])&&
+        sentence.includes(row.relation_spans[1])
+      ){
+        relationSpans=[row.relation_spans[0],row.relation_spans[1]]
+      }else{
+        dropped.push({index,reason:'invalid_relation_spans'});continue
+      }
+    }
     valid.push({
       quote:row.quote,
       scope:row.scope as LakeClaimScope,
@@ -130,6 +151,7 @@ export function inspectLakeExtractedClaims(
       negated:row.negated,
       caution:row.caution,
       needs_human:row.needs_human,
+      ...(relationSpans!==undefined?{relation_spans:relationSpans}:{}),
     })
   }
   return {valid,dropped}

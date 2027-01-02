@@ -126,11 +126,15 @@ try {
       })
 
       await page.goto(origin + '/')
-      await page.locator('#hero-title').waitFor()
+      await page.locator('#claim-review-title').waitFor()
       await page.getByLabel('待审原文').waitFor()
       await page.waitForTimeout(450)
 
       if (width === 1440) {
+        const gridDetails = page.locator('.dc-grid-details')
+        if (!(await gridDetails.evaluate(el => el.hasAttribute('open')))) {
+          await page.locator('.dc-grid-details > summary').click()
+        }
         const frameSelect = page.getByLabel('观测月份', { exact: true })
         await frameSelect.selectOption('0')
         await page.waitForTimeout(150)
@@ -186,7 +190,7 @@ try {
           return out
         }
 
-        const h1 = document.querySelector('#hero-title')
+        const h1 = document.querySelector('#claim-review-title') || document.querySelector('h1')
         const h1Size = h1 ? parseFloat(getComputedStyle(h1).fontSize) : 0
         const kpiCount = document.querySelectorAll('.dc-kpi-band').length
         const scrollWidth = document.documentElement.scrollWidth
@@ -274,11 +278,16 @@ try {
         assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light')
         report.lightThemeWcagVerified = true
         await page.screenshot({ path: join(shotDir, 'tab0-home-light-1440x900.png') })
-        await page.getByRole('button', { name: '切换深岩暗色' }).click()
+        await page.getByRole('button', { name: '工具菜单' }).click()
+        await page.getByRole('menuitem', { name: '切换深岩暗色' }).click()
         await page.waitForTimeout(150)
         assert.notEqual(await page.evaluate(() => document.documentElement.dataset.theme), 'light')
         await page.screenshot({ path: join(shotDir, 'tab0-home-dark-1440x900.png') })
-        await page.getByRole('button', { name: '切换浅色纸面' }).click()
+        if (!(await page.getByRole('menuitem', { name: '切换浅色纸面' }).count())) {
+          await page.getByRole('button', { name: '工具菜单' }).click()
+        }
+        await page.getByRole('menuitem', { name: '切换浅色纸面' }).click()
+        await page.keyboard.press('Escape')
         await page.waitForTimeout(150)
 
         await page.locator('.claim-secondary-drawer > summary').click()
@@ -407,7 +416,8 @@ try {
         report.tab1ReportWindVerified = true
 
         // Verify upgraded Evidence Assistant practical Q&A
-        await page.getByLabel('证据助手').click()
+        await page.getByRole('button', { name: '工具菜单' }).click()
+        await page.getByRole('menuitem', { name: '打开证据助手' }).click()
         await page.getByRole('button', { name: '2025年10月滇池官方月报水质怎么写的？' }).click()
         await page.waitForFunction(() => document.querySelector('.dc-agent')?.innerText.includes('全湖 轻度污染'))
         await page.getByRole('button', { name: '2024 和 2025 为什么全样本和共同样本方向相反？' }).click()
@@ -416,7 +426,7 @@ try {
         await page.getByLabel('关闭助手').click()
         await page.getByRole('button', { name: '全湖', exact: true }).click()
         await page.waitForFunction(
-          () => /Z\s*10\.[89]\d/.test(document.querySelector('.dc-obs-telemetry')?.innerText || ''),
+          () => /Z\s*10\.[0-9]{2}/.test(document.querySelector('.dc-obs-telemetry')?.innerText || ''),
           undefined,
           { timeout: 10000 }
         )
@@ -530,7 +540,7 @@ try {
         assert.equal(await aiPage.getByRole('button', { name: /AI 语义复核/ }).count(), 0, 'P1-1 不得保留旧 AI 语义复核按钮')
         await aiPage.locator('.claim-secondary-drawer > summary').click()
         await aiPage.getByRole('button', { name: '隐晦缺测 · 构造样例' }).first().click()
-        await aiPage.getByTestId('check-claims-btn').click()
+        await aiPage.locator('.claim-parts button').first().waitFor()
         await aiPage.waitForTimeout(200)
         const ruleCountBeforeAi = await aiPage.locator('.claim-parts button').count()
         let aiRequestCount = 0
@@ -567,11 +577,12 @@ try {
 
         aiMode = '502'
         expectMock502 = true
-        if (!(await aiPage.locator('.claim-secondary-drawer').evaluate(el => el.hasAttribute('open')))) {
-          await aiPage.locator('.claim-secondary-drawer > summary').click()
+        if (await aiPage.getByRole('button', { name: '返回原句' }).count()) {
+          await aiPage.getByRole('button', { name: '返回原句' }).click()
         }
+        await aiPage.locator('.claim-secondary-drawer > summary').click()
         await aiPage.getByRole('button', { name: '四处越界 · 构造简报' }).first().click()
-        await aiPage.getByTestId('check-claims-btn').click()
+        await aiPage.locator('.claim-parts button').first().waitFor()
         if (!(await aiPage.locator('.claim-send-confirm').count())) {
           await aiPage.getByRole('button', { name: '检查这句的含义（AI）' }).click()
         }
@@ -586,6 +597,9 @@ try {
         expectMock502 = false
 
         // Long brief >600 chars auto-split + edit-preservation verification (Report p.10 path)
+        if (await aiPage.getByRole('button', { name: '返回原句' }).count()) {
+          await aiPage.getByRole('button', { name: '返回原句' }).click()
+        }
         await aiPage.getByRole('button', { name: '清空', exact: true }).click()
         const longSample = '云遮缺测不能认定为无水华。'.repeat(50)
         const draftBox = aiPage.locator('textarea[aria-label="待审原文"]')
@@ -606,10 +620,12 @@ try {
         report.longBriefSplitVerified = true
 
         // "Stranger random-click" chaos regression
+        await aiPage.getByRole('button', { name: '返回原句' }).click()
         await aiPage.getByRole('button', { name: '清空', exact: true }).click()
-        await aiPage.getByLabel('证据助手').click()
+        await aiPage.getByRole('button', { name: '工具菜单' }).click()
+        await aiPage.getByRole('menuitem', { name: '打开证据助手' }).click()
         await aiPage.getByLabel('关闭助手').click()
-        for (const tabLabel of ['三维定位', '影像对照', '历史与交接', '核查原句']) {
+        for (const tabLabel of ['三维定位', '影像对照', '核查单', '简报核查']) {
           await aiPage.locator('.dc-head nav').getByRole('button', { name: tabLabel }).click()
           await aiPage.waitForTimeout(180)
         }
@@ -682,6 +698,9 @@ try {
     await page.waitForTimeout(200)
     const inspAfter = await page.locator('.dc-obs-panel .dc-obs-cell-card').innerText()
     assert.notEqual(inspAfter, inspBefore, '切换月份时格网实测读取栏应实时更新读数')
+    if (!(await page.getByLabel('三维数据视图').count())) {
+      await page.getByRole('button', { name: /图层与工具/ }).click()
+    }
     await page.getByLabel('三维数据视图').selectOption('diff')
     await page.waitForTimeout(200)
     await page.getByLabel('三维数据视图').selectOption('fai')

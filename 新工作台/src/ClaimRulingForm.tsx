@@ -1,8 +1,10 @@
-import {lazy,Suspense,useRef,useState} from 'react'
+import {lazy,Suspense,useEffect,useRef,useState} from 'react'
 import {reviewModel} from './ai-config.ts'
 import {formatEvidenceLabel} from './evidence-label.ts'
 import {formatCitationKey} from './review-snapshot.ts'
 import type {LakeAiOverlay} from './lake-claim-ai.ts'
+import type {RemoteFocusTarget} from './MonitoringOverview.tsx'
+import {inspectSameSceneProvenance,type SameSceneProvenance} from './same-scene-provenance.ts'
 import {structuredClaims,type StructuredClaim,type StructuredClaimType} from '../server/claim-analysis.ts'
 import type {Context} from './recovery-data.ts'
 import {checkClaims,claimTypeLabels,decisions,describeUnderstanding,sentenceEvidence,type ClaimRow,type Decision} from './claim-review.ts'
@@ -30,12 +32,25 @@ export type RulingFormProps={
   cx:Context;row:ClaimRow;parts:ClaimRow[];sentence:string;reviewer:string;defaultReviewer:string
   pending?:boolean;save:(row:ClaimRow)=>void;edit:()=>void;rememberReviewer:(name:string)=>void
   discard?:()=>void;canAdjust?:boolean;onAdjust?:(patch:Partial<StructuredClaim>)=>void
-  onOpenSheet?:()=>void;aiOverlay?:LakeAiOverlay;conflictChoice?:'rule'|'ai';onChooseConflict?:(choice:'rule'|'ai')=>void
-  onAdoptAndRecheck?:()=>void;onLocateGrid?:(cell:string,frame:number)=>void;recheckVerified?:boolean;onUndoAdopt?:()=>void
+  onOpenSheet?:()=>void;aiOverlay?:LakeAiOverlay;aiDroppedCount?:number;conflictChoice?:'rule'|'ai';onChooseConflict?:(choice:'rule'|'ai')=>void
+  onAdoptAndRecheck?:()=>void;onLocateGrid?:(cell:string,frame:number)=>void;onOpenRemotePixel?:(target:Omit<RemoteFocusTarget,'tick'>)=>void;recheckVerified?:boolean;onUndoAdopt?:()=>void
 }
 
-export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultReviewer,pending,save,edit,rememberReviewer,discard,canAdjust,onAdjust,onOpenSheet,aiOverlay,conflictChoice,onChooseConflict,onAdoptAndRecheck,onLocateGrid,recheckVerified,onUndoAdopt}:RulingFormProps){
+export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultReviewer,pending,save,edit,rememberReviewer,discard,canAdjust,onAdjust,onOpenSheet,aiOverlay,aiDroppedCount,conflictChoice,onChooseConflict,onAdoptAndRecheck,onLocateGrid,onOpenRemotePixel,recheckVerified,onUndoAdopt}:RulingFormProps){
   const [name,setName]=useState(()=>row.reviewer||reviewer||defaultReviewer)
+  const [sameScene,setSameScene]=useState<SameSceneProvenance|null>(null)
+  useEffect(()=>{
+    let live=true
+    setSameScene(null)
+    const ref=row.refs[0]
+    const stated=row.match&&(row.match.kind==='conflict'||row.match.kind==='match')?String(row.match.statedValue):''
+    if(ref&&stated&&row.citationKeys?.some(k=>k.type==='grid')){
+      void inspectSameSceneProvenance(cx,ref.cell,ref.frame,stated).then(res=>{
+        if(live&&res)setSameScene(res)
+      }).catch(()=>{})
+    }
+    return ()=>{live=false}
+  },[cx,row.start,row.text,row.refs])
   const nameInput=useRef<HTMLInputElement>(null)
   const [decision,setDecision]=useState<Decision>(row.decision)
   const [reason,setReason]=useState(row.reason)
@@ -142,7 +157,7 @@ export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultR
     </div>}
     {(row.nextStep||aiOverlay?.aiNextStep)&&<p className="claim-next-step"><strong>下一步：</strong>{aiOverlay?.aiNextStep||row.nextStep}{row.missingFields?.length?`（缺失：${row.missingFields.join('、')}）`:''}</p>}
     {aiOverlay&&<Suspense fallback={null}>
-      <ClaimAiIncrementCard ruleVerdict={row.verdict} ruleGap={row.gaps[0]} aiOverlay={aiOverlay}/>
+      <ClaimAiIncrementCard ruleVerdict={row.verdict} ruleGap={row.gaps[0]} aiOverlay={aiOverlay} droppedCount={aiDroppedCount}/>
     </Suspense>}
     {aiOverlay
       ?<Suspense fallback={null}><ClaimAiFields aiOverlay={aiOverlay}/></Suspense>
@@ -166,6 +181,26 @@ export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultR
         <span> · 核对结论：<b>{statusText}</b></span>
       </div>
     })()}
+    {sameScene&&<div className="dc-samescene-card" role="region" aria-label="同景取数对照">
+      <div className="dc-row" style={{justifyContent:'space-between'}}>
+        <strong>同景取数对照</strong>
+        <small>{sameScene.sceneId} · {sameScene.ym} · 第 {sameScene.period} 期</small>
+      </div>
+      <div className="research-table">
+        <table>
+          <thead><tr><th>取数对象</th><th>空间尺度</th><th>{cx.info.spec.index} 原值</th></tr></thead>
+          <tbody>
+            <tr><td>{sameScene.areaName} {sameScene.pixel.id}</td><td>20 m 像元</td><td>{sameScene.pixel.formattedValue}</td></tr>
+            <tr><td>{sameScene.areaName} {sameScene.cellId}</td><td>250 m 格网</td><td><b>{sameScene.cellValue<0?`−${Math.abs(sameScene.cellValue)}`:sameScene.cellValue}</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="dc-samescene-note">{sameScene.summaryNote}</p>
+      <div className="dc-row" style={{justifyContent:'space-between',gap:8}}>
+        {onLocateGrid&&<button type="button" className="claim-sheet-btn" onClick={()=>onLocateGrid(sameScene.cellId,sameScene.period-1)}>看 250 m 格网</button>}
+        {onOpenRemotePixel&&<button type="button" className="claim-sheet-btn" onClick={()=>onOpenRemotePixel({areaName:sameScene.areaName,cellId:sameScene.cellId,col:sameScene.pixel.col0,row:sameScene.pixel.row0,zoomMode:'x8'})}>看 20 m 像元</button>}
+      </div>
+    </div>}
     {row.citationKeys&&row.citationKeys.length>0&&<div className="claim-cites-box" role="region" aria-label="原件与格网出处">
       {row.citationKeys.map((k,ki)=><p key={ki}>
         <strong>{k.type==='monthly'?'官方月报出处':'格网观测出处'}：</strong>
@@ -205,7 +240,7 @@ export default function ClaimRulingForm({cx,row,parts,sentence,reviewer,defaultR
       <small>正在进行 AI 语义复核，可继续核对下方证据</small>
     </div>}
     {recheckVerified&&<div className="claim-cell-compare" role="status">
-      <strong>已按建议修正并通过复查 ✓</strong>
+      <strong>本地复查相符 · 待人工复核（未签发） ✓</strong>
       {onUndoAdopt&&<button type="button" className="claim-sheet-btn" onClick={onUndoAdopt}>撤销改写</button>}
     </div>}
     {rewriteVisible&&!saved&&!blocked&&onAdoptAndRecheck&&row.verdict!=='支持'&&row.suggestion&&<button type="button" className="claim-action" onClick={onAdoptAndRecheck}>采用建议并复查</button>}

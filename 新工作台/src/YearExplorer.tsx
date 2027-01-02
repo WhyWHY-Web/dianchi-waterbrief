@@ -294,6 +294,7 @@ export default function YearExplorer(props:Props){
   return <Explorer {...props} history={value} mode={mode}/>
 }
 
+import type {RemoteFocusTarget} from './MonitoringOverview.tsx'
 import {useLake} from './Meeting'
 import {ForecastPane} from './ForecastPane'
 import {annualLakeStats,compareLakeYears,compareShoreNdvi,leaveOneMonthOut} from './lake-comparison'
@@ -305,7 +306,7 @@ type Monthly={month:string;sectionId:string;TP:number|null;sourceUrl?:string;wat
 type LakeReport={month:string;publishedAt:string;sourceUrl:string;conditions:Record<string,string>;trophic:string}
 type Era5Year={year:number;precipitationMm:number|null;tempMeanC:number|null;validPrecipDays?:number;totalDays?:number}
 type ComparisonScope='both'|'paired'|'all'
-export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,onOpenFieldData,onSendToReview,focusTarget,theme='dark'}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void;onBack?:()=>void;onInspectCell?:(cellId:string,frameIndex:number)=>void;onOpenFieldData?:()=>void;onSendToReview?:(text:string)=>void;focusTarget?:{cell:string;frame:number;tick:number}|null;theme?:'dark'|'light'}){
+export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,onOpenFieldData,onOpenRemotePixel,onSendToReview,focusTarget,theme='dark'}:{years:{year:number;base:number};lake:ReturnType<typeof useLake>;station:string;onStation:(s:string)=>void;onBack?:()=>void;onInspectCell?:(cellId:string,frameIndex:number)=>void;onOpenFieldData?:()=>void;onOpenRemotePixel?:(target:Omit<RemoteFocusTarget,'tick'>)=>void;onSendToReview?:(text:string)=>void;focusTarget?:{cell:string;frame:number;tick:number}|null;theme?:'dark'|'light'}){
   const shore=useLake('shore')
   const water=useRecovery<{records?:Monthly[];lakeReports?:LakeReport[]}>('/api/water-quality')
   const climate=useRecovery<{source?:string;years?:Era5Year[]}>('/api/dianchi-climate')
@@ -367,6 +368,7 @@ export function LakeYears({lake,station,onStation,years,onBack,onInspectCell,onO
       <Basin cells={lakeRows} frames={frameLabels} frameIndex={activeIdx} frameLabel={frameLabel}
         shoreCells={shore.rows ?? []} shoreFrames={calendar} lakeReports={lakeReports}
         compareYears={{base,target:year}} selectedCellId={focusTarget?.cell} focusTick={focusTarget?.tick} onOpenFieldData={onOpenFieldData}
+        onOpenRemotePixel={onOpenRemotePixel}
         onBack={onBack} onInspectCell={onInspectCell} onFrameChange={idx=>{
         setMonthIdx(idx)
         const fy=Number(frameLabels[idx]?.slice(0,4))

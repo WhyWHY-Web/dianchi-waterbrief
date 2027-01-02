@@ -1,14 +1,14 @@
-# 滇池水华简报核查台（dianchi-waterbrief）
+# 滇池水华简报核查台（dianchi-waterbrief `v2.0.0`）
 
-面向滇池河湖生态会审、三维滇池与历年演变、Sentinel-2 近景遥感与实地核查、以及成果交接的一体化神经符号简报核查工作台。
+面向「简报核查 · 三维定位 · 影像对照 · 核查单」四视图编辑式重构的神经符号简报核查工作台。
 
 - **国内主访问入口（CloudBase）**：`https://dianchi-prod-d4gr6rxhz6b8abea4-1540439561.tcloudbaseapp.com`
 - **GitHub 主仓库与 Pages**：`https://github.com/WhyWHY-Web/dianchi-waterbrief` ｜ `https://whywhy-web.github.io/dianchi-waterbrief/`
-- **离线分发包**：[v1.4.0 最新定稿 Releases](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.4.0)（[v1.3.0 历史版本](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.3.0)、[v1.2.0 历史版本](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.2.0)、[v1.1.0 历史版本](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.1.0)、[v1.0.0-dianchi 历史版本](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v1.0.0-dianchi)）｜ [Gitee 镜像](https://gitee.com/why20060912/dianchi-evidence)
+- **离线分发包与真相源**：[v2.0.0 最新定稿 Releases](https://github.com/WhyWHY-Web/dianchi-waterbrief/releases/tag/v2.0.0) · [version-facts.json](data/version-facts.json) · [Gitee 镜像](https://gitee.com/why20060912/dianchi-evidence)
 
-## 滇池河湖生态会审（当前主产品 v1.4.0）
+## 滇池河湖生态会审（当前主产品 `v2.0.0`）
 
-滇池版使用独立目录 `/api/recovery/catalog?area=dianchi`，按服务返回的 `defaultRun` 读取水域和岸带，不能拿旧森林快照代替。正式批次有 281 个水域格和 63 个岸带格，各 132 个月（2015-01—2025-12，其中 2015-01—2017-11 为 35 个月前导空窗，首个有效月为 2017-12；2017-12—2025-12 为 97 个月覆盖跨度，含 77 个有效观测月与 20 个整月缺测）。FAI 的相对高值和回落只用于筛查，缺测保留为空，湖区汇总不补入断面。盘龙江、斗南与捞鱼河 63 个 200 m 岸带格共 3,568 有效 / 4,748 缺测（其中 50/63 格在 2016–2020 与 2021–2025 均满足 ≥12 有效月），因窄岸带混合像元、雨季云遮及缺乏校准湿地恢复阈值，`status` 保持 `insufficient`，仅用于同像元同月 NDVI/MNDWI 对比。
+滇池版使用独立目录 `/api/recovery/catalog?area=dianchi`，按服务返回的 `defaultRun` 读取水域和岸带，不能拿旧森林快照代替。正式批次有 281 个水域格和 63 个岸带格，各 132 个月（2015-01—2025-12，其中 2015-01—2017-11 为 35 个月前导空窗，首个有效月为 2017-12；2017-12—2025-12 为 97 个月覆盖跨度，含 77 个有效观测月与 20 个整月缺测）。FAI 的相对高值和回落只用于筛查，缺测保留为空，湖区汇总不补入断面。盘龙江、斗南与捞鱼河 63 个 200 m 岸带格共 3,568 有效 / 4,748 缺测（其中 50/63 格在 2016–2020 与 2021–2025 均满足 ≥12 有效月），因窄岸带混合像元、雨季云遮及缺乏校准湿地恢复阈值，`status` 保持 `insufficient`，仅用于同像元同月 NDVI/MNDWI 对比。`v2.0.0` 完成 `31/31` 多分区月报门禁（`node tools/gate.mjs`）、`R12C04 (-0.0070173)` ↔ 同景 20 m `R46C36 (-0.007133)` 坐标反演（`108/108`）、三维冷启 `P50 = 1447 ms` / 遥感点读 `P50 = 496 ms`（`node tools/verify_v2_acceptance.mjs`）及 `N = 12` 在线 AI 配对实测（`0` 失败、`5` 组 `relation_spans`）。
 
 在新工作台目录启动本地服务后，另开 PowerShell 执行以下命令。导出目录必须为新目录，服务端口以实际启动输出为准。
 
@@ -16,12 +16,17 @@
 $env:VITE_AI_PROXY_URL='https://ai.hicedu.cn/'
 $env:DIANCHI_SITE=Join-Path $env:TEMP ("dianchi-"+(git rev-parse --short HEAD))
 npm.cmd run build
+node tools/gate.mjs
+node tools/verify_remote_coords.mjs
+node tools/verify_v2_acceptance.mjs
+node tools/verify_submission_consistency.mjs
 npm.cmd run verify:demo
 npm.cmd run test:web
 node tools/verify_agent_dianchi_package.mjs
 npm.cmd run export:web -- --dianchi --cloudbase --origin http://127.0.0.1:8732 --output $env:DIANCHI_SITE
 npm.cmd run test:browser-public
 node tools/verify_public_demo.mjs
+node tools/verify_handbook_browser.mjs
 ```
 
 - 浏览器回归、首屏与盲测命令（含离线 Mock 与真实代理分离口径，完整复测记录见 [FIXES-v1.4.1.md](../FIXES-v1.4.1.md)）：

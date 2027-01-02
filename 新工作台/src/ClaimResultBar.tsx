@@ -1,10 +1,12 @@
 import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react'
 import type {Context} from './recovery-data.ts'
 import {buildSafeRevisedDraft,checkClaims,reviewedText,rulesOnly,type ClaimRow,type ClaimState,type Decision} from './claim-review.ts'
-import {buildReviewSnapshot,type AiConflictSummary} from './review-snapshot.ts'
+import {buildReviewSnapshot,type AiConflictSummary,type PreviousRevisionInfo} from './review-snapshot.ts'
+import type {LakeAiOverlay} from './lake-claim-ai.ts'
 import {piiHint} from './pii.ts'
 
 const ReviewSheetModal=lazy(()=>import('./ReviewSheetModal.tsx'))
+import type {AiRunMeta} from './ReviewSheetModal.tsx'
 
 export default function ClaimResultBar({
   cx,
@@ -20,6 +22,10 @@ export default function ClaimResultBar({
   storedReviewerName,
   openSheetTrigger,
   aiConflicts,
+  aiOverlays,
+  aiRunMeta,
+  previousRevision,
+  issuedAt,
   onChange,
   onNotice,
   onRememberReviewer,
@@ -39,6 +45,10 @@ export default function ClaimResultBar({
   storedReviewerName:string
   openSheetTrigger?:number
   aiConflicts?:AiConflictSummary[]
+  aiOverlays?:Record<number,LakeAiOverlay>
+  aiRunMeta?:AiRunMeta
+  previousRevision?:PreviousRevisionInfo
+  issuedAt?:string
   onChange:(state:ClaimState)=>void
   onNotice:(msg:string)=>void
   onRememberReviewer:(name:string)=>void
@@ -63,8 +73,8 @@ export default function ClaimResultBar({
   const finalText=reviewedText(state)
   const safeDraft=useMemo(()=>buildSafeRevisedDraft(cx,rows),[cx,rows])
   const unresolvedAi=useMemo(()=>(aiConflicts??[]).filter(c=>!c.choice),[aiConflicts])
-  const copyableRevisedText=aiBlockedByParse?'':(issuedReady&&finalText?finalText:(safeDraft.ready?safeDraft.text:''))
-  const snapshot=useMemo(()=>buildReviewSnapshot(cx,state,'',aiConflicts),[cx,state,aiConflicts])
+  const snapshot=useMemo(()=>buildReviewSnapshot(cx,state,'',aiConflicts,{previousRevision,aiOverlays}),[cx,state,aiConflicts,previousRevision,aiOverlays])
+  const copyableRevisedText=aiBlockedByParse?'':(issuedReady&&finalText?finalText:snapshot.revisedBrief)
   const workgroupBriefText=copyableRevisedText
     ? `【滇池水华简报核查口径】${copyableRevisedText}（依据：${snapshot.allCitations.length?snapshot.allCitations.map(c=>c.text).join('；'):`锁定 ${cx.visible.length} 格 × ${cx.info.frames.length} 期 Sentinel-2 FAI 档案与对应月报`}；缺测不插值，表层水华不直接等同断面水质达标。）`
     : ''
@@ -143,7 +153,8 @@ export default function ClaimResultBar({
     {sheetOpen&&<Suspense fallback={null}>
       <ReviewSheetModal open={sheetOpen} onClose={()=>setSheetOpen(false)} runName={cx.info.name}
         periodLabel={`${cx.info.event.start} 至 ${cx.info.event.end}`} version={state.version}
-        reviewer={batchReviewer||state.reviewer||storedReviewerName} rows={rows} focusedRow={selected} aiConflicts={aiConflicts}/>
+        reviewer={batchReviewer||state.reviewer||storedReviewerName} rows={rows} focusedRow={selected} aiConflicts={aiConflicts}
+        aiRunMeta={aiRunMeta} snapshot={snapshot} previousRevision={previousRevision} issued={issuedAt}/>
     </Suspense>}
   </>
 }

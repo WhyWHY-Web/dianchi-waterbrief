@@ -1,12 +1,12 @@
 import {lazy,Suspense,useEffect,useRef,useState} from 'react'
-import {BookOpenCheck, ChartSpline, Satellite, Files, Waves, MessageSquareText, Moon, Sun, X} from 'lucide-react'
+import {BookOpenCheck, ChartSpline, Download, Files, Info, MessageSquareText, Moon, Satellite, Settings2, Sparkles, Sun, Waves, X} from 'lucide-react'
 import {LakeWorkspace,useLake} from './Meeting'
-import {Hero} from './Hero'
 import {meetingView} from './recovery-view.ts'
 import type {AgentReply} from './ecology-types'
 import {piiHint} from './pii'
 import {useObservatoryFx} from './observatory-fx'
-import {APP_VERSION, RELEASE_ZIP_URL} from './version.ts'
+import type {RemoteFocusTarget} from './MonitoringOverview.tsx'
+import {APP_VERSION, DATA_WINDOW, RELEASE_ZIP_URL} from './version.ts'
 import './styles.css'
 import './dianchi.css'
 import './ui-v2.css'
@@ -16,10 +16,10 @@ const Compliance=lazy(()=>import('./ComplianceCenter'))
 const Years=lazy(()=>import('./YearExplorer').then(m=>({default:m.LakeYears})))
 const Monitoring=lazy(()=>import('./MonitoringOverview').then(m=>({default:m.MonitoringOverview})))
 const tabs=[
-  ['核查原句','核查',BookOpenCheck,'?pane=meeting',true],
+  ['简报核查','核查',BookOpenCheck,'?pane=meeting',true],
   ['三维定位','三维',ChartSpline,'?pane=years',false],
   ['影像对照','影像',Satellite,'?scene=overview',false],
-  ['历史与交接','交接',Files,'?scene=methods&dataTab=compliance',false],
+  ['核查单','核查单',Files,'?scene=methods&dataTab=compliance',false],
 ] as const
 function route(){
   const q=new URLSearchParams(location.search)
@@ -37,6 +37,7 @@ export default function App(){
   const [copiedTurn,setCopiedTurn]=useState(-1)
   const [assistantDraft,setAssistantDraft]=useState<{id:number;text:string}|null>(null)
   const [agent,toggle]=useState(()=>new URLSearchParams(location.search).get('assistant')==='1')
+  const [toolsOpen,setToolsOpen]=useState(false)
   const [demo,guide]=useState(()=>new URLSearchParams(location.search).get('demo')||'')
   const [pending,guard]=useState(''),[busy,wait]=useState(false),[cloud,authorize]=useState(false)
   const [showEvaluation,evaluate]=useState(false)
@@ -46,32 +47,36 @@ export default function App(){
   const [pasteTick,setPasteTick]=useState(0)
   const [aiDemoTick,setAiDemoTick]=useState(()=>new URLSearchParams(location.search).get('demo')==='ai'?1:0)
   const [focusTarget,setFocusTarget]=useState<{cell:string;frame:number;tick:number}|null>(null)
+  const [remoteTarget,setRemoteTarget]=useState<RemoteFocusTarget|null>(null)
   const [theme,setTheme]=useState<'dark'|'light'>(()=>{
     try{return typeof localStorage!=='undefined'&&localStorage.getItem('dianchi-theme')==='dark'?'dark':'light'}catch{return 'light'}
   })
+  const toolsTriggerRef=useRef<HTMLButtonElement>(null)
+  const toolsMenuRef=useRef<HTMLDivElement>(null)
   useEffect(()=>{
     if(typeof document==='undefined')return
     if(theme==='light')document.documentElement.dataset.theme='light'
     else delete document.documentElement.dataset.theme
     try{if(typeof localStorage!=='undefined')localStorage.setItem('dianchi-theme',theme)}catch{}
   },[theme])
+  useEffect(()=>{
+    if(!toolsOpen)return
+    const onKey=(e:KeyboardEvent)=>{
+      if(e.key==='Escape'){setToolsOpen(false);toolsTriggerRef.current?.focus()}
+    }
+    const onDown=(e:PointerEvent)=>{
+      const t=e.target as Node|null
+      if(!t||toolsMenuRef.current?.contains(t)||toolsTriggerRef.current?.contains(t))return
+      setToolsOpen(false)
+    }
+    window.addEventListener('keydown',onKey)
+    window.addEventListener('pointerdown',onDown)
+    return ()=>{window.removeEventListener('keydown',onKey);window.removeEventListener('pointerdown',onDown)}
+  },[toolsOpen])
   const content=useRef<HTMLElement>(null)
   const shell=useRef<HTMLDivElement>(null)
   useObservatoryFx(shell)
   const previous=useRef(location.href)
-  const evidenceCount=lake.rows
-    ? lake.rows.reduce((n,c)=>n+(c.confirm!=null?1:0)+(c.rebound!=null?1:0)+(c.confirm==null&&c.rebound==null?1:0),0)
-    : 401
-  const totalMissing=lake.rows&&lake.info
-    ? lake.rows.length*lake.info.frames.length-lake.rows.reduce((n,c)=>n+c.level.filter(v=>v!=null).length,0)
-    : 19096
-  const totalEvidenceCount=evidenceCount*3+totalMissing
-  function inspectDemo(){
-    setInspectTick(t=>t+1)
-  }
-  function pasteDraft(){
-    setPasteTick(t=>t+1)
-  }
   function inspectAiDemo(){
     setPage(0)
     setAiDemoTick(t=>t+1)
@@ -80,7 +85,17 @@ export default function App(){
     setFocusTarget({cell:cellId,frame:frameIndex,tick:Date.now()})
     go(1)
   }
+  function openRemotePixel(target:Omit<RemoteFocusTarget,'tick'>){
+    setRemoteTarget({...target,tick:Date.now()})
+    go(2)
+  }
+  function openReversal(){
+    setYears({year:2025,base:2024})
+    go(1)
+    requestAnimationFrame(()=>setTimeout(()=>document.getElementById('sample-reversal')?.scrollIntoView({behavior:'smooth',block:'start'}),140))
+  }
   function go(next:number,pop=false){
+    setToolsOpen(false)
     if(next!==page&&pending&&!window.confirm(pending+'。仍要离开吗？')){
       if(pop)history.pushState(null,'',previous.current)
       return
@@ -149,31 +164,37 @@ export default function App(){
       go(step==='overview'?1:step==='models'||step==='delivery'?3:0)
     }}/></Suspense>}
     <header className="dc-head">
-      <div className="dc-brand"><Waves size={20}/>滇池水华简报核查台<span>发稿前证据核查 · 2015—2025</span></div>
+      <div className="dc-brand"><Waves size={20}/>滇池水华简报核查台<span>2015—2025 · 首个有效月 {DATA_WINDOW.firstValidMonth}</span></div>
       <nav aria-label="主导航">
         {tabs.map(([title,short,Icon,,isPrimary],i)=><button key={title} className={isPrimary?'dc-nav-primary':'dc-nav-secondary'} aria-label={title} aria-current={page===i?'page':undefined} onClick={()=>go(i)}><Icon size={16}/><span>{title}</span><b>{short}</b></button>)}
       </nav>
-      <div className="dc-row">
-        <button type="button" onClick={()=>setTheme(t=>t==='light'?'dark':'light')} aria-label={theme==='light'?'切换深岩暗色':'切换浅色纸面'}>{theme==='light'?<Moon size={16}/>:<Sun size={16}/>}{theme==='light'?'暗色':'浅色'}</button>
-        <button className="site-update" onClick={()=>{if(!pending)window.dispatchEvent(new Event('jinsha-apply-update'))}}>更新</button>
-        <button aria-label="证据助手" aria-expanded={agent} onClick={()=>toggle(!agent)}><MessageSquareText size={16}/>助手</button>
-        <span className="dc-ai">部分 AI 生成</span>
+      <div className="dc-row" style={{position:'relative'}}>
+        <button ref={toolsTriggerRef} type="button" aria-label="工具菜单" aria-expanded={toolsOpen} onClick={()=>setToolsOpen(v=>!v)}><Settings2 size={16}/><span>工具</span></button>
+        {toolsOpen&&<div ref={toolsMenuRef} className="dc-tools-popover" role="menu" aria-label="辅助工具与来源菜单">
+          <button type="button" role="menuitem" onClick={()=>{setToolsOpen(false);toggle(v=>!v)}}><MessageSquareText size={15}/> {agent?'收起证据助手':'打开证据助手'}</button>
+          <button type="button" role="menuitem" onClick={()=>{setToolsOpen(false);inspectAiDemo()}}><Sparkles size={15}/> AI 解析示例（H03）</button>
+          <button type="button" role="menuitem" onClick={()=>{setToolsOpen(false);evaluate(true);go(3)}}><Info size={15}/> 方法、来源与质量审计</button>
+          <button type="button" role="menuitem" onClick={()=>{setToolsOpen(false);openReversal()}}><ChartSpline size={15}/> 2024 vs 2025 样本反转</button>
+          <button type="button" role="menuitem" onClick={()=>setTheme(t=>t==='light'?'dark':'light')}>{theme==='light'?<Moon size={15}/>:<Sun size={15}/>} {theme==='light'?'切换深岩暗色':'切换浅色纸面'}</button>
+          <a role="menuitem" href={RELEASE_ZIP_URL} target="_blank" rel="noreferrer" onClick={()=>setToolsOpen(false)}><Download size={15}/> 离线包 {APP_VERSION}</a>
+          <button type="button" role="menuitem" className="site-update" onClick={()=>{setToolsOpen(false);if(!pending)window.dispatchEvent(new Event('jinsha-apply-update'))}}>更新站点</button>
+        </div>}
+        <span className="dc-ai" aria-label="AI生成内容标识">部分 AI 生成</span>
       </div>
     </header>
     <div className="dc-body">
       <main ref={content}>
-        <div className="dc-width" data-stage={page===1?'observatory':undefined}>
-          {page===0&&<Hero evidenceCount={evidenceCount} totalEvidenceCount={totalEvidenceCount} onInspectDemo={inspectDemo} onPasteDraft={pasteDraft} onInspectAiDemo={inspectAiDemo} onOpenSources={()=>{evaluate(true);go(3)}} onOpenReversal={()=>{setYears({year:2025,base:2024});go(1);requestAnimationFrame(()=>setTimeout(()=>document.getElementById('sample-reversal')?.scrollIntoView({behavior:'smooth',block:'start'}),120))}}/>}
+        <div className="dc-width" data-stage={page===1?'observatory':page===0?'brief':undefined}>
           {(page===2||page===3)&&<div className="dc-row dc-heading"><h2>{tabs[page][0]}</h2>
-          <details><summary>口径与边界</summary><p>2015–2025 年为研究窗口。按实载日期展示，缺测不插值。表层水华与断面水质分开核查，预报风温只作观测参考。助手建议须经人工复核。</p></details></div>}
+          <details><summary>口径与边界</summary><p>2015–2025 年为研究窗口（首个有效月 {DATA_WINDOW.firstValidMonth}）。按实载日期展示，缺测不插值。表层水华与断面水质分开核查，预报风温只作观测参考。助手建议须经人工复核。</p></details></div>}
           <Suspense fallback={<p role="status" style={{padding:'24px',minHeight:'680px'}}>正在准备资料…</p>}>
-            {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} assistantDraft={assistantDraft} focusTarget={focusTarget} onOpenDelivery={()=>go(3)} onOpen3DCell={inspectCellIn3D} onUnsaved={guard} review={()=>go(0)}/>}
-            {page===1&&<Years theme={theme} years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} focusTarget={focusTarget} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}} onOpenFieldData={()=>go(2)} onSendToReview={text=>{setAssistantDraft({id:Date.now(),text});go(0)}}/>}
-            {page===2&&<Monitoring/>}
+            {(page===0||page===3)&&<LakeWorkspace lake={lake} delivery={page===3} inspectTick={inspectTick} pasteTick={pasteTick} aiDemoTick={aiDemoTick} assistantDraft={assistantDraft} focusTarget={focusTarget} onOpenDelivery={()=>go(3)} onOpen3DCell={inspectCellIn3D} onOpenRemotePixel={openRemotePixel} onOpenReversal={openReversal} onOpenSources={()=>{evaluate(true);go(3)}} onUnsaved={guard} review={()=>go(0)}/>}
+            {page===1&&<Years theme={theme} years={years} lake={lake} station={river} onStation={choose} onBack={()=>go(0)} focusTarget={focusTarget} onInspectCell={(cell,frame)=>{setFocusTarget({cell,frame,tick:Date.now()});go(0)}} onOpenFieldData={()=>go(2)} onOpenRemotePixel={openRemotePixel} onSendToReview={text=>{setAssistantDraft({id:Date.now(),text});go(0)}}/>}
+            {page===2&&<Monitoring remoteTarget={remoteTarget}/>}
             {page===3&&<Compliance cx={complianceCx} showEvaluation={showEvaluation} onModels={()=>{evaluate(false);content.current?.scrollTo(0,0)}}/>}
           </Suspense>
-          {(page===1||page===2||Boolean(lake.rows)||lake.error)&&<footer className="dc-footer">
-            <span>滇池水华简报核查台 {APP_VERSION} · 281 格 × 132 月（2015-01—2025-12，首个有效月 2017-12）</span>
+          {(page===1||page===2||page===3||Boolean(lake.rows)||lake.error)&&<footer className="dc-footer">
+            <span>滇池水华简报核查台 {APP_VERSION} · {DATA_WINDOW.cells} 格 × {DATA_WINDOW.periods} 月（{DATA_WINDOW.start}—{DATA_WINDOW.end}，首个有效月 {DATA_WINDOW.firstValidMonth}）</span>
             <span>规则只认证据，AI 仅作结构化要素解析（实验性），签发必须由人 · <a href={RELEASE_ZIP_URL} target="_blank" rel="noreferrer">{APP_VERSION} 离线包与校验码</a> · <button type="button" className="dc-footer-link" onClick={()=>{evaluate(true);go(3)}}>数据与口径审计</button></span>
           </footer>}
         </div>

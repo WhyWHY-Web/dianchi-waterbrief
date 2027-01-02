@@ -15,6 +15,7 @@ import {
   dianchiBasinScene, loadDetail, loadOverview, loadSite,
   loadWaterReference, nearbyAt, nearbyAsset, nearbyPackages, nearbyProtocol
 } from './nearby'
+import type { RemoteFocusTarget } from './MonitoringOverview.tsx'
 
 setWorkerUrl(terrainWorker)
 
@@ -155,11 +156,20 @@ function hasWebGL(): boolean {
 
 function colorForFixedFai(v: number | null): string {
   if (v == null || !Number.isFinite(v)) return 'url(#dc-svg-missing-hatch)'
-  const t = Math.max(0, Math.min(1, (v + 0.02) / 0.04))
-  if (t < 0.35) return '#155e63'
-  if (t < 0.6) return '#1f9d8b'
-  if (t < 0.82) return '#e59a3c'
-  return '#d95b38'
+  const stops: [number, number, number][] = [
+    [22, 85, 116],
+    [83, 157, 174],
+    [236, 242, 223],
+    [242, 172, 98],
+    [179, 59, 32],
+  ]
+  const t = Math.max(0, Math.min(1, (v + 0.02) / 0.04)) * (stops.length - 1)
+  const i = Math.min(stops.length - 2, Math.floor(t))
+  const f = t - i
+  const r = Math.round(stops[i][0] + (stops[i + 1][0] - stops[i][0]) * f)
+  const g = Math.round(stops[i][1] + (stops[i + 1][1] - stops[i][1]) * f)
+  const b = Math.round(stops[i][2] + (stops[i + 1][2] - stops[i][2]) * f)
+  return `rgb(${r}, ${g}, ${b})`
 }
 
 function createMissingHatchCanvas(): HTMLCanvasElement {
@@ -216,6 +226,7 @@ export function LakeTerrain({
   onBack,
   onInspectCell,
   onOpenFieldData,
+  onOpenRemotePixel,
 }: {
   cells?: LakeCellInput[]
   frames?: string[]
@@ -231,6 +242,7 @@ export function LakeTerrain({
   onBack?: () => void
   onInspectCell?: (cellId: string, frameIndex: number) => void
   onOpenFieldData?: () => void
+  onOpenRemotePixel?: (target: Omit<RemoteFocusTarget, 'tick'>) => void
 } = {}) {
   const sites = useMemo(
     () => nearbyPackages.filter((p) => p.center[0] > 102.4 && p.center[0] < 103.1 && p.center[1] > 24.4 && p.center[1] < 25.5),
@@ -248,6 +260,10 @@ export function LakeTerrain({
   const [showHydrology, setShowHydrology] = useState(true)
   const [showWind, setShowWind] = useState(false)
   const [showFieldPoints, setShowFieldPoints] = useState(true)
+  const [showOnlineSat, setShowOnlineSat] = useState(() =>
+    typeof location !== 'undefined' && new URLSearchParams(location.search).get('online') === '1'
+  )
+  const [overviewRetryTick, setOverviewRetryTick] = useState(0)
   const [layerMenuOpen, setLayerMenuOpen] = useState(false)
   const [measureOn, setMeasureOn] = useState(false)
   const [measurePts, setMeasurePts] = useState<[number, number][]>([])
@@ -271,6 +287,8 @@ export function LakeTerrain({
 
   const stageRef = useRef<HTMLElement>(null)
   const surface = useRef<HTMLDivElement>(null)
+  const layerTriggerRef = useRef<HTMLButtonElement>(null)
+  const layerPopoverRef = useRef<HTMLDivElement>(null)
   const current = useRef<MapLibreMap | null>(null)
   const markersRef = useRef<{ mk: Marker; minZoom: number }[]>([])
   const windMarkersRef = useRef<Marker[]>([])
@@ -285,19 +303,103 @@ export function LakeTerrain({
   const playingWaitingRef = useRef(false)
 
   const recurrentCount = useMemo(() => cells.filter((c) => c.status === 'recurrent').length, [cells])
-  const onlineParam = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('online') : null
-  const onlineWanted = (onlineParam === '1' || (typeof location !== 'undefined' && location.protocol === 'https:') || document.documentElement.dataset.jinshaMode !== 'public') &&
-    (typeof navigator === 'undefined' || navigator.onLine !== false) && onlineParam !== '0'
-  const overNativeZoom = onlineWanted ? hud.zoom > 16.0 : hud.zoom > 14.5
+  const overNativeZoom = showOnlineSat ? hud.zoom > 16.0 : hud.zoom > 14.5
+
+  const activeLayer = useMemo(() => {
+    if (dataMode === 'shore') {
+      const sIdx = Math.max(0, shoreFrames.indexOf(frameLabel) >= 0 ? shoreFrames.indexOf(frameLabel) : shoreFrames.length ? shoreFrames.length - 1 : 0)
+      return {
+        kind: 'shore' as const,
+        prefix: '岸带格',
+        metricName: 'NDVI',
+        unit: '无量纲',
+        cells: shoreCells,
+        timeline: shoreFrames,
+        activeIdx: sIdx,
+        activeDateLabel: shoreFrames[sIdx] ?? frameLabel,
+        domain: [-0.4, 0.8] as [number, number],
+        domainLabels: ['−0.40', '+0.80'] as [string, string],
+        legendTitle: '固定色标 · 岸带 NDVI 无量纲（200 m 河口岸带）',
+        legendGradient: 'linear-gradient(90deg, #7a5438 0%, #d4b872 25%, #e6ecd2 50%, #5fa364 75%, #125c3a 100%)',
+        swatchEmptyNote: '□ 岸带仅作植被对比，不替代水域 FAI 或断面水质',
+      }
+    }
+    if (dataMode === 'diff') {
+      return {
+        kind: 'water' as const,
+        prefix: '水域格',
+        metricName: 'ΔFAI',
+        unit: '无量纲',
+        cells,
+        timeline: frames,
+        activeIdx: frameIndex,
+        activeDateLabel: frameLabel,
+        domain: [-0.006, 0.006] as [number, number],
+        domainLabels: ['−0.006', '+0.006'] as [string, string],
+        legendTitle: `固定色标 · ${compareYears.base}→${compareYears.target} 年均差值 ΔFAI（蓝降红升）`,
+        legendGradient: 'linear-gradient(90deg, #2563eb 0%, #60a5fa 35%, #e2e8f0 50%, #f59e0b 65%, #ef4444 100%)',
+        swatchEmptyNote: '□ 南部非研究区不铺格',
+      }
+    }
+    return {
+      kind: 'water' as const,
+      prefix: '水域格',
+      metricName: 'FAI',
+      unit: '无量纲',
+      cells,
+      timeline: frames,
+      activeIdx: frameIndex,
+      activeDateLabel: frameLabel,
+      domain: [-0.02, 0.02] as [number, number],
+      domainLabels: ['−0.020', '+0.020'] as [string, string],
+      legendTitle: '固定色标 · FAI 无量纲（两期同尺不重拉伸）',
+      legendGradient: 'linear-gradient(90deg, #165574 0%, #539dae 25%, #ecf2df 50%, #f2ac62 75%, #b33b20 100%)',
+      swatchEmptyNote: '□ 南部非研究区不铺格',
+    }
+  }, [dataMode, cells, frames, frameIndex, frameLabel, shoreCells, shoreFrames, compareYears.base, compareYears.target])
 
   const frameCounts = useMemo(() => {
     let valid = 0
-    for (const c of cells) {
-      const v = c.level[frameIndex]
+    for (const c of activeLayer.cells) {
+      const series = activeLayer.kind === 'shore' ? (c.ndvi ?? c.level) : c.level
+      const v = series[activeLayer.activeIdx]
       if (v != null && Number.isFinite(v)) valid++
     }
-    return { valid, missing: Math.max(0, cells.length - valid), total: cells.length }
-  }, [cells, frameIndex])
+    return { valid, missing: Math.max(0, activeLayer.cells.length - valid), total: activeLayer.cells.length }
+  }, [activeLayer])
+
+  useEffect(() => {
+    if (picked?.kind !== 'cell') return
+    if (activeLayer.cells.some((c) => c.id === picked.id)) return
+    const firstValid = activeLayer.cells.find((c) => {
+      const s = activeLayer.kind === 'shore' ? (c.ndvi ?? c.level) : c.level
+      return s[activeLayer.activeIdx] != null
+    }) ?? activeLayer.cells[0]
+    if (firstValid) setPicked({ kind: 'cell', id: firstValid.id })
+  }, [activeLayer, picked?.kind, picked?.id])
+
+  useEffect(() => {
+    if (!layerMenuOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setLayerMenuOpen(false)
+        layerTriggerRef.current?.focus()
+      }
+    }
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null
+      if (!target) return
+      if (layerPopoverRef.current?.contains(target) || layerTriggerRef.current?.contains(target)) return
+      setLayerMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onPointerDown)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onPointerDown)
+    }
+  }, [layerMenuOpen])
 
   useEffect(() => {
     if (!focusTick || !selectedCellId) return
@@ -360,14 +462,12 @@ export function LakeTerrain({
     if (dataMode === 'clean') return { type: 'FeatureCollection', features: [] }
     if (dataMode === 'shore') {
       const sIdx = Math.max(0, shoreFrames.indexOf(frameLabel) >= 0 ? shoreFrames.indexOf(frameLabel) : shoreFrames.length ? shoreFrames.length - 1 : 0)
-      const vals = shoreCells.map((c) => (c.ndvi ?? c.level)?.[sIdx]).filter((v): v is number => v != null && Number.isFinite(v))
-      const lo = vals.length ? Math.min(...vals) : 0, hi = vals.length ? Math.max(...vals) : 0.6
       return {
         type: 'FeatureCollection',
         features: shoreCells.map((c) => {
           const v = (c.ndvi ?? c.level)?.[sIdx] ?? null
           const hasV = v != null && Number.isFinite(v)
-          const norm = hasV ? Math.max(0, Math.min(1, (v - lo) / (hi - lo || 1))) : null
+          const norm = hasV ? Math.max(0, Math.min(1, (v + 0.4) / 1.2)) : null
           return {
             type: 'Feature' as const,
             geometry: { type: 'Polygon' as const, coordinates: [[...c.polygon, c.polygon[0]]] },
@@ -462,13 +562,13 @@ export function LakeTerrain({
         citation: `[实测点位 ${f.recordId}（${f.name}）] ${f.observedAt} ${FIELD_VAR_LABELS[f.variable] ?? f.variable} = ${f.value != null ? `${f.value} ${f.unit}` : '缺测'}，来源：${f.source || '人工导入'}。`,
       }
     }
-    const list = dataMode === 'shore' ? shoreCells : cells
-    const c = list.find((r) => r.id === picked.id) ?? cells.find((r) => r.id === picked.id)
+    const list = activeLayer.cells
+    const c = list.find((r) => r.id === picked.id) ?? list[0]
     if (!c) return null
-    const isShore = dataMode === 'shore' && shoreCells.some((r) => r.id === c.id)
+    const isShore = activeLayer.kind === 'shore'
     const series = isShore ? (c.ndvi ?? c.level) : c.level
-    const timeline = isShore ? shoreFrames : frames
-    const idx = isShore ? Math.max(0, timeline.indexOf(frameLabel) >= 0 ? timeline.indexOf(frameLabel) : timeline.length - 1) : frameIndex
+    const timeline = activeLayer.timeline
+    const idx = activeLayer.activeIdx
     const val = series[idx]
     const cov = c.coverage?.[idx]
     const validPairs = series.flatMap((v, i) => (v != null && Number.isFinite(v) ? [{ i, v, m: timeline[i] ?? '' }] : []))
@@ -476,11 +576,20 @@ export function LakeTerrain({
     const lo = validPairs.length ? Math.min(...validPairs.map((p) => p.v)) : 0
     const hi = validPairs.length ? Math.max(...validPairs.map((p) => p.v)) : 1
     const span = hi - lo || 1
-    const polyPts = validPairs.map((p) => {
-      const x = series.length > 1 ? (p.i / (series.length - 1)) * 228 + 6 : 120
-      const y = 40 - ((p.v - lo) / span) * 32
-      return `${x.toFixed(1)},${y.toFixed(1)}`
-    }).join(' ')
+    const sparkSegments: string[] = []
+    let curSeg: string[] = []
+    for (let i = 0; i < series.length; i++) {
+      const sv = series[i]
+      if (sv != null && Number.isFinite(sv)) {
+        const x = series.length > 1 ? (i / (series.length - 1)) * 228 + 6 : 120
+        const y = 40 - ((sv - lo) / span) * 32
+        curSeg.push(`${x.toFixed(1)},${y.toFixed(1)}`)
+      } else if (curSeg.length) {
+        sparkSegments.push(curSeg.join(' '))
+        curSeg = []
+      }
+    }
+    if (curSeg.length) sparkSegments.push(curSeg.join(' '))
     const curX = series.length > 1 ? (idx / (series.length - 1)) * 228 + 6 : 120
     const curY = val != null && Number.isFinite(val) ? 40 - ((val - lo) / span) * 32 : null
     const metricName = isShore ? 'NDVI' : 'FAI'
@@ -492,6 +601,8 @@ export function LakeTerrain({
     return {
       kind: 'cell' as const,
       id: c.id,
+      prefix: activeLayer.prefix,
+      isShore,
       sector: sectorLabel(c.sector),
       value: val != null && Number.isFinite(val) ? val : null,
       formattedValue: numStr,
@@ -499,15 +610,16 @@ export function LakeTerrain({
       coverage: cov != null ? Math.round(cov * 1000) / 10 : null,
       statusText: statusLabel(c.status),
       metricName,
+      totalCount: series.length,
       validCount: validPairs.length,
       missingCount: series.length - validPairs.length,
       peak,
-      polyPts,
+      sparkSegments,
       curX,
       curY,
       citation,
     }
-  }, [picked, cells, shoreCells, frames, shoreFrames, frameIndex, frameLabel, dataMode])
+  }, [picked, activeLayer, frameLabel])
 
   const cellsGeoRef = useRef(cellsGeo); cellsGeoRef.current = cellsGeo
   const fieldGeoRef = useRef(fieldGeo); fieldGeoRef.current = fieldGeo
@@ -521,7 +633,7 @@ export function LakeTerrain({
   }, [])
 
   function ensureHdCloseups(map: MapLibreMap | null) {
-    if (!map || map.getZoom() < 14.2) return
+    if (!map || map.getZoom() < 13.5) return
     const closeups = (dianchiBasinScene as { closeups?: { id: string; file: string; bounds: number[] }[] }).closeups ?? []
     const vb = map.getBounds()
     const [vw, vs, ve, vn] = [vb.getWest(), vb.getSouth(), vb.getEast(), vb.getNorth()]
@@ -640,7 +752,7 @@ export function LakeTerrain({
         'water-ref': { type: 'geojson', data: empty },
         basin: { type: 'geojson', data: empty },
         rivers: { type: 'geojson', data: empty },
-        ...(onlineWanted
+        ...(showOnlineSat
           ? {
               'hd-sat': {
                 type: 'raster' as const,
@@ -657,7 +769,7 @@ export function LakeTerrain({
       const hydroVis: 'visible' | 'none' = showHydrologyRef.current ? 'visible' : 'none'
       const layers: StyleSpecification['layers'] = [
         { id: 'land', type: 'background', paint: { 'background-color': isDay ? '#eef2ec' : '#091319' } },
-        ...(onlineWanted
+        ...(showOnlineSat
           ? [{ id: 'hd-sat-layer', type: 'raster' as const, source: 'hd-sat', minzoom: 8, paint: { 'raster-opacity': 0.85, 'raster-fade-duration': 140 } }]
           : []),
         { id: 'water-ref-fill', type: 'fill', source: 'water-ref', paint: { 'fill-color': isDay ? '#cfe4ea' : '#0f2c38', 'fill-opacity': 0.72 } },
@@ -675,10 +787,10 @@ export function LakeTerrain({
             'fill-color': [
               'case',
               ['==', ['get', 'mode'], 'diff'],
-              ['interpolate', ['linear'], ['get', 'delta'], -0.006, '#2563eb', -0.001, '#60a5fa', 0, '#cbd5e1', 0.001, '#f59e0b', 0.006, '#ef4444'],
+              ['interpolate', ['linear'], ['get', 'delta'], -0.006, '#2563eb', -0.001, '#60a5fa', 0, '#e2e8f0', 0.001, '#f59e0b', 0.006, '#ef4444'],
               ['==', ['get', 'mode'], 'shore'],
-              ['interpolate', ['linear'], ['get', 'norm'], 0, '#b45309', 0.45, '#65a30d', 1, '#15803d'],
-              ['interpolate', ['linear'], ['get', 'norm'], 0, '#155e63', 0.38, '#1f9d8b', 0.72, '#e59a3c', 1, '#d95b38'],
+              ['interpolate', ['linear'], ['get', 'norm'], 0, '#7a5438', 0.25, '#d4b872', 0.5, '#e6ecd2', 0.75, '#5fa364', 1, '#125c3a'],
+              ['interpolate', ['linear'], ['get', 'norm'], 0, '#165574', 0.25, '#539dae', 0.5, '#ecf2df', 0.75, '#f2ac62', 1, '#b33b20'],
             ],
             'fill-opacity': 0.78,
           },
@@ -693,10 +805,10 @@ export function LakeTerrain({
             'fill-extrusion-color': [
               'case',
               ['==', ['get', 'mode'], 'diff'],
-              ['interpolate', ['linear'], ['get', 'delta'], -0.006, '#2563eb', 0, '#cbd5e1', 0.006, '#ef4444'],
+              ['interpolate', ['linear'], ['get', 'delta'], -0.006, '#2563eb', 0, '#e2e8f0', 0.006, '#ef4444'],
               ['==', ['get', 'mode'], 'shore'],
-              ['interpolate', ['linear'], ['get', 'norm'], 0, '#b45309', 0.5, '#65a30d', 1, '#15803d'],
-              ['interpolate', ['linear'], ['get', 'norm'], 0, '#155e63', 0.38, '#1f9d8b', 0.72, '#e59a3c', 1, '#d95b38'],
+              ['interpolate', ['linear'], ['get', 'norm'], 0, '#7a5438', 0.25, '#d4b872', 0.5, '#e6ecd2', 0.75, '#5fa364', 1, '#125c3a'],
+              ['interpolate', ['linear'], ['get', 'norm'], 0, '#165574', 0.25, '#539dae', 0.5, '#ecf2df', 0.75, '#f2ac62', 1, '#b33b20'],
             ],
             'fill-extrusion-height': ['get', 'height'],
             'fill-extrusion-base': 0,
@@ -714,9 +826,9 @@ export function LakeTerrain({
         container: surface.current,
         center: openCenter,
         zoom: openZoom,
-        minZoom: onlineWanted ? 10.0 : 10.6,
+        minZoom: showOnlineSat ? 10.0 : 10.6,
         maxZoom: 18.0,
-        maxBounds: onlineWanted ? [[102.30, 24.42], [103.12, 25.42]] : [[bw - 0.04, bs - 0.04], [be + 0.04, bn + 0.04]],
+        maxBounds: showOnlineSat ? [[102.30, 24.42], [103.12, 25.42]] : [[bw - 0.04, bs - 0.04], [be + 0.04, bn + 0.04]],
         pixelRatio: Math.min(2, window.devicePixelRatio || 1),
         pitch: pitchRef.current ? 34 : 0,
         bearing: -8,
@@ -724,6 +836,12 @@ export function LakeTerrain({
         canvasContextAttributes: { preserveDrawingBuffer: true },
         attributionControl: false,
         style: { version: 8, sources, layers },
+      })
+      map.getCanvas().addEventListener('webglcontextlost', (e) => {
+        e.preventDefault()
+        if (!alive) return
+        setFallbackMsg('三维画布上下文丢失：已切到可读数的二维图')
+        setFallback(true)
       })
     } catch {
       if (alive) {
@@ -844,7 +962,7 @@ export function LakeTerrain({
               coordinates: [[bw, bn], [be, bn], [be, bs], [bw, bs]],
             })
             const beforeId = map.getStyle()?.layers?.find((l) => l.id.startsWith('closeup-') || l.id.startsWith('hd-offline-') || l.id === 'water-ref-fill')?.id
-            map.addLayer({ id: 'basin-base', type: 'raster', source: 'basin-img', paint: { 'raster-fade-duration': 140 } }, beforeId)
+            map.addLayer({ id: 'basin-base', type: 'raster', source: 'basin-img', layout: { visibility: showOnlineSat ? 'none' : 'visible' }, paint: { 'raster-fade-duration': 140 } }, beforeId)
           } catch {}
         }
         if (ov.elevationOk && !map.getSource('basin-dem')) {
@@ -867,9 +985,17 @@ export function LakeTerrain({
             map.setTerrain({ source: 'basin-dem', exaggeration: exaggerationRef.current })
           } catch {}
         }
-        markStage('data-stage-terrain-ready')
-        if (surface.current) surface.current.dataset.mapReady = 'true'
-        if (stageRef.current) stageRef.current.dataset.mapReady = 'true'
+        if (ov.imageryOk || ov.elevationOk) {
+          markStage('data-stage-terrain-ready')
+          if (surface.current) surface.current.dataset.mapReady = 'true'
+          if (stageRef.current) stageRef.current.dataset.mapReady = 'true'
+        } else {
+          if (surface.current) surface.current.dataset.mapReady = 'degraded'
+          if (stageRef.current) {
+            stageRef.current.dataset.mapReady = 'degraded'
+            stageRef.current.dataset.overviewFailed = 'true'
+          }
+        }
         setMapReadyTick((n) => n + 1)
 
         // Stage 4: Viewport site closeup on demand
@@ -879,10 +1005,12 @@ export function LakeTerrain({
         map.once('idle', () => { if (alive) markStage('data-stage-imagery-settled') })
       }).catch(() => {
         if (!alive) return
-        setOverviewStatus({ loading: false, imageryOk: false, elevationOk: false, notes: ['全湖地形与底图加载受限，已保留可读数格网'] })
-        markStage('data-stage-terrain-ready')
-        if (surface.current) surface.current.dataset.mapReady = 'true'
-        if (stageRef.current) stageRef.current.dataset.mapReady = 'true'
+        setOverviewStatus({ loading: false, imageryOk: false, elevationOk: false, notes: ['全湖地形与底图加载失败，已保留可读数格网'] })
+        if (surface.current) surface.current.dataset.mapReady = 'degraded'
+        if (stageRef.current) {
+          stageRef.current.dataset.mapReady = 'degraded'
+          stageRef.current.dataset.overviewFailed = 'true'
+        }
         setMapReadyTick((n) => n + 1)
       })
     })
@@ -947,11 +1075,68 @@ export function LakeTerrain({
   }, [showFieldPoints])
 
   useEffect(() => {
+    if (!overviewRetryTick) return
     const m = current.current
     if (!m) return
-    programmaticMove.current = true
-    m.easeTo({ pitch: pitch ? 34 : 0, bearing: pitch ? -8 : 0, duration: prefersReducedMotion() ? 0 : 180 })
-  }, [pitch])
+    const [bw, bs, be, bn] = dianchiBasinScene.imagery.bounds
+    const basinDem = dianchiBasinScene.elevation
+    const ctrl = new AbortController()
+    setOverviewStatus({ loading: true, imageryOk: false, elevationOk: false, notes: ['正在重新加载全湖地形与底图…'] })
+    void loadOverview(ctrl.signal).then((ov) => {
+      if (ctrl.signal.aborted) return
+      setOverviewStatus({ loading: false, imageryOk: ov.imageryOk, elevationOk: ov.elevationOk, notes: ov.degraded })
+      if (ov.imageryOk && !m.getSource('basin-img')) {
+        try {
+          m.addSource('basin-img', { type: 'image', url: nearbyAsset(dianchiBasinScene.imagery.file), coordinates: [[bw, bn], [be, bn], [be, bs], [bw, bs]] })
+          const beforeId = m.getStyle()?.layers?.find((l) => l.id.startsWith('closeup-') || l.id.startsWith('hd-offline-') || l.id === 'water-ref-fill')?.id
+          m.addLayer({ id: 'basin-base', type: 'raster', source: 'basin-img', layout: { visibility: showOnlineSat ? 'none' : 'visible' }, paint: { 'raster-fade-duration': 140 } }, beforeId)
+        } catch {}
+      }
+      if (ov.elevationOk && !m.getSource('basin-dem')) {
+        try {
+          m.addSource('basin-dem', { type: 'raster-dem', tiles: ['jinsha-nearby://basin/{z}/{x}/{y}'], encoding: 'terrarium', tileSize: 256, minzoom: basinDem.zoom, maxzoom: basinDem.zoom })
+          const beforeId = m.getLayer('water-ref-fill') ? 'water-ref-fill' : undefined
+          m.addLayer({ id: 'terrain-shade', type: 'hillshade', source: 'basin-dem', paint: { 'hillshade-illumination-direction': 315, 'hillshade-exaggeration': atmosphereRef.current === 'daylight' ? 0.34 : 0.44 } }, beforeId)
+          m.setTerrain({ source: 'basin-dem', exaggeration: exaggerationRef.current })
+        } catch {}
+      }
+      if (ov.imageryOk || ov.elevationOk) {
+        if (surface.current) surface.current.dataset.mapReady = 'true'
+        if (stageRef.current) { stageRef.current.dataset.mapReady = 'true'; delete stageRef.current.dataset.overviewFailed }
+      }
+    }).catch(() => {
+      if (!ctrl.signal.aborted) setOverviewStatus({ loading: false, imageryOk: false, elevationOk: false, notes: ['全湖地形与底图重试失败，已保留可读数格网'] })
+    })
+    return () => ctrl.abort()
+  }, [overviewRetryTick])
+
+  useEffect(() => {
+    const m = current.current
+    if (!m || !m.isStyleLoaded()) return
+    const [bw, bs, be, bn] = dianchiBasinScene.imagery.bounds
+    if (showOnlineSat) {
+      if (!m.getSource('hd-sat')) {
+        try {
+          m.addSource('hd-sat', {
+            type: 'raster',
+            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+            tileSize: 256, minzoom: 8, maxzoom: 19,
+          })
+          const beforeId = m.getStyle()?.layers?.find((l) => l.id === 'basin-base' || l.id === 'water-ref-fill')?.id
+          m.addLayer({ id: 'hd-sat-layer', type: 'raster', source: 'hd-sat', minzoom: 8, paint: { 'raster-opacity': 0.88, 'raster-fade-duration': 140 } }, beforeId)
+        } catch {}
+      }
+      if (m.getLayer('basin-base')) m.setLayoutProperty('basin-base', 'visibility', 'none')
+      m.setMinZoom(10.0)
+      m.setMaxBounds([[102.30, 24.42], [103.12, 25.42]])
+    } else {
+      try { if (m.getLayer('hd-sat-layer')) m.removeLayer('hd-sat-layer') } catch {}
+      try { if (m.getSource('hd-sat')) m.removeSource('hd-sat') } catch {}
+      if (m.getLayer('basin-base')) m.setLayoutProperty('basin-base', 'visibility', 'visible')
+      m.setMinZoom(10.6)
+      m.setMaxBounds([[bw - 0.04, bs - 0.04], [be + 0.04, bn + 0.04]])
+    }
+  }, [showOnlineSat, mapReadyTick])
 
   useEffect(() => {
     const m = current.current
@@ -1020,19 +1205,36 @@ export function LakeTerrain({
     m.setLayoutProperty('fai-border', 'visibility', visible ? 'visible' : 'none')
   }, [dataMode, extrude])
 
-  function flyToView(id: 'basin' | 'north' | 'cell') {
+  function flyToView(id: 'basin' | 'north' | 'cell' | 'topdown' | 'xishan') {
     setPreset(id)
+    const m = current.current
+    if (!m) return
+    const dur = prefersReducedMotion() ? 0 : 180
+    if (id === 'basin') {
+      m.fitBounds([[102.58, 24.66], [102.81, 25.02]], { padding: 36, pitch: pitch ? 28 : 0, bearing: 0, duration: dur })
+      return
+    }
     if (id === 'cell') {
-      const targetId = picked?.kind === 'cell' ? picked.id : cells[0]?.id
-      const cell = cells.find((c) => c.id === targetId)
+      const targetId = picked?.kind === 'cell' ? picked.id : activeLayer.cells[0]?.id
+      const cell = activeLayer.cells.find((c) => c.id === targetId) ?? activeLayer.cells[0]
       if (cell) {
         setPicked({ kind: 'cell', id: cell.id })
-        current.current?.easeTo({ center: polygonCenter(cell.polygon), zoom: 14.0, pitch: pitch ? 34 : 0, bearing: -8, duration: prefersReducedMotion() ? 0 : 180 })
+        m.easeTo({ center: polygonCenter(cell.polygon), zoom: 14.0, pitch: pitch ? 34 : 0, bearing: -8, duration: dur })
       }
       return
     }
+    if (id === 'topdown') {
+      setPitch(false)
+      m.easeTo({ pitch: 0, bearing: 0, duration: dur })
+      return
+    }
+    if (id === 'xishan') {
+      setPitch(true)
+      m.easeTo({ center: [102.668, 24.972], zoom: 12.8, pitch: 52, bearing: -77, duration: dur })
+      return
+    }
     const item = LAKE_VIEW_PRESETS.find((p) => p.id === id)!
-    current.current?.jumpTo({ center: item.center, zoom: item.zoom, pitch: pitch ? item.pitch : 0, bearing: item.bearing })
+    m.jumpTo({ center: item.center, zoom: item.zoom, pitch: pitch ? item.pitch : 0, bearing: item.bearing })
   }
 
   function focusSite(siteId: string) {
@@ -1126,8 +1328,8 @@ export function LakeTerrain({
 
       <div className="dc-obs-dates" role="group" aria-label="时间口径分别标注">
         <div>
-          <small>当前格网期次（250 m）</small>
-          <b>{frameLabel}</b>
+          <small>当前{activeLayer.kind === 'shore' ? '岸带格期（200 m）' : '格网期次（250 m）'}</small>
+          <b>{activeLayer.activeDateLabel}</b>
           <span>当期有效 <strong>{frameCounts.valid}</strong> / {frameCounts.total} · 缺测 <strong>{frameCounts.missing}</strong></span>
         </div>
         {activeReport && <div>
@@ -1144,17 +1346,17 @@ export function LakeTerrain({
 
       <div className="dc-obs-panel-section">
         <div className="dc-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <label htmlFor="dc-cell-jump" style={{ fontSize: 12.5, fontWeight: 600 }}>按格号定位</label>
-          <select id="dc-cell-jump" aria-label="按格号选择" value={picked?.kind === 'cell' ? picked.id : ''} onChange={(e) => {
+          <label htmlFor="dc-cell-jump" style={{ fontSize: 12.5, fontWeight: 600 }}>按{activeLayer.prefix}定位（{activeLayer.cells.length} 格）</label>
+          <select id="dc-cell-jump" aria-label={`按${activeLayer.prefix}选择`} value={picked?.kind === 'cell' && activeLayer.cells.some((c) => c.id === picked.id) ? picked.id : ''} onChange={(e) => {
             const id = e.target.value
             setPicked({ kind: 'cell', id })
-            const cell = cells.find((c) => c.id === id)
+            const cell = activeLayer.cells.find((c) => c.id === id)
             if (cell && current.current) {
               setPreset('cell')
               current.current.easeTo({ center: polygonCenter(cell.polygon), zoom: 14.0, pitch: pitch ? 34 : 0, duration: prefersReducedMotion() ? 0 : 180 })
             }
           }}>
-            {cells.map((c) => <option key={c.id} value={c.id}>{c.id} · {sectorLabel(c.sector)}</option>)}
+            {activeLayer.cells.map((c) => <option key={c.id} value={c.id}>{c.id} · {sectorLabel(c.sector)}</option>)}
           </select>
         </div>
 
@@ -1171,26 +1373,38 @@ export function LakeTerrain({
           ) : (
             <div className="dc-obs-cell-card">
               <div className="dc-row" style={{ justifyContent: 'space-between' }}>
-                <strong>{pickedDetails.id} · {pickedDetails.sector}</strong>
+                <strong>{pickedDetails.prefix} {pickedDetails.id} · {pickedDetails.sector}</strong>
                 <small>{pickedDetails.statusText}</small>
               </div>
               <div className="dc-obs-val">{pickedDetails.metricName} = <b>{pickedDetails.formattedValue}</b></div>
               {pickedDetails.saturated && <small className="dc-obs-warn-note">数值超出固定色标 ±0.020 上限（图面饱和显示，上方仍保留原始精确读数）</small>}
-              <small>132 期有效 {pickedDetails.validCount} / 缺测 {pickedDetails.missingCount}{pickedDetails.coverage != null ? ` · 覆盖 ${pickedDetails.coverage.toFixed(1)}%` : ''}</small>
-              {pickedDetails.polyPts && <svg className="dc-obs-sparkline" viewBox="0 0 240 46" aria-label="全期走势迷你折线图">
-                <line x1="6" y1="23" x2="234" y2="23" stroke="rgba(80,103,105,0.28)" strokeDasharray="3 3" strokeWidth="1" />
-                <polyline fill="none" stroke="#006c5b" strokeWidth="1.6" points={pickedDetails.polyPts} />
-                {pickedDetails.curY != null && <>
-                  <line x1={pickedDetails.curX} y1="3" x2={pickedDetails.curX} y2="43" stroke="#ac401c" strokeWidth="1" strokeDasharray="2 2" />
-                  <circle cx={pickedDetails.curX} cy={pickedDetails.curY} r="3.4" fill="#ac401c" />
-                </>}
-              </svg>}
+              <small>{pickedDetails.totalCount} 期有效 {pickedDetails.validCount} / 缺测 {pickedDetails.missingCount}{pickedDetails.coverage != null ? ` · 覆盖 ${pickedDetails.coverage.toFixed(1)}%` : ''}</small>
+              {pickedDetails.sparkSegments.length > 0 && <>
+                <svg className="dc-obs-sparkline" viewBox="0 0 240 46" aria-label="全期走势迷你折线图（缺测断开不连线）">
+                  <line x1="6" y1="23" x2="234" y2="23" stroke="rgba(80,103,105,0.28)" strokeDasharray="3 3" strokeWidth="1" />
+                  {pickedDetails.sparkSegments.map((pts, si) => (
+                    <polyline key={si} fill="none" stroke="#006557" strokeWidth="1.6" points={pts} />
+                  ))}
+                  {pickedDetails.curY != null && <>
+                    <line x1={pickedDetails.curX} y1="3" x2={pickedDetails.curX} y2="43" stroke="#9d371c" strokeWidth="1" strokeDasharray="2 2" />
+                    <circle cx={pickedDetails.curX} cy={pickedDetails.curY} r="3.4" fill="#9d371c" />
+                  </>}
+                </svg>
+                <small style={{ color: 'var(--ui-muted)' }}>首个有效月 2017-12 · 缺测保持断开不插值</small>
+              </>}
               <div className="dc-row" style={{ gap: 6, marginTop: 6 }}>
                 <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(pickedDetails.citation); setCopiedCite(true); setTimeout(() => setCopiedCite(false), 2000) } catch {} }}>
                   {copiedCite ? <><Check size={12} /> 已复制引文</> : <><Copy size={12} /> 复制引文</>}
                 </button>
-                {onInspectCell && pickedDetails.metricName === 'FAI' && (
+                {onInspectCell && !pickedDetails.isShore && (
                   <button type="button" onClick={() => onInspectCell(pickedDetails.id, frameIndex)}>写进核查页</button>
+                )}
+                {onOpenRemotePixel && !pickedDetails.isShore && frameLabel === '2025-12' && (
+                  <button type="button" className="claim-sheet-btn" onClick={() => onOpenRemotePixel({
+                    areaName: pickedDetails.sector === '外海北岸' ? '海埂北岸' : '草海',
+                    cellId: pickedDetails.id,
+                    zoomMode: 'x8',
+                  })}>核对同景像元 →</button>
                 )}
               </div>
             </div>
@@ -1210,21 +1424,24 @@ export function LakeTerrain({
       </div>
 
       <div className="dc-obs-panel-section">
-        <small style={{ fontWeight: 600 }}>固定色标 · FAI 无量纲（两期同尺不重拉伸）</small>
+        <small style={{ fontWeight: 600 }}>{activeLayer.legendTitle}</small>
         <div className="dc-obs-legend-inline">
-          <span>−0.020</span>
-          <span className="dc-obs-legend-bar" aria-hidden="true" />
-          <span>+0.020</span>
+          <span>{activeLayer.domainLabels[0]}</span>
+          <span className="dc-obs-legend-bar" style={{ background: activeLayer.legendGradient }} aria-hidden="true" />
+          <span>{activeLayer.domainLabels[1]}</span>
         </div>
         <div className="dc-obs-legend-swatches">
           <span><i className="dc-hatch-swatch" aria-hidden="true" /> 缺测（斜纹，不补零）</span>
-          <span>□ 南部非研究区不铺格</span>
+          <span>{activeLayer.swatchEmptyNote}</span>
         </div>
       </div>
 
       {degradedList.length > 0 && (
         <div className="dc-obs-degraded" role="status">
           {degradedList.map((n, i) => <small key={i}>{n}</small>)}
+          {!overviewStatus.loading && !overviewStatus.imageryOk && (
+            <button type="button" style={{ marginTop: 6 }} onClick={() => setOverviewRetryTick((n) => n + 1)}>重试加载底图</button>
+          )}
         </div>
       )}
     </aside>
@@ -1298,14 +1515,25 @@ export function LakeTerrain({
                 <button type="button" aria-pressed={preset === 'basin'} onClick={() => flyToView('basin')}>全湖</button>
                 <button type="button" aria-pressed={preset === 'north'} onClick={() => flyToView('north')}>北岸格网</button>
                 <button type="button" aria-pressed={preset === 'cell'} onClick={() => flyToView('cell')}>当前格</button>
-                <button type="button" aria-pressed={pitch} onClick={() => setPitch((p) => !p)}>{pitch ? '三维地形 34°' : '俯视读数 0°'}</button>
-                <button type="button" aria-expanded={layerMenuOpen} onClick={() => setLayerMenuOpen((v) => !v)}><Layers size={13} /> 图层与工具</button>
+                <button type="button" aria-pressed={!pitch} onClick={() => {
+                  if (pitch) flyToView('topdown')
+                  else {
+                    setPitch(true)
+                    current.current?.easeTo({ pitch: 34, bearing: preset === 'xishan' ? -77 : -8, duration: prefersReducedMotion() ? 0 : 180 })
+                  }
+                }}>{pitch ? '切到俯视 0°' : '三维地形 34°'}</button>
+                <button type="button" aria-pressed={preset === 'xishan'} onClick={() => flyToView('xishan')}>望西山</button>
+                <button ref={layerTriggerRef} type="button" aria-expanded={layerMenuOpen} onClick={() => setLayerMenuOpen((v) => !v)}><Layers size={13} /> 图层与工具</button>
               </div>
               {layerMenuOpen && (
-                <div className="dc-obs-layer-popover" role="region" aria-label="三维叠加图层与局部近景">
+                <div ref={layerPopoverRef} className="dc-obs-layer-popover" role="region" aria-label="三维叠加图层与局部近景">
+                  <div className="dc-obs-pop-head">
+                    <strong>图层与工具</strong>
+                    <button type="button" className="dc-obs-pop-close" aria-label="关闭图层与工具" onClick={() => { setLayerMenuOpen(false); layerTriggerRef.current?.focus() }}><X size={16} /></button>
+                  </div>
                   <div className="dc-obs-pop-actions" style={{ borderTop: 0, paddingTop: 0 }}>
                     {sites.map((s) => (
-                      <button key={s.id} type="button" onClick={() => focusSite(s.id)}>{s.name}近景</button>
+                      <button key={s.id} type="button" onClick={() => { focusSite(s.id); setLayerMenuOpen(false) }}>{s.name}近景</button>
                     ))}
                   </div>
                   <select className="dc-obs-select" aria-label="三维数据视图" value={dataMode} onChange={(e) => setDataMode(e.target.value as LakeDataMode)}>
@@ -1319,6 +1547,7 @@ export function LakeTerrain({
                   <label><input type="checkbox" checked={showHydrology} onChange={(e) => setShowHydrology(e.target.checked)} /> 河网与流域边界</label>
                   <label><input type="checkbox" checked={showWind} onChange={(e) => setShowWind(e.target.checked)} /> 风向漂移箭头</label>
                   <label><input type="checkbox" checked={showFieldPoints} onChange={(e) => setShowFieldPoints(e.target.checked)} /> 本单位实测点 ({fieldPoints.length})</label>
+                  <label><input type="checkbox" checked={showOnlineSat} onChange={(e) => setShowOnlineSat(e.target.checked)} /> 在线高清卫星（按需加载）</label>
                   <div className="dc-obs-pop-actions">
                     <button type="button" onClick={locatePeak}><Flame size={12} /> 定位当期高值</button>
                     <button type="button" aria-pressed={measureOn} onClick={() => setMeasureOn((v) => { if (v) setMeasurePts([]); return !v })}><Ruler size={12} /> 两点测距</button>
@@ -1331,7 +1560,7 @@ export function LakeTerrain({
 
             {overNativeZoom && (
               <div className="dc-obs-zoom-warn" role="status">
-                已超出本地影像原生层级（全湖 z13 / 局部 z16），放大仅查看 250 m 格网边，不产生新地物细节。
+                已到原图精度（全湖 z13 / 局部 z16），放大仅查看 250 m 格网边界。
               </div>
             )}
 
@@ -1355,6 +1584,7 @@ export function LakeTerrain({
               <span><Mountain size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} /><b>{frameLabel}</b></span>
               <span>Z <b>{hud.zoom.toFixed(2)}</b></span>
               <span>倾角 <b>{hud.pitch}°</b></span>
+              {Math.abs(((hud.bearing + 180) % 360) - 180) > 35 && <span>西向透视 · 北在右侧</span>}
               {activeSiteName && <span>当前视野：{activeSiteName}</span>}
               {picked?.kind === 'cell' && <span>已选格网：{picked.id}</span>}
             </div>

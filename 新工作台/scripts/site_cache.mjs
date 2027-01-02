@@ -89,15 +89,16 @@ export async function pageHints(output){
     const files=new Set(common)
     for(const mod of modules){
       const key='src/'+mod+'.tsx'
-      if(Object.hasOwn(manifest,key)||!['RecoveryWorkspace','Meeting'].includes(mod))include(manifest,files,key)
+      if(Object.hasOwn(manifest,key))include(manifest,files,key)
     }
     return [...files].filter(path=>!common.has(path))
   }
-  const years=page('RecoveryWorkspace','YearExplorer')
-  const center=page('ResearchCenter')
-  const routes={ecology:page('AnalysisWorkspace','EcologyPane'),
-    methods:center,results:center,board:page('EcologicalDashboard'),dashboard:years,years,
-    meeting:page('RecoveryWorkspace','Meeting')}
+  const years=page('YearExplorer')
+  const center=page('ComplianceCenter')
+  const overview=page('MonitoringOverview')
+  const routes={ecology:years,
+    methods:center,results:center,overview,data:overview,board:years,dashboard:years,years,
+    meeting:page('Meeting','ClaimReview')}
   const catalog=JSON.parse(await readFile(join(output,'snapshot/recovery/catalog.json'),'utf8'))
   const meeting=defaultMeeting(catalog)
   const entry=meeting?{runId:meeting.runId,area:meeting.area}:null
