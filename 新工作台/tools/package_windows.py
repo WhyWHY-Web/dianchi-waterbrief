@@ -18,7 +18,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 WORKBENCH = Path(__file__).resolve().parents[1]
 REPOSITORY = WORKBENCH.parent
-PACKAGE = "金沙江生态评估工作台"
+PACKAGE = "滇池水华简报核查台"
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 REQUIRED_SOURCE_FILES = [
     "data/stations.json",

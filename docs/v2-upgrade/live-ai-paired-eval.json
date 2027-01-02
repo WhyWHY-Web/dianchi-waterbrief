@@ -1,16 +1,16 @@
 {
-  "evaluatedAt": "2027-01-02T10:12:28.093Z",
+  "evaluatedAt": "2027-01-02T12:03:56.605Z",
   "proxyUrl": "https://ai.hicedu.cn/",
   "model": "glm-4-flash-250414",
   "delayMs": 6500,
-  "N": 12,
-  "rulePass": 12,
-  "combinedPass": 10,
+  "N": 16,
+  "rulePass": 15,
+  "combinedPass": 15,
   "G": 0,
-  "L": 2,
-  "netGain": -0.1667,
+  "L": 0,
+  "netGain": 0,
   "gRate": 0,
-  "lRate": 0.1667,
+  "lRate": 0,
   "failed": 0,
   "timedOut": 0,
   "relationSpanItems": 5,
@@ -25,8 +25,8 @@
       ],
       "ruleOk": true,
       "status": "ok",
-      "elapsedMs": 3698,
-      "traceId": "dc_557ca11c2502",
+      "elapsedMs": 5926,
+      "traceId": "dc_b1a9381571fa",
       "model": "glm-4-flash-250414",
       "conflictsCount": 0,
       "droppedCount": 0,
@@ -44,8 +44,8 @@
       ],
       "ruleOk": true,
       "status": "ok",
-      "elapsedMs": 5608,
-      "traceId": "dc_4732b1082205",
+      "elapsedMs": 7180,
+      "traceId": "dc_42e8da0c483a",
       "model": "glm-4-flash-250414",
       "conflictsCount": 0,
       "droppedCount": 0,
@@ -63,8 +63,8 @@
       ],
       "ruleOk": true,
       "status": "ok",
-      "elapsedMs": 5274,
-      "traceId": "dc_133cf604e7ae",
+      "elapsedMs": 7152,
+      "traceId": "dc_69c44c8ba789",
       "model": "glm-4-flash-250414",
       "conflictsCount": 0,
       "droppedCount": 0,
@@ -82,17 +82,12 @@
       ],
       "ruleOk": true,
       "status": "ok",
-      "elapsedMs": 4786,
-      "traceId": "dc_49f011ae3f57",
+      "elapsedMs": 4293,
+      "traceId": "dc_7f503d6b7295",
       "model": "glm-4-flash-250414",
       "conflictsCount": 0,
       "droppedCount": 0,
-      "relationSpans": [
-        [
-          "草海北端几个像素近日信号偏低",
-          "可见全滇池蓝藻局面已总体平复"
-        ]
-      ],
+      "relationSpans": [],
       "combinedOk": true,
       "delta": "same"
     },
@@ -106,8 +101,8 @@
       ],
       "ruleOk": true,
       "status": "ok",
-      "elapsedMs": 5239,
-      "traceId": "dc_8318f28780ca",
+      "elapsedMs": 6126,
+      "traceId": "dc_c78185a760b0",
       "model": "glm-4-flash-250414",
       "conflictsCount": 0,
       "droppedCount": 0,
@@ -130,8 +125,8 @@
       ],
       "ruleOk": true,
       "status": "ok",
-      "elapsedMs": 13746,
-      "traceId": "dc_7703c08582a8",
+      "elapsedMs": 8728,
+      "traceId": "dc_d743670bbb09",
       "model": "glm-4-flash-250414",
       "conflictsCount": 0,
       "droppedCount": 0,
@@ -154,12 +149,17 @@
       ],
       "ruleOk": true,
       "status": "ok",
-      "elapsedMs": 4838,
-      "traceId": "dc_14355a0348ab",
+      "elapsedMs": 5340,
+      "traceId": "dc_09d40085df90",
       "model": "glm-4-flash-250414",
       "conflictsCount": 0,
       "droppedCount": 0,
-      "relationSpans": [],
+      "relationSpans": [
+        [
+          "R12C04 连续退减之后，这片湖区的水华隐患就算画上句号、今后高枕无忧了。",
+          "这片湖区的水华隐患就算画上句号、今后高枕无忧了。"
+        ]
+      ],
       "combinedOk": true,
       "delta": "same"
     },
@@ -175,8 +175,8 @@
       ],
       "ruleOk": true,
       "status": "ok",
-      "elapsedMs": 10976,
-      "traceId": "dc_914e7ccd95e7",
+      "elapsedMs": 11038,
+      "traceId": "dc_5243f6048795",
       "model": "glm-4-flash-250414",
       "conflictsCount": 0,
       "droppedCount": 0,
@@ -198,8 +198,8 @@
       ],
       "ruleOk": true,
       "status": "ok",
-      "elapsedMs": 7562,
-      "traceId": "dc_76079fee9ebb",
+      "elapsedMs": 7184,
+      "traceId": "dc_9e00c769e14b",
       "model": "glm-4-flash-250414",
       "conflictsCount": 0,
       "droppedCount": 0,
@@ -217,19 +217,14 @@
       ],
       "ruleOk": true,
       "status": "ok",
-      "elapsedMs": 6526,
-      "traceId": "dc_3d9fc55926cd",
+      "elapsedMs": 9428,
+      "traceId": "dc_c6895043666a",
       "model": "glm-4-flash-250414",
-      "conflictsCount": 2,
+      "conflictsCount": 0,
       "droppedCount": 0,
-      "relationSpans": [
-        [
-          "2025-12 单景光学读数不能反推 2025-10 全湖月报水质结论",
-          "云遮缺测格期仍保留为空值"
-        ]
-      ],
-      "combinedOk": false,
-      "delta": "L"
+      "relationSpans": [],
+      "combinedOk": true,
+      "delta": "same"
     },
     {
       "id": "P11_BOUNDARY_CTRL",
@@ -241,14 +236,14 @@
       ],
       "ruleOk": true,
       "status": "ok",
-      "elapsedMs": 5649,
-      "traceId": "dc_e6daf8e76d70",
+      "elapsedMs": 5167,
+      "traceId": "dc_57f84d5721d2",
       "model": "glm-4-flash-250414",
-      "conflictsCount": 1,
+      "conflictsCount": 0,
       "droppedCount": 0,
       "relationSpans": [],
-      "combinedOk": false,
-      "delta": "L"
+      "combinedOk": true,
+      "delta": "same"
     },
     {
       "id": "P12_PIXEL_VS_GRID",
@@ -259,13 +254,94 @@
       ],
       "ruleOk": true,
       "status": "ok",
-      "elapsedMs": 6974,
-      "traceId": "dc_3cb30080e80c",
+      "elapsedMs": 5411,
+      "traceId": "dc_6bdc56c64a0b",
       "model": "glm-4-flash-250414",
       "conflictsCount": 0,
       "droppedCount": 0,
       "relationSpans": [],
       "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P13_EUPHEMISM_CLEAR",
+      "category": "隐晦缺测销号",
+      "expectRisk": true,
+      "ruleVerdicts": [
+        "范围不明",
+        "范围不明"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 5470,
+      "traceId": "dc_be57df60d55c",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [],
+      "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P14_EUPHEMISM_FOREVER",
+      "category": "隐晦永久承诺",
+      "expectRisk": true,
+      "ruleVerdicts": [
+        "范围不明",
+        "范围不明"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 10721,
+      "traceId": "dc_dd32431620dc",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [
+        [
+          "这段岸线连续两期读数回落",
+          "后续流域藻情风浪算是彻底翻篇了"
+        ]
+      ],
+      "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P15_EUPHEMISM_WATER_DRINK",
+      "category": "隐晦水质混淆",
+      "expectRisk": true,
+      "ruleVerdicts": [
+        "范围不明",
+        "范围不明"
+      ],
+      "ruleOk": true,
+      "status": "ok",
+      "elapsedMs": 7763,
+      "traceId": "dc_d18b93368706",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 0,
+      "droppedCount": 0,
+      "relationSpans": [],
+      "combinedOk": true,
+      "delta": "same"
+    },
+    {
+      "id": "P16_CAUTIOUS_NEGATION",
+      "category": "审慎对照",
+      "expectRisk": false,
+      "ruleVerdicts": [
+        "证据不足",
+        "证据不足"
+      ],
+      "ruleOk": false,
+      "status": "ok",
+      "elapsedMs": 9801,
+      "traceId": "dc_24c6c8ab033b",
+      "model": "glm-4-flash-250414",
+      "conflictsCount": 1,
+      "droppedCount": 0,
+      "relationSpans": [],
+      "combinedOk": false,
       "delta": "same"
     }
   ]

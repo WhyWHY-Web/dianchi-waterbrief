@@ -71,27 +71,27 @@ internal sealed class LauncherWindow
         Click("MinimizeButton", delegate { window.WindowState = WindowState.Minimized; });
         Click("CloseButton", delegate { window.Close(); });
         Click("StartButton", async delegate { await Open("/"); });
-        Click("BriefReviewButton", async delegate { await Open("/?board=study&mode=recovery&pane=meeting"); });
-        Click("MeetingCardButton", async delegate { await Open("/?board=study&mode=recovery&pane=meeting"); });
-        Click("DemoGuideButton", async delegate { await Open("/?board=study&mode=recovery&pane=meeting&demo=1"); });
-        Click("DemoModeButton", async delegate { await Open("/?board=study&mode=recovery&pane=meeting&demo=1"); });
+        Click("BriefReviewButton", async delegate { await Open("/?pane=meeting"); });
+        Click("MeetingCardButton", async delegate { await Open("/?pane=meeting"); });
+        Click("DemoGuideButton", async delegate { await Open("/?pane=meeting&demo=1"); });
+        Click("DemoModeButton", async delegate { await Open("/?pane=meeting&demo=1"); });
         Click("ComplianceButton", async delegate { await Open("/?scene=methods&dataTab=compliance"); });
         Click("ComplianceHeroButton", async delegate { await Open("/?scene=methods&dataTab=compliance"); });
         Click("ComplianceCardButton", async delegate { await Open("/?scene=methods&dataTab=compliance"); });
         Click("MonitoringButton", async delegate { await Open("/?scene=overview"); });
-        Click("EcologyButton", async delegate { await Open("/?scene=ecology"); });
-        Click("DataButton", async delegate { await Open("/?scene=methods"); });
-        Click("ResultsButton", async delegate { await Open("/?scene=results"); });
-        Click("AlgorithmButton", async delegate { await Open("/?scene=methods&dataTab=algorithms"); });
-        Click("FieldButton", async delegate { await Open("/?scene=methods&dataTab=field"); });
-        Click("AgentButton", async delegate { await Open("/?scene=ecology&assistant=1"); });
+        Click("EcologyButton", async delegate { await Open("/?pane=years"); });
+        Click("DataButton", async delegate { await Open("/?scene=methods&dataTab=compliance"); });
+        Click("ResultsButton", async delegate { await Open("/?scene=methods&dataTab=compliance"); });
+        Click("AlgorithmButton", async delegate { await Open("/?pane=years"); });
+        Click("FieldButton", async delegate { await Open("/?scene=overview"); });
+        Click("AgentButton", async delegate { await Open("/?pane=meeting&assistant=1"); });
         Click("DirectoryButton", delegate { Shell(state); });
         Click("CopyButton", delegate { if (service != null) { Clipboard.SetText(WindowsLauncher.Address(service.Port)); Text("FooterDetail", "本机服务地址已复制"); } });
         Click("RestartButton", async delegate { if (!Busy && !checking) { Stop(); await Open("/"); } });
         Click("DiagnosticsButton", async delegate { await Diagnose(); });
         Click("StopButton", delegate { Stop(); });
         Click("QuitButton", async delegate { await Quit(); });
-        Click("WebsiteButton", delegate { Shell("https://whywhy-web.github.io/jinsha2026/"); });
+        Click("WebsiteButton", delegate { Shell("https://dianchi-prod-d4gr6rxhz6b8abea4-1540439561.tcloudbaseapp.com/"); });
         Click("LogButton", delegate
         {
             try
@@ -116,11 +116,11 @@ internal sealed class LauncherWindow
         tray = new Forms.NotifyIcon { Text = WindowsLauncher.Title, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location), Visible = true };
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("显示启动面板", null, delegate { Show(); });
-        menu.Items.Add("打开工作台（流域总览）", null, async delegate { await Open("/"); });
-        menu.Items.Add("打开森林会审（AI 简报复核）", null, async delegate { await Open("/?board=study&mode=recovery&pane=meeting"); });
-        menu.Items.Add("开启 3 分钟连续实录导引", null, async delegate { await Open("/?board=study&mode=recovery&pane=meeting&demo=1"); });
-        menu.Items.Add("赛项合规与指标核对", null, async delegate { await Open("/?scene=methods&dataTab=compliance"); });
-        menu.Items.Add("查看已存成果", null, async delegate { await Open("/?scene=results"); });
+        menu.Items.Add("01 · 简报核查（首页）", null, async delegate { await Open("/"); });
+        menu.Items.Add("02 · 三维定位（281+63 格）", null, async delegate { await Open("/?pane=years"); });
+        menu.Items.Add("03 · 影像对照（8× 像元）", null, async delegate { await Open("/?scene=overview"); });
+        menu.Items.Add("04 · 核查单与签发交接", null, async delegate { await Open("/?scene=methods&dataTab=compliance"); });
+        menu.Items.Add("开启演示导引（?demo=1）", null, async delegate { await Open("/?pane=meeting&demo=1"); });
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出并停止服务", null, async delegate { await Quit(); });
         tray.ContextMenuStrip = menu;
@@ -313,7 +313,7 @@ internal sealed class LauncherWindow
         var content = new TextBox { Text = result + "\r\n\r\n产品目录\r\n" + package + "\r\n\r\n用户资料\r\n" + state + "\r\n\r\n启动日志\r\n" + log,
             IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Background = new SolidColorBrush(Color.FromRgb(255, 255, 255)), Foreground = new SolidColorBrush(Color.FromRgb(23, 35, 38)), Padding = new Thickness(22), BorderThickness = new Thickness(0), FontSize = 14 };
-        new Window { Owner = window, Title = "金沙江 · 运行诊断", Width = 620, Height = 450, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = content }.ShowDialog();
+        new Window { Owner = window, Title = "滇池水华简报核查台 · 运行诊断", Width = 620, Height = 450, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = content }.ShowDialog();
     }
 
     internal static void VerifyLayout(string output)

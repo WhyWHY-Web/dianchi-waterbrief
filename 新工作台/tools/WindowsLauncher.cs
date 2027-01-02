@@ -13,7 +13,7 @@ using System.Windows.Forms;
 
 internal static class WindowsLauncher
 {
-    internal const string Title = "金沙江生态评估工作台";
+    internal const string Title = "滇池水华简报核查台";
     private const int DefaultPort = 8732;
 
     [STAThread]

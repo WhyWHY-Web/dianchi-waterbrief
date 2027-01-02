@@ -248,7 +248,7 @@ add_h2("2.2 神经符号双轨引擎与 ReviewSnapshot 单一数据源")
 add_body("规则层（claim-review.ts、handbook-rules.ts）与 AI 层（lake-claim-schema.ts、lake-claim-ai.ts）物理分层：AI 仅许输出 10 个闭集字段及可选 relation_spans（两段均为原文逐字连续子串），任何幻觉数值、越界日期/格号及禁止键 verdict/evidence 在 inspectLakeExtractedClaims 中直接丢弃并记入 dropped 审计日志；AI 仅作语义补充，规则与 AI 分歧时标记「解析不一致」并阻断定稿复制，结果页、核查单弹窗与 Markdown/PDF 均读取同一份 ReviewSnapshot。")
 
 add_figure("03-result-p4-sheet.png", "图 3  2025-10 四子句月报连检后「一页核查单」（同屏展示「改前为什么错」「当前复查稿」「证据标识」与明确「未签发」状态）")
-add_figure("04-3d-north.png", "图 4  三维定位视图（北岸格网预设，冷启 P50 = 1447 ms / P95 = 1485 ms，缺测断开折线图）")
+add_figure("04-3d-north.png", "图 4  三维定位视图（北岸格网预设，20 轮冷启 P50 = 1444 ms / P95 = 1496 ms，10 秒连续拖动 P95 帧间隔 8 ms · 0 长任务）")
 add_figure("05-3d-xishan.png", "图 5  三维定位「望西山」预设（bearing -77° / 倾角 52°，左下状态栏提示「西向透视 · 北在右侧」）")
 add_figure("06-rs-magnifier-8x.png", "图 6  影像对照 8× 放大镜模式（1.25 米/屏幕像素，250 m R12C04 黄框叠置与 R46C36 = −0.007133 精确点读）")
 
@@ -279,20 +279,21 @@ add_styled_table(
 add_h2("3.3 真实在线代理（glm-4-flash-250414）配对实测")
 le = facts["liveAiEval"]
 add_body(
-    f"通过 tools/eval_ai_increment_v2.mjs 对线上 Cloudflare Worker（{le['proxyUrl']}，模型 {le['model']}，请求间隔 6.5 s）开展 N = {le['N']} 题实网配对测试（将所有失败与超时均纳入分母）："
-    f"12/12 请求全部成功返回（failed = {le['failed']}，timedOut = {le['timedOut']}），Schema 校验丢弃 0 条，并在 {le['relationSpanItems']} 句多子句上成功抽取跨句推理 relation_spans；"
-    f"本地规则通过 {le['rulePass']}/12，规则+AI 在 verdict 层为 {le['combinedPass']}/12（G = {le['G']}，L = {le['L']}——原因在于两句审慎对照句 P10、P11 上模型漏判 caution，触发并列冲突警告并被防线安全隔离，未覆盖规则判定）。"
+    f"通过 tools/eval_ai_increment_v2.mjs 对线上 Cloudflare Worker（{le['proxyUrl']}，版本 {le['workerVersionId'][:8]}，模型 {le['model']}，请求间隔 6.5 s）开展 N = {le['N']} 题实网配对测试（将所有失败与超时均纳入分母）："
+    f"{le['N']}/{le['N']} 请求全部成功返回（failed = {le['failed']}，timedOut = {le['timedOut']}），Schema 校验丢弃 0 条，并在 {le['relationSpanItems']} 句复合语句上成功抽取跨句推理 relation_spans；"
+    f"升级 Worker 提示词与前端审慎/否定护栏后，原 P10、P11 审慎对照误冲突均降至 0（规则 {le['rulePass']}/{le['N']}、联合 {le['combinedPass']}/{le['N']}、G = {le['G']}、L = {le['L']}；唯一未命中句 P16 因前句缺格号由规则正当报证据不足，且 AI 并列提示否定边界而不覆盖规则）。"
 )
 
 add_h2("3.4 首屏加载、三维性能、8 档视口与故障注入验收")
 acc = facts["acceptance"]
+fs = facts["firstScreen"]
 add_styled_table(
     "表 3  Playwright v2.0.0 全量性能与兼容性验收汇总（verify_v2_acceptance.mjs）",
     ["验收维度", "实测结果（Chromium 无头实机运行）", "门禁要求与结论"],
     [
-        ["首屏 gzip 预算", "入口 181.3 KiB；含审稿 199.0 KiB；历年四图 197.4 KiB；首屏图像 0.0 KiB", "全部 < 200 KiB 门禁 · 通过"],
-        ["三维冷启（10 次）", f"selectionReady P50 {acc['terrainSelectionP50Ms']} ms / P95 {acc['terrainSelectionP95Ms']} ms；terrainReady P50 {acc['terrainReadyP50Ms']} ms / P95 {acc['terrainReadyP95Ms']} ms", "P50 ≤ 2500 / P95 ≤ 4000 ms · 通过"],
-        ["20 m 像元点读（5 次）", f"R46C36 = −0.007133 就绪 P50 {acc['rsReadoutP50Ms']} ms / P95 {acc['rsReadoutP95Ms']} ms；DPR 1/1.25/2 全对", "P50 ≤ 2000 / P95 ≤ 3000 ms · 通过"],
+        ["首屏 gzip 预算", f"首页剥离 MapLibre 静态依赖：入口 {fs['entryGzipKiB']} KiB，整页 gzip 传输 {fs['totalWireKiB']} KiB（581,522 B）", "入口 < 200 / 整页 ≤ 600 KiB · 通过"],
+        ["三维冷启与拖动（20 轮 / 10 s）", f"selectionReady P50 {acc['terrainSelectionP50Ms']} ms / P95 {acc['terrainSelectionP95Ms']} ms；terrainReady P50 {acc['terrainReadyP50Ms']} ms / P95 {acc['terrainReadyP95Ms']} ms；10 s 连续拖动 {acc['dragFrameCount']} 帧间隔 P50/P95 {acc['dragFrameIntervalP50Ms']} ms（长任务 {acc['interactionLongTaskCount']} 次，SwiftShader 口径）", "P50 ≤ 2500 / P95 ≤ 4000 / 帧间隔 ≤ 20 ms · 通过"],
+        ["20 m 像元点读（10 轮）", f"R46C36 = −0.007133 就绪 P50 {acc['rsReadoutP50Ms']} ms / P95 {acc['rsReadoutP95Ms']} ms；DPR 1/1.25/2 点击全对", "P50 ≤ 2000 / P95 ≤ 3000 ms · 通过"],
         ["8 档视口（320–1440 px）", "横向溢出 0 px，全部可见按钮中心遮挡 0 处，390×844 输入框与 CTA 均在首屏", "0 溢出、0 遮挡 · 通过（图 7）"],
         ["3 类故障注入", "断外网与底图 404 提供重试加载；AI 断连退回规则；无 WebGL 回落 281 格 SVG", "0 未捕获异常 · 通过"],
         ["全套工程回归", "verify_handbook_32 (32/32)、verify:window、verify:demo、test:recovery (10)、test:web (3)、test:browser-public、verify_public_demo、verify_handbook_browser", "全部退出码 0 · 通过"],
@@ -304,12 +305,12 @@ add_figure("07-mobile-390.png", "图 7  移动端 390×844 首屏适配实拍（
 
 # ================= SECTION 4 =================
 add_h1("四、应用价值与 165 秒演示脚本")
-add_body("本系统直接服务流域生态环境督查与政务信息核发：将发稿前人工反复翻找 PDF、对照格号表和误读交叉图表的散落流程收敛为 1 个核查界面与 1 张可追责核查单，支持脱机静态部署（离线包）与任意高原湖泊指标库迁移复用。")
-add_bullet("• 0–25s 首页引入：", "展示 48/52 编辑式首屏「这句话，能写进简报吗？」与右栏全湖 281 格概览，说明四视图收敛架构。")
+add_body("本系统直接服务流域生态环境督查与政务信息核发：将发稿前人工反复翻找 PDF、对照格号表和误读交叉图表的散落流程收敛为 1 个核查界面与 1 张可追责核查单，支持脱机静态部署（离线包已移除 Esri 切片，仅含 EOxCloudless/Terrarium/WorldCover/OSM 合法许可底图）与任意高原湖泊指标库迁移复用。")
+add_bullet("• 0–25s 首页引入：", "展示 48/52 编辑式首屏「这句话，能写进简报吗？」与右栏全湖 281 格概览，说明四视图收敛架构与 567.9 KiB 轻量首屏。")
 add_bullet("• 25–58s 跨尺度溯源：", "点击「试用示例（R12C04）」揭露 20 m R46C36 (-0.007133) 与 250 m R12C04 (-0.0070173) 差异，并一键切入 8× 放大镜与 P2–P98 不改原值演示。")
 add_bullet("• 58–95s 四子句月报与未签发核查单：", "输入 2025-10 四子句句展示 31/31 分区原子核对，采用建议后保持「未签发」并打开「一页核查单」对比前后版本。")
 add_bullet("• 95–130s 快速三维与样本反转：", "在三维定位展示「望西山」预设、63/281 联动与 2024 vs 2025 共同样本方向反转（-1.52 pp vs +1.51 pp）。")
-add_bullet("• 130–165s 受控 AI 与全量复现：", "展示两步确认、`relation_spans` 跨句抽取与冲突并列隔离，以及 120 句盲测（0 安全违规）、12 题实网零失败与 108 样点全对数据（未开展真人对照试用，签发由人）。")
+add_bullet("• 130–165s 受控 AI 与全量复现：", "展示两步确认、`relation_spans` 跨句抽取与冲突并列隔离，以及 120 句盲测（0 安全违规）、16 题实网零失败（L=0）与 108 样点全对数据（未开展真人对照试用，签发由人）。")
 
 # ================= APPENDIX 2: 8 DECLARATIONS =================
 add_h1("附件 2：原创与合规承诺清单（8 项完整自查）")
@@ -318,8 +319,8 @@ add_styled_table(
     ["序号", "组委会承诺事项", "本作品落实与核验情况（v2.0.0）"],
     [
         ["1", "参赛作品为本人/本团队独立完成，无抄袭、剽窃或侵犯第三方知识产权", "核心架构、20 m UTM 反演、原子月报引擎、四视图重构与回归套件均为原创；金沙江历史数据隔离于 系统/data/"],
-        ["2", "所用遥感、气象与公报数据来源合法真实，未篡改伪造实验数据", "Sentinel-2 L2A（281×132 / 20 m）、63 格岸带、26 期官方月报与 ERA5/NOAA 均按原路径溯源，19,096 缺测不插值"],
-        ["3", "实验指标真实可复现，未针对公开测试集刷榜或隐藏失败案例", "holdout40 调参前冻结 SHA-256；live-ai-paired-eval.json 完整披露 G=0, L=2；所有指标均有脚本实跑 JSON"],
+        ["2", "所用遥感、气象与公报数据来源合法真实，未篡改伪造实验数据", "Sentinel-2 L2A（281×132 / 20 m）、63 格岸带、26 期官方月报、ERA5/NOAA 与 EOxCloudless/Terrarium 合法离线底图（已清除 Esri 离线切片）均严格溯源，19,096 缺测不插值"],
+        ["3", "实验指标真实可复现，未针对公开测试集刷榜或隐藏失败案例", "holdout40 调参前冻结 SHA-256；live-ai-paired-eval.json 完整披露 N=16 实网结果（含 P16 规则未命中缘由）与全部脚本实跑 JSON"],
         ["4", "未在比赛规定外使用未经授权的涉密或商业受限数据", "全部示例句与盲测集均脱敏构造，客户端正则拦截 PII 禁止上云"],
         ["5", "若使用生成式人工智能（AIGC），已明确标注使用范围并独立完成核心创新", "运行态限定智谱 GLM 仅做两步确认后要素与跨句关系抽取；开发助手仅辅助代码样板，核心口径由作者自主完成"],
         ["6", "演示视频真实录制，无恶意剪辑加速或特效造假", "严格按 165 秒连续真机分镜脚本录制，右上角持续显示「部分 AI 生成」标识"],

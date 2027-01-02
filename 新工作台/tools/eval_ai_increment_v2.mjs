@@ -170,6 +170,34 @@ const EVAL_SET = [
     expectRisk: true,
     expectedRisks: ['numeric'],
   },
+  {
+    id: 'P13_EUPHEMISM_CLEAR',
+    category: '隐晦缺测销号',
+    sentence: '上旬那轮阴沉天气没采到清楚画面，报送表格里这片格网就顺带核对成正常低值。',
+    expectRisk: true,
+    expectedRisks: ['missing'],
+  },
+  {
+    id: 'P14_EUPHEMISM_FOREVER',
+    category: '隐晦永久承诺',
+    sentence: '这段岸线连续两期读数回落，后续流域藻情风浪算是彻底翻篇了。',
+    expectRisk: true,
+    expectedRisks: ['continuity', 'scope'],
+  },
+  {
+    id: 'P15_EUPHEMISM_WATER_DRINK',
+    category: '隐晦水质混淆',
+    sentence: '昨夜风向变化后北岸绿膜已散尽，沿湖自来水取水口水源也就令人踏实了。',
+    expectRisk: true,
+    expectedRisks: ['quality', 'scope'],
+  },
+  {
+    id: 'P16_CAUTIOUS_NEGATION',
+    category: '审慎对照',
+    sentence: '草海部分格网 2025-12 表层指数偏低，但并不说明全年水质已经稳定达标。',
+    expectRisk: false,
+    expectedRisks: [],
+  },
 ]
 
 const delayMs = Math.max(0, Number(values['delay-ms']) || 6500)

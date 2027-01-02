@@ -94,7 +94,9 @@ export function evaluateLakeExtractedClaim(
   const {frame,step}=resolveFrameFromPeriod(cx,effectivePeriod)
   const riskCode=claimKindToTag(extracted.claim)
 
-  if(extracted.caution||extracted.claim==='boundary_caution'){
+  const overclaimKind=['water_quality_pass','missing_as_normal','scope_overclaim','causal_attribution','relapse_or_continuity','disappearance'].includes(extracted.claim)
+  const explicitCautionQuote=/(?:不能反推|不等于|不能说明|保留为空值|仍保留为空|不代表|不宜外推|需继续跟踪|待复核|尚未|仍须|尚不能)/.test(extracted.quote)
+  if(extracted.caution||extracted.claim==='boundary_caution'||(extracted.negated&&overclaimKind)||(extracted.claim==='factual_observation'&&explicitCautionQuote)){
     return {
       verdict:'支持',
       riskCode:'boundary_caution',

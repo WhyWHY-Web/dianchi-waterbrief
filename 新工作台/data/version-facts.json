@@ -50,25 +50,49 @@
   },
   "liveAiEval": {
     "proxyUrl": "https://ai.hicedu.cn/",
+    "workerVersionId": "2b0fe8f4-abd5-40bc-b8f9-e79668f66f20",
     "model": "glm-4-flash-250414",
     "delayMs": 6500,
-    "N": 12,
+    "N": 16,
     "failed": 0,
     "timedOut": 0,
     "relationSpanItems": 5,
-    "rulePass": 12,
-    "combinedPass": 10,
+    "rulePass": 15,
+    "combinedPass": 15,
     "G": 0,
-    "L": 2,
-    "note": "All 12 live HTTP calls succeeded; 2 cautious control items triggered side-by-side conflicts (conflicting AI elements preserved without overriding rules)."
+    "L": 0,
+    "netGain": 0,
+    "note": "All 16 live HTTP calls succeeded; after Worker prompt + cautious/negated guard upgrade, P10/P11 cautious controls triggered 0 false conflicts (L=0); P16 lacks cell ID on clause 1 so local rules flagged 证据不足 while AI recognized negated boundary."
+  },
+  "offlineAssets": {
+    "esriOfflinePatchesRemoved": true,
+    "offlineBasemaps": [
+      "EOxCloudless 2024 (CC BY-NC-SA 4.0)",
+      "Mapzen Terrarium / SRTM",
+      "ESA WorldCover 2021 (CC BY 4.0)",
+      "OpenStreetMap (ODbL)"
+    ]
+  },
+  "firstScreen": {
+    "entryGzipKiB": 181.6,
+    "totalWireKiB": 567.9,
+    "totalWireBytes": 581522
   },
   "acceptance": {
-    "terrainSelectionP50Ms": 735,
-    "terrainSelectionP95Ms": 837,
-    "terrainReadyP50Ms": 1447,
-    "terrainReadyP95Ms": 1485,
-    "rsReadoutP50Ms": 496,
-    "rsReadoutP95Ms": 502,
+    "terrainRuns": 20,
+    "terrainSelectionP50Ms": 711,
+    "terrainSelectionP95Ms": 961,
+    "terrainReadyP50Ms": 1444,
+    "terrainReadyP95Ms": 1496,
+    "dragDurationMs": 10000,
+    "dragFrameCount": 1199,
+    "dragFrameIntervalP50Ms": 8,
+    "dragFrameIntervalP95Ms": 8,
+    "interactionLongTaskCount": 0,
+    "maxInteractionLongTaskMs": 0,
+    "rsRuns": 10,
+    "rsReadoutP50Ms": 505,
+    "rsReadoutP95Ms": 529,
     "viewportsPassed": 8,
     "dprClicksPassed": 3,
     "faultInjectionPassed": true

@@ -155,12 +155,57 @@ try {
     }
     const canvasBox = await page.locator('.dc-obs-canvas').boundingBox()
     assert.ok(canvasBox && canvasBox.width > 300)
-    await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2)
-    await page.mouse.down()
-    for (let s = 1; s <= 12; s++) {
-      await page.mouse.move(canvasBox.x + canvasBox.width / 2 + s * 8, canvasBox.y + canvasBox.height / 2 - s * 4, { steps: 2 })
+    await page.evaluate(() => {
+      const store = { rafTs: [], longTasks: [], running: true, po: null }
+      try {
+        const po = new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) store.longTasks.push(Math.round(e.duration))
+        })
+        po.observe({ type: 'longtask', buffered: false })
+        store.po = po
+      } catch {}
+      const tick = (ts) => {
+        if (!store.running) return
+        store.rafTs.push(ts)
+        requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+      globalThis.__dragTelemetry = store
+    })
+    const dragT0 = performance.now()
+    const cx0 = canvasBox.x + canvasBox.width / 2
+    const cy0 = canvasBox.y + canvasBox.height / 2
+    let cycle = 0
+    while (performance.now() - dragT0 < 10000) {
+      const dir = cycle % 2 === 0 ? 1 : -1
+      await page.mouse.move(cx0, cy0)
+      await page.mouse.down()
+      for (let s = 1; s <= 10; s++) {
+        await page.mouse.move(cx0 + dir * s * 6, cy0 - dir * s * 3, { steps: 3 })
+      }
+      await page.mouse.up()
+      cycle++
     }
-    await page.mouse.up()
+    const dragDurationMs = Math.round(performance.now() - dragT0)
+    const rawTelemetry = await page.evaluate(() => {
+      const store = globalThis.__dragTelemetry
+      store.running = false
+      try { store.po?.disconnect() } catch {}
+      const intervals = []
+      for (let i = 1; i < store.rafTs.length; i++) {
+        intervals.push(Number((store.rafTs[i] - store.rafTs[i - 1]).toFixed(1)))
+      }
+      return { intervals, longTasks: store.longTasks }
+    })
+    const dragTelemetry = {
+      dragDurationMs,
+      dragFrameCount: rawTelemetry.intervals.length,
+      dragFrameIntervalP50Ms: rawTelemetry.intervals.length ? percentile(rawTelemetry.intervals, 0.5) : 0,
+      dragFrameIntervalP95Ms: rawTelemetry.intervals.length ? percentile(rawTelemetry.intervals, 0.95) : 0,
+      interactionLongTaskCount: rawTelemetry.longTasks.length,
+      maxInteractionLongTaskMs: rawTelemetry.longTasks.length ? Math.max(...rawTelemetry.longTasks) : 0,
+      environment: 'headless Chrome SwiftShader/ANGLE, not physical GPU',
+    }
 
     const prevMonthBtn = page.getByRole('button', { name: '三维上一期' })
     for (let m = 0; m < 20; m++) await prevMonthBtn.click()
@@ -190,16 +235,17 @@ try {
       rapidMonthSwitches: 20,
       shoreCellCount,
       waterCellCount,
+      dragTelemetry,
     }
     await ctx.close()
   }
 
-  // 5. Cold-start 3D terrain (10 runs) & RS readout (5 runs) latency benchmarks
+  // 5. Cold-start 3D terrain (20 runs) & RS readout (10 runs) latency benchmarks
   {
     const terrainSelectMs = []
     const terrainReadyMs = []
     const rsReadoutMs = []
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 20; i++) {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
       const page = await ctx.newPage()
       await page.route(/^https?:/, (r) => (new URL(r.request().url()).origin === origin ? r.continue() : r.abort()))
@@ -209,7 +255,7 @@ try {
       terrainSelectMs.push(Math.round(performance.now() - t0))
       await page.waitForFunction(() => document.querySelector('.dc-obs-canvas')?.getAttribute('data-map-ready') === 'true')
       terrainReadyMs.push(Math.round(performance.now() - t0))
-      if (i < 5) {
+      if (i < 10) {
         const rsStart = performance.now()
         await page.goto(origin + '/?scene=overview')
         await page.waitForFunction(() => (document.querySelector('[data-testid="rs-point-readout"]')?.textContent || '').includes('0.007133'))
@@ -224,7 +270,7 @@ try {
     assert.ok(rsP50 <= 2000 && rsP95 <= 3000, `RS readout exceeded budget: p50=${rsP50}ms, p95=${rsP95}ms`)
     report.terrain3d = {
       ...report.terrain3d,
-      runs: 10,
+      runs: 20,
       selectionReadyMs: terrainSelectMs,
       selectionReadyP50: selP50,
       selectionReadyP95: selP95,
@@ -233,7 +279,7 @@ try {
       terrainReadyP95: rdyP95,
     }
     report.imageryReadout = {
-      runs: 5,
+      runs: 10,
       readoutMs: rsReadoutMs,
       p50: rsP50,
       p95: rsP95,
